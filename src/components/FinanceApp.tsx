@@ -493,21 +493,27 @@ function Dashboard({ data, current, categories, trend, period, open, go }: {
       {cards.map((card, index) => <DashboardCard key={card.label} {...card} primary={index === 0} />)}
     </div>
     <div className="kpi-grid dashboard-money-balances" role="group" aria-label="Saldo uang saat ini">
-      <DashboardCard label="Uang Digital" value={current.digitalBalance} icon={Smartphone} detail="Rekening bank dan e-wallet" />
+      <div className="card digital-money-card">
+        <div className="digital-money-summary">
+          <div className="kpi-head"><span>Uang Digital</span><span className="kpi-icon"><Smartphone size={19} aria-hidden="true" /></span></div>
+          <strong className="digital-money-total">{rupiah(current.digitalBalance)}</strong>
+          <p className="kpi-caption">Total saldo rekening bank dan e-wallet</p>
+        </div>
+        <div className="digital-money-details">
+          <div className="digital-money-details-head"><strong>Rincian saldo</strong><MotionButton className="text-link" onClick={() => go('wallets')}>Dompet <ArrowRight size={14} /></MotionButton></div>
+          {digitalWallets.length ? <div className="digital-wallet-list">
+            {digitalWallets.map(({ wallet, balance }) => {
+              const percent = current.digitalBalance > 0 ? Math.max(0, balance / current.digitalBalance * 100) : 0;
+              return <div className="digital-wallet-row" key={wallet.id}>
+                <div className="digital-wallet-label"><strong>{wallet.name}</strong><span>{percent.toFixed(0)}%</span></div>
+                <div className="progress-track" role="progressbar" aria-label={`Kontribusi ${wallet.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, percent)}><span style={{ width: `${Math.min(100, percent)}%`, background: wallet.color }} /></div>
+                <small>{rupiah(balance)}</small>
+              </div>;
+            })}
+          </div> : <p className="digital-wallet-empty">Belum ada rekening bank atau e-wallet.</p>}
+        </div>
+      </div>
       <DashboardCard label="Uang Tunai" value={current.cashBalance} icon={Banknote} detail="Total saldo dompet tunai" />
-    </div>
-    <div className="card padded-card digital-overview">
-      <SectionHeading title="Rincian Uang Digital" subtitle={`Total ${rupiah(current.digitalBalance)}`} action={<MotionButton className="text-link" onClick={() => go('wallets')}>Dompet <ArrowRight size={14} /></MotionButton>} />
-      {digitalWallets.length ? <div className="digital-wallet-list">
-        {digitalWallets.map(({ wallet, balance }) => {
-          const percent = current.digitalBalance > 0 ? Math.max(0, balance / current.digitalBalance * 100) : 0;
-          return <div className="digital-wallet-row" key={wallet.id}>
-            <div className="digital-wallet-label"><strong>{wallet.name}</strong><span>{percent.toFixed(0)}%</span></div>
-            <div className="progress-track" role="progressbar" aria-label={`Kontribusi ${wallet.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, percent)}><span style={{ width: `${Math.min(100, percent)}%`, background: wallet.color }} /></div>
-            <small>{rupiah(balance)}</small>
-          </div>;
-        })}
-      </div> : <Empty title="Belum ada saldo digital" detail="Tambahkan rekening bank atau e-wallet untuk melihat rinciannya." />}
     </div>
 
     <div className="dashboard-chart-grid">

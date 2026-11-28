@@ -493,7 +493,7 @@ function Dashboard({ data, current, categories, trend, period, open, go }: {
       {cards.map((card, index) => <DashboardCard key={card.label} {...card} primary={index === 0} />)}
     </div>
     <div className="kpi-grid dashboard-money-balances" role="group" aria-label="Saldo uang saat ini">
-      <div className="card digital-money-card">
+      <div className="card kpi-card digital-money-card">
         <div className="digital-money-summary">
           <div className="kpi-head"><span>Uang Digital</span><span className="kpi-icon"><Smartphone size={19} aria-hidden="true" /></span></div>
           <strong className="digital-money-total">{rupiah(current.digitalBalance)}</strong>

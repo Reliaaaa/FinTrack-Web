@@ -1,4 +1,4 @@
-import { FinanceData, monthEntries, walletBalance, budgetsForMonth, budgetSpent } from './finance';
+import { FinanceData, monthEntries, walletBalance, budgetsForMonth, budgetSpent, digitalWalletBalances } from './finance';
 
 export function metrics(data: FinanceData, date: Date) {
   const entries = monthEntries(data, date);
@@ -11,8 +11,8 @@ export function metrics(data: FinanceData, date: Date) {
     const amount = walletBalance(data, wallet.id);
     balance += amount;
     if (wallet.type === 'cash') cashBalance += amount;
-    else if (wallet.type === 'bank' || wallet.type === 'ewallet' || wallet.type === 'credit') digitalBalance += amount;
   }
+  digitalBalance = digitalWalletBalances(data).reduce((sum, item) => sum + item.balance, 0);
   const monthlyBudgets = budgetsForMonth(data, date);
   const budgetLimit = monthlyBudgets.reduce((a, b) => a + b.limit, 0);
   const spending = monthlyBudgets.reduce((a, b) => a + budgetSpent(data, b), 0);

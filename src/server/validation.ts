@@ -7,7 +7,7 @@ const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
   const parsed = new Date(`${value}T12:00:00Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 });
-const wallet = z.object({ id, name, type: z.enum(['bank', 'ewallet', 'cash', 'credit', 'investment']), openingBalance: amount, color: z.string().regex(/^#[0-9a-fA-F]{6}$/), archived: z.boolean().optional() });
+const wallet = z.object({ id, name, type: z.enum(['bank', 'ewallet', 'cash', 'credit', 'investment']), openingBalance: amount, color: z.string().regex(/^#[0-9a-fA-F]{6}$/), archived: z.boolean().optional(), goal: amount.positive().optional() });
 const entry = z.object({ id, type: z.enum(['income', 'expense', 'transfer']), amount: amount.positive(), walletId: id, targetWalletId: id.optional(), category: name, title: name, note: z.string().max(500).optional(), date, receipt: z.string().max(1_500_000).refine(v => !v || /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v)).optional() });
 const budget = z.object({ id, title: name.optional(), category: name, limit: amount.positive(), period: z.string().regex(/^(19|20|21)\d{2}-(0[1-9]|1[0-2])$/).optional(), startDate: date.optional(), endDate: date.optional() }).refine(
   value => Boolean(value.startDate) === Boolean(value.endDate) && (!value.startDate || !value.endDate || (value.startDate <= value.endDate && countDays(value.startDate, value.endDate) <= 366)),
@@ -45,6 +45,9 @@ export const financeSchema = z.object({ wallets: z.array(wallet).max(100), entri
   for (const [index, w] of data.wallets.entries()) {
     if (w.type === 'investment' && (w.openingBalance !== 0 || (investments.get(w.id) ?? 0) < 0)) {
       ctx.addIssue({ code: 'custom', message: 'Saldo simpanan tidak valid', path: ['wallets', index] });
+    }
+    if (w.goal !== undefined && w.type !== 'investment') {
+      ctx.addIssue({ code: 'custom', message: 'Goal hanya berlaku untuk simpanan', path: ['wallets', index, 'goal'] });
     }
   }
   for (const [index, item] of data.recurring.entries()) {

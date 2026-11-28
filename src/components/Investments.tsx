@@ -1,9 +1,23 @@
 import { useId, useState, type FormEvent } from 'react';
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, PiggyBank, Plus, Wallet as WalletIcon } from 'lucide-react';
-import { isFundingWallet, investmentMovement, walletBalance, type Entry, type FinanceData, type InvestmentMovement, type Wallet } from '@/lib/finance';
+import { goalPercent, isFundingWallet, investmentMovement, walletBalance, type Entry, type FinanceData, type InvestmentMovement, type Wallet } from '@/lib/finance';
 import { dateLabel, rupiah } from '@/lib/format';
 import { EditorModal } from './EditorModal';
 import { MotionButton } from './MotionButton';
+
+export function GoalBar({ balance, goal }: { balance: number; goal: number }) {
+  const percent = goalPercent(balance, goal);
+  const reached = balance >= goal;
+  return <>
+    <div className="progress-track" role="progressbar" aria-valuenow={Math.min(balance, goal)} aria-valuemin={0} aria-valuemax={goal} aria-label="Progres target simpanan">
+      <span style={{ width: `${percent}%` }} />
+    </div>
+    <div className="progress-label">
+      <span>{reached ? 'Target tercapai' : `${percent}% dari target`}</span>
+      <span>{rupiah(balance)} / {rupiah(goal)}</span>
+    </div>
+  </>;
+}
 
 type SavingsCardsProps = {
   data: FinanceData;
@@ -69,6 +83,7 @@ export function SavingsCards({ data, onCreate, onRename, onRemove, onTransfer, o
               <h2>{wallet.name}</h2>
               <strong>{rupiah(balance)}</strong>
             </div>
+            {wallet.goal ? <GoalBar balance={balance} goal={wallet.goal} /> : <p className="small-note">Belum ada goal. Ubah simpanan untuk mengatur target.</p>}
             <div className="savings-actions">
               <MotionButton className="button button-dark" disabled={!canDeposit} onClick={() => onTransfer({ investmentId: wallet.id, direction: 'deposit' })}>
                 <ArrowDownLeft size={16} aria-hidden="true" /> Setor

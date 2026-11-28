@@ -282,6 +282,8 @@
   .motion-button:not(:disabled):active, a:has(.roll-label):active { scale: none; }
 }
 
+.digital-overview{margin:0 0 18px}.digital-wallet-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 24px}.digital-wallet-row{min-width:0}.digital-wallet-label{display:flex;justify-content:space-between;gap:10px;margin-bottom:7px;font-size:11px}.digital-wallet-label strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.digital-wallet-label span{color:var(--muted);font-variant-numeric:tabular-nums}.digital-wallet-row small{display:block;color:var(--muted);font-size:10px;margin-top:6px}@media(max-width:700px){.digital-wallet-list{grid-template-columns:1fr}}
+
 .password-field { display: grid; gap: 6px; }
 .password-control { display: flex; align-items: stretch; gap: 6px; }
 .password-control input { flex: 1; min-width: 0; width: 100%; }

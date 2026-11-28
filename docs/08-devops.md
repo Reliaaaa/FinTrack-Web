@@ -10,10 +10,14 @@ Repositori [Reliaaaa/FinTrack-Web](https://github.com/Reliaaaa/FinTrack-Web) dir
 
 ## Branch dan gate rilis
 
-1. Gunakan tiga branch permanen `feature`, `dev`, dan `main`. Sebelum mulai, sinkronkan branch kerja dengan `git fetch origin`, `git switch feature`, `git merge --ff-only origin/feature`, lalu `git merge --ff-only origin/dev`. Buat commit dan push di `feature`.
-2. Ajukan PR `feature` → `dev`. GitHub Actions memeriksa sumber dan tujuan PR, typecheck, tes unit, audit dependensi, build Next.js, integrasi PostgreSQL, dan UI Chromium. Reviewer menggabungkan PR setelah pemeriksaan lulus.
-3. Uji hasil di preview/staging dan periksa `/api/v1/health`. Setelah siap dirilis, ajukan PR `dev` → `main` dan gabungkan setelah pemeriksaan lulus.
-4. Pertahankan ketiga branch setelah merge dan gunakan **Create a merge commit** agar riwayat tetap terhubung. Deploy produksi dari `main`. Workflow manual `backend-deploy.yml` menerima deploy preview dari `feature` atau `dev`.
+Gunakan tiga branch permanen `feature`, `dev`, dan `main`. Pengetesan dilakukan oleh GitHub Actions; jangan menjalankan rangkaian tes/build lokal untuk alur rilis agar cache dan artefak tidak menumpuk di komputer pengembang.
+
+1. Sinkronkan branch sebelum mulai: `git fetch origin`, `git switch feature`, lalu `git merge --ff-only origin/feature` dan `git merge --ff-only origin/dev`.
+2. Buat commit perubahan dan push ke `feature`. Push ini otomatis menjalankan workflow **Client build**: typecheck, tes unit, audit dependensi, build Next.js, integrasi PostgreSQL, serta tes UI Chromium. Tunggu semua job selesai dan pastikan workflow sukses sebelum melanjutkan. Jika gagal, perbaiki perubahan, push ulang ke `feature`, lalu tunggu workflow terbaru.
+3. Setelah workflow `feature` sukses, gabungkan `feature` ke `dev` dengan **merge commit**, lalu push `dev`. Push ke `dev` menjalankan kembali seluruh tes/build jarak jauh. Tunggu hasilnya; bila ada job gagal, perbaiki di `feature`, push, dan ulangi alur.
+4. Setelah workflow `dev` sukses, gabungkan `dev` ke `main` dengan **merge commit**. Pertahankan ketiga branch. Rilis produksi berasal dari `main`; verifikasi deployment dan `/api/v1/health` setelah Vercel selesai. Workflow manual `backend-deploy.yml` menerima deploy preview dari `feature`/`dev` dan production dari `main`.
+
+Pull request tetap dapat dipakai untuk peninjauan. Bila memakai PR, alur yang diperiksa workflow adalah `feature` → `dev` atau `dev` → `main`; tunggu seluruh job hijau sebelum merge. Jangan merge saat CI merah atau belum selesai.
 
 Build lokal: `npm ci && npm run typecheck && npm test && npm run test:ui && npm run build`. Jalankan build **setelah** tes UI karena server tes memakai direktori `.next` yang sama. CI memisahkan job UI dari job build.
 

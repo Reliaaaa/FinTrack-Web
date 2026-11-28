@@ -126,6 +126,12 @@ export function walletBalance(data: FinanceData, id: string, excludeEntryId?: st
   }, wallet.openingBalance);
 }
 
+export function digitalWalletBalances(data: FinanceData) {
+  return data.wallets
+    .filter(wallet => wallet.type === 'bank' || wallet.type === 'ewallet')
+    .map(wallet => ({ wallet, balance: walletBalance(data, wallet.id) }));
+}
+
 export function monthEntries(data: FinanceData, date: Date): Entry[] {
   const prefix = monthKey(date);
   return data.entries.filter(entry => entry.date.startsWith(prefix));

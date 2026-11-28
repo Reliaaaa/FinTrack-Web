@@ -188,7 +188,7 @@
 .donut-layout .category-legend > div > span { min-width: 0; white-space: normal; }
 .donut-layout .category-legend > div > span > span { overflow-wrap: anywhere; }
 .donut-layout .category-legend i { flex: none; }
-.dashboard-overview .dashboard-bottom-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--panel-gap); }
+.dashboard-overview .dashboard-bottom-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--panel-gap); }
 .dashboard-overview .padded-card { padding: var(--space-4); }
 .dashboard-overview .empty-state { min-height: 164px; }
 .dashboard-overview .recent-row { min-width: 0; gap: 7px; }
@@ -208,7 +208,6 @@
 }
 @media (min-width: 701px) and (max-width: 1200px) {
   .dashboard-overview .dashboard-bottom-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .dashboard-overview .dashboard-bottom-grid > :last-child { grid-column: 1 / -1; }
 }
 @media (max-width: 700px) {
   .dashboard-overview .dashboard-chart-grid, .dashboard-overview .dashboard-bottom-grid {

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, ArrowDownLeft, ArrowDownRight, ArrowLeftRight, ArrowRight, ArrowUpRight, Banknote, BarChart3, Bell, CalendarDays, Check, ChevronDown, CircleHelp, CreditCard, Download, FileText, Filter, LayoutDashboard, Moon, Plus, Power, PiggyBank, Repeat2, Search, Settings, ShieldCheck, Smartphone, Sun, Trash2, TrendingUp, Wallet as WalletIcon, X, type LucideIcon } from 'lucide-react';
+import { Activity, ArrowDownLeft, ArrowDownRight, ArrowLeftRight, ArrowRight, ArrowUpRight, Banknote, BarChart3, Bell, CalendarDays, Check, ChevronDown, CircleHelp, CreditCard, Download, FileText, Filter, LayoutDashboard, Moon, Plus, Power, PiggyBank, Repeat2, Search, Settings, ShieldCheck, Smartphone, Sun, Target, Trash2, TrendingUp, Wallet as WalletIcon, X, type LucideIcon } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Budget, categoryColors, Entry, EntryType, expenseCategories, FinanceData, incomeCategories, investmentMovement, InvestmentMovement, monthKey, budgetsForMonth, addDays, budgetRange, budgetSpent, countDays, monthRange, rangesOverlap, newFinanceData, Recurring, seedData, Wallet, walletBalance } from '@/lib/finance';
 import { byCategory, cashflow, metrics } from '@/lib/metrics';
@@ -13,7 +13,7 @@ import { PrintReport } from './PrintReport';
 import { FloatingDock, type DockItem } from './FloatingDock';
 import { EditorModal } from './EditorModal';
 import { LogoutDialog } from './LogoutDialog';
-import { InvestmentTransferDialog, SavingsCards } from './Investments';
+import { GoalBar, InvestmentTransferDialog, SavingsCards } from './Investments';
 
 type Tab = 'dashboard' | 'transactions' | 'wallets' | 'investments' | 'budgets' | 'recurring' | 'reports' | 'settings';
 type Editor = { kind: 'transaction'; item?: Entry } | { kind: 'wallet'; item?: Wallet; investment?: boolean } | ({ kind: 'investment-transfer'; item?: Entry } & InvestmentMovement) | { kind: 'budget'; item?: Budget } | { kind: 'recurring'; item?: Recurring } | null;
@@ -460,7 +460,8 @@ function Dashboard({ data, current, categories, trend, period, open, go }: {
     .filter(item => item.active && item.type === 'expense')
     .sort((a, b) => a.nextDate.localeCompare(b.nextDate))
     .slice(0, 4);
-  const savingsCount = data.wallets.filter(wallet => wallet.type === 'investment').length;
+  const savingsWallets = data.wallets.filter(wallet => wallet.type === 'investment').map(wallet => ({ wallet, balance: walletBalance(data, wallet.id) }));
+  const savingsCount = savingsWallets.length;
   const walletCount = data.wallets.length - savingsCount;
   const assetsDetail = savingsCount ? `${walletCount} dompet · ${savingsCount} simpanan` : `${walletCount} dompet tercatat`;
   const cards = [
@@ -565,6 +566,18 @@ function Dashboard({ data, current, categories, trend, period, open, go }: {
           </div>)}
         </div> : <Empty title="Belum ada transaksi" detail="Pilih Catat Transaksi untuk mulai." />}
       </div>
+      <div className="card padded-card">
+        <SectionHeading title="Simpanan & Goals" action={<MotionButton className="text-link" onClick={() => go('investments')}>Kelola <ArrowRight size={14} /></MotionButton>} />
+        {savingsWallets.length ? <div className="budget-mini-list">
+          {savingsWallets.slice(0, 3).map(({ wallet, balance }) => <div className="budget-mini" key={wallet.id}>
+            <div className="budget-title">
+              <span>{wallet.name}</span>
+              <strong className={wallet.goal && balance >= wallet.goal ? 'green-text' : undefined}>{wallet.goal ? `${Math.round(Math.min(balance, wallet.goal) / wallet.goal * 100)}%` : rupiah(balance)}</strong>
+            </div>
+            {wallet.goal ? <GoalBar balance={balance} goal={wallet.goal} /> : <p className="small-note">Belum ada goal untuk simpanan ini.</p>}
+          </div>)}
+        </div> : <Empty title="Belum ada simpanan" detail="Buat simpanan untuk dana darurat atau tujuan lain." action={<MotionButton className="button button-dark" onClick={() => open({ kind: 'wallet', investment: true })}>Buat simpanan</MotionButton>} />}
+      </div>
     </div>
   </section>;
 }
@@ -638,6 +651,8 @@ function EditorDialog({ editor, data, period, saving, onClose, onSave }: { edito
   const [receipt, setReceipt] = useState(editor.kind === 'transaction' ? editor.item?.receipt || '' : '');
   const [walletType, setWalletType] = useState<Wallet['type']>(editor.kind === 'wallet' ? editor.item?.type || 'bank' : 'bank');
   const [color, setColor] = useState(editor.kind === 'wallet' ? editor.item?.color || '#10b981' : '#10b981');
+  const [hasGoal, setHasGoal] = useState(editor.kind === 'wallet' ? Boolean(editor.item?.goal) : false);
+  const [goalAmount, setGoalAmount] = useState(editor.kind === 'wallet' && editor.item?.goal ? String(editor.item.goal) : '');
   const [frequency, setFrequency] = useState<Recurring['frequency']>(editor.kind === 'recurring' ? editor.item?.frequency || 'monthly' : 'monthly');
   const editedBudget = editor.kind === 'budget' ? editor.item : undefined;
   const [budgetTitle, setBudgetTitle] = useState(editedBudget?.title || '');
@@ -656,7 +671,9 @@ function EditorDialog({ editor, data, period, saving, onClose, onSave }: { edito
       onSave({ id: editor.item?.id || id(), type, amount: value, title: title.trim() || (type === 'transfer' ? 'Transfer antar dompet' : 'Transaksi'), walletId, targetWalletId: type === 'transfer' ? targetWalletId : undefined, category: type === 'transfer' ? 'Lainnya' : category, note: note.trim(), date, receipt });
     } else if (editor.kind === 'wallet') {
       if (!title.trim()) { setError(investment ? 'Isi nama simpanan.' : 'Isi nama dompet.'); return; }
-      onSave({ id: editor.item?.id || id(), name: title.trim(), type: investment ? 'investment' : walletType, openingBalance: investment ? 0 : value, color, archived: editor.item?.archived || false });
+      const goalValue = investment && hasGoal ? money(goalAmount) : 0;
+      if (investment && hasGoal && goalValue <= 0) { setError('Isi target dana goal.'); return; }
+      onSave({ id: editor.item?.id || id(), name: title.trim(), type: investment ? 'investment' : walletType, openingBalance: investment ? 0 : value, color, archived: editor.item?.archived || false, goal: investment && hasGoal ? goalValue : undefined });
     } else if (editor.kind === 'budget') {
       if (budgetMode === 'range' && (!startDate || !endDate || endDate < startDate)) { setError('Tanggal selesai harus sama dengan atau setelah tanggal mulai.'); return; }
       if (budgetMode === 'range' && countDays(startDate, endDate) > 366) { setError('Rentang anggaran maksimal 366 hari.'); return; }
@@ -676,6 +693,14 @@ function EditorDialog({ editor, data, period, saving, onClose, onSave }: { edito
     {editor.kind === 'budget' && <label>Judul anggaran (opsional)<input value={budgetTitle} onChange={e => setBudgetTitle(e.target.value)} placeholder="Contoh: Uang makan 30 hari" maxLength={100} /></label>}
     {editor.kind === 'budget' && <label>Kategori<select value={category} onChange={e => setCategory(e.target.value)}>{[...new Set([...expenseCategories, ...data.budgets.map(b => b.category)])].map(c => <option key={c}>{c}</option>)}</select></label>}
     {(editor.kind === 'transaction' || editor.kind === 'recurring' || editor.kind === 'wallet') && <label>{editor.kind === 'wallet' ? (investment ? 'Nama simpanan' : 'Nama dompet') : editor.kind === 'recurring' ? 'Nama jadwal' : 'Judul transaksi'}<input value={title} onChange={e => setTitle(e.target.value)} placeholder={editor.kind === 'wallet' ? (investment ? 'Contoh: Dana darurat' : 'Contoh: Bank BCA') : editor.kind === 'recurring' ? 'Contoh: Listrik bulanan' : 'Contoh: Belanja makan siang'} maxLength={100} autoFocus /></label>}
+    {investment && <div className="setting-toggle goal-toggle">
+      <div><Target size={18} aria-hidden="true" /><span><strong>Tambahkan goal</strong><small>Atur target dana agar progres simpanan terlihat</small></span></div>
+      <label className="switch" aria-label="Aktifkan goal simpanan">
+        <input type="checkbox" checked={hasGoal} onChange={e => setHasGoal(e.target.checked)} />
+        <span />
+      </label>
+    </div>}
+    {investment && hasGoal && <label>Target dana<div className="amount-input"><span>Rp</span><input inputMode="numeric" pattern="[0-9.]*" value={goalAmount} onChange={e => setGoalAmount(e.target.value.replace(/[^\d]/g, ''))} placeholder="0" aria-label="Target nominal goal" /></div></label>}
     {!investment && <label>{editor.kind === 'budget' ? 'Batas anggaran' : editor.kind === 'wallet' ? 'Saldo awal' : 'Nominal'}<div className="amount-input"><span>Rp</span><input inputMode="numeric" pattern="[0-9.]*" value={amount} onChange={e => setAmount(e.target.value.replace(/[^\d]/g, ''))} placeholder="0" aria-label="Nominal rupiah" /></div></label>}
     {editor.kind === 'budget' && <>
       <label>Periode<select value={budgetMode} onChange={e => { setBudgetMode(e.target.value as 'month' | 'range'); setError(''); }}><option value="month">Bulanan ({monthLabel(new Date(`${budgetMonth}-01T12:00:00`))})</option><option value="range">Atur tanggal</option></select></label>

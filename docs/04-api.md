@@ -32,10 +32,11 @@ components:
       properties:
         id: { type: string }
         name: { type: string, minLength: 1, maxLength: 100 }
-        type: { enum: [bank, ewallet, cash, credit] }
+        type: { enum: [bank, ewallet, cash, credit, investment] }
         openingBalance: { type: number, minimum: 0 }
         color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
         archived: { type: boolean }
+        goal: { type: number, exclusiveMinimum: 0, description: 'Target dana opsional, hanya untuk wallet type investment' }
     Entry:
       type: object
       required: [id, type, amount, walletId, category, title, date]

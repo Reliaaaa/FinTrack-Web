@@ -36,6 +36,7 @@ Sumber: [PRD](reference/PRD.md) dan kode pada `src/` per 25 November 2026. Setia
 | P1-08 | Tampilkan laporan tren kekayaan bersih. | P0-13 | Grafik saldo bersih berdasarkan transaksi historis, periode dapat dipilih. | Belum. |
 | P1-09 | Siapkan sinkronisasi dan data besar. | P0-15 | Konflik dua tab terdeteksi; API transaksi berpaginasi server; indeks serta backup tervalidasi. | Parsial: optimistic concurrency mendeteksi konflik dan menjaga draf lokal; paginasi server, indeks transaksi, dan backup belum ada. |
 | P1-10 | Pasang pemantauan kualitas rilis. | P0-15 | CI typecheck/test/build hijau, uji browser dan kesehatan server terdokumentasi, target performa PRD diukur. | Parsial: tes/build lokal lulus; metrik produksi dan CI belum diverifikasi. |
+| P1-11 | Tambahkan target (goal) opsional pada simpanan dan tampilkan progresnya. | P0-07 | Simpanan baru dapat dibuat dengan atau tanpa target; bila ada target, bar progres menunjukkan persentase saldo terhadap target di halaman Investasi dan dasbor utama. | Ada di kode: `Wallet.goal` opsional, validasi Zod, bar progres di kartu simpanan serta kartu "Simpanan & Goals" pada dasbor. Belum ada tanda tercapai (notifikasi) atau riwayat target. |
 
 ## P2 — perluasan setelah inti stabil
 

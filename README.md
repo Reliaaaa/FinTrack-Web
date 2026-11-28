@@ -70,7 +70,7 @@ Bandingkan pengeluaran dengan bulan lalu. Lihat 5 pengeluaran terbesar. Unduh CS
 
 ### 🏦 Investasi dan Simpanan
 
-Sisihkan dana dari rekening, e-wallet, atau dompet tunai ke simpanan terpisah. Catat penarikan kembali ke dompet saat dibutuhkan. Dana simpanan tetap dihitung dalam kekayaan bersih.
+Sisihkan dana dari rekening, e-wallet, atau dompet tunai ke simpanan terpisah. Catat penarikan kembali ke dompet saat dibutuhkan. Dana simpanan tetap dihitung dalam kekayaan bersih. Setiap simpanan boleh diberi target (goal) opsional; bila ada, progres menuju target ditampilkan sebagai bar persentase di halaman Investasi dan pada kartu "Simpanan & Goals" di dasbor utama.
 
 🌗 Tersedia tema terang dan gelap.
 

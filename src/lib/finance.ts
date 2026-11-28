@@ -1,5 +1,5 @@
 export type EntryType = 'income' | 'expense' | 'transfer';
-export type Wallet = { id: string; name: string; type: 'bank' | 'ewallet' | 'cash' | 'credit' | 'investment'; openingBalance: number; color: string; archived?: boolean };
+export type Wallet = { id: string; name: string; type: 'bank' | 'ewallet' | 'cash' | 'credit' | 'investment'; openingBalance: number; color: string; archived?: boolean; goal?: number };
 export type Entry = { id: string; type: EntryType; amount: number; walletId: string; targetWalletId?: string; category: string; title: string; note?: string; date: string; receipt?: string };
 export type Budget = { id: string; category: string; limit: number; title?: string; period?: string; startDate?: string; endDate?: string };
 export type Recurring = { id: string; title: string; type: 'income' | 'expense'; amount: number; walletId: string; category: string; frequency: 'weekly' | 'monthly' | 'yearly'; nextDate: string; anchorDay?: number; active: boolean };
@@ -8,6 +8,10 @@ export type InvestmentMovement = { investmentId: string; direction: 'deposit' | 
 
 export function isFundingWallet(wallet: Wallet) {
   return wallet.type !== 'investment' && wallet.type !== 'credit';
+}
+
+export function goalPercent(balance: number, goal: number): number {
+  return goal > 0 ? Math.min(100, Math.round((balance / goal) * 100)) : 0;
 }
 
 export function investmentMovement(wallets: Wallet[], entry: Entry): InvestmentMovement | undefined {

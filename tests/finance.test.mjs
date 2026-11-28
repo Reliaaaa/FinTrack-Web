@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { seedData, addDays, budgetSpent, budgetsForMonth, countDays, walletBalance, nextOccurrence } from '../src/lib/finance.ts';
+import { seedData, addDays, budgetSpent, budgetsForMonth, countDays, digitalWalletBalances, walletBalance, nextOccurrence } from '../src/lib/finance.ts';
 import { metrics } from '../src/lib/metrics.ts';
 import { financeSchema } from '../src/server/validation.ts';
 import { icsText } from '../src/lib/export.ts';
@@ -49,8 +49,29 @@ test('dashboard wallet totals distinguish digital money, cash, and saved funds',
 
   const updated = metrics(data, date);
   assert.equal(updated.cashBalance, baseline.cashBalance - 100000);
-  assert.equal(updated.digitalBalance, baseline.digitalBalance + 100000 - 200000 - 30000);
+  assert.equal(updated.digitalBalance, baseline.digitalBalance + 100000 - 200000);
   assert.equal(updated.balance, baseline.balance - 30000);
+});
+
+test('digital wallet balances use current transactions and omit cash, credit, and investment', () => {
+  const data = {
+    name: 'A',
+    wallets: [
+      { id: 'bank', name: 'BCA', type: 'bank', openingBalance: 100, color: '#000000' },
+      { id: 'ewallet', name: 'SeaBank', type: 'ewallet', openingBalance: 900, color: '#000000' },
+      { id: 'cash', name: 'Tunai', type: 'cash', openingBalance: 50, color: '#000000' },
+      { id: 'credit', name: 'Kartu kredit', type: 'credit', openingBalance: 40, color: '#000000' },
+      { id: 'investment', name: 'Investasi', type: 'investment', openingBalance: 30, color: '#000000' },
+      { id: 'archived', name: 'Arsip', type: 'bank', openingBalance: 20, color: '#000000', archived: true },
+    ],
+    entries: [
+      { id: 'purchase', type: 'expense', walletId: 'bank', amount: 20, category: 'Belanja', title: 'Belanja', date: '2026-11-01' },
+      { id: 'top-up', type: 'transfer', walletId: 'bank', targetWalletId: 'ewallet', amount: 10, category: 'Lainnya', title: 'Top up', date: '2026-11-02' },
+    ], budgets: [], recurring: [],
+  };
+  const balances = digitalWalletBalances(data);
+  assert.deepEqual(balances.map(({ wallet, balance }) => [wallet.name, balance]), [['BCA', 70], ['SeaBank', 910], ['Arsip', 20]]);
+  assert.equal(balances.reduce((sum, item) => sum + item.balance, 0), 1000);
 });
 
 test('monthly recurrence clamps end-of-month dates', () => {

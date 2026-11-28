@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, ArrowDownLeft, ArrowDownRight, ArrowLeftRight, ArrowRight, ArrowUpRight, Banknote, BarChart3, Bell, CalendarDays, Check, ChevronDown, CircleHelp, CreditCard, Download, FileText, Filter, LayoutDashboard, Moon, Plus, Power, PiggyBank, Repeat2, Search, Settings, ShieldCheck, Smartphone, Sun, Target, Trash2, TrendingUp, Wallet as WalletIcon, X, type LucideIcon } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Budget, categoryColors, Entry, EntryType, expenseCategories, FinanceData, incomeCategories, investmentMovement, InvestmentMovement, monthKey, budgetsForMonth, addDays, budgetRange, budgetSpent, countDays, monthRange, rangesOverlap, newFinanceData, Recurring, seedData, Wallet, walletBalance } from '@/lib/finance';
+import { Budget, categoryColors, digitalWalletBalances, Entry, EntryType, expenseCategories, FinanceData, incomeCategories, investmentMovement, InvestmentMovement, monthKey, budgetsForMonth, addDays, budgetRange, budgetSpent, countDays, monthRange, rangesOverlap, newFinanceData, Recurring, seedData, Wallet, walletBalance } from '@/lib/finance';
 import { byCategory, cashflow, metrics } from '@/lib/metrics';
 import { compact, dateLabel, monthLabel, rupiah, rupiahAxisTick } from '@/lib/format';
 import { download, downloadCsv, downloadIcs, downloadXlsx } from '@/lib/export';
@@ -459,7 +459,7 @@ function Dashboard({ data, current, categories, trend, period, open, go }: {
   const upcoming = data.recurring
     .filter(item => item.active && item.type === 'expense')
     .sort((a, b) => a.nextDate.localeCompare(b.nextDate))
-    .slice(0, 4);
+  const digitalWallets = digitalWalletBalances(data);
   const savingsWallets = data.wallets.filter(wallet => wallet.type === 'investment').map(wallet => ({ wallet, balance: walletBalance(data, wallet.id) }));
   const savingsCount = savingsWallets.length;
   const walletCount = data.wallets.length - savingsCount;
@@ -493,8 +493,21 @@ function Dashboard({ data, current, categories, trend, period, open, go }: {
       {cards.map((card, index) => <DashboardCard key={card.label} {...card} primary={index === 0} />)}
     </div>
     <div className="kpi-grid dashboard-money-balances" role="group" aria-label="Saldo uang saat ini">
-      <DashboardCard label="Uang Digital" value={current.digitalBalance} icon={Smartphone} detail="Bank, e-wallet, dan kartu kredit" />
+      <DashboardCard label="Uang Digital" value={current.digitalBalance} icon={Smartphone} detail="Rekening bank dan e-wallet" />
       <DashboardCard label="Uang Tunai" value={current.cashBalance} icon={Banknote} detail="Total saldo dompet tunai" />
+    </div>
+    <div className="card padded-card digital-overview">
+      <SectionHeading title="Rincian Uang Digital" subtitle={`Total ${rupiah(current.digitalBalance)}`} action={<MotionButton className="text-link" onClick={() => go('wallets')}>Dompet <ArrowRight size={14} /></MotionButton>} />
+      {digitalWallets.length ? <div className="digital-wallet-list">
+        {digitalWallets.map(({ wallet, balance }) => {
+          const percent = current.digitalBalance > 0 ? Math.max(0, balance / current.digitalBalance * 100) : 0;
+          return <div className="digital-wallet-row" key={wallet.id}>
+            <div className="digital-wallet-label"><strong>{wallet.name}</strong><span>{percent.toFixed(0)}%</span></div>
+            <div className="progress-track" role="progressbar" aria-label={`Kontribusi ${wallet.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, percent)}><span style={{ width: `${Math.min(100, percent)}%`, background: wallet.color }} /></div>
+            <small>{rupiah(balance)}</small>
+          </div>;
+        })}
+      </div> : <Empty title="Belum ada saldo digital" detail="Tambahkan rekening bank atau e-wallet untuk melihat rinciannya." />}
     </div>
 
     <div className="dashboard-chart-grid">
@@ -537,7 +550,7 @@ function Dashboard({ data, current, categories, trend, period, open, go }: {
         {upcoming.length ? <div className="recent-list">
           {upcoming.map(item => <div className="recent-row" key={item.id}>
             <span className="bill-icon"><CalendarDays size={15} /></span>
-            <div className="recent-details"><strong>{item.title}</strong><span>{dateLabel(item.nextDate)}</span></div>
+            <div className="recent-details"><strong>{item.title}</strong><span>{dateLabel(item.nextDate)} · {data.wallets.find(wallet => wallet.id === item.walletId)?.name || 'Dompet tidak tersedia'}</span></div>
             <strong className="amount">{rupiah(item.amount)}</strong>
           </div>)}
         </div> : <Empty title="Belum ada tagihan terjadwal" detail="Tambahkan jadwal untuk melihat tagihan berikutnya." />}

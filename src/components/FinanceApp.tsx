@@ -455,7 +455,7 @@ function Dashboard({ data, current, categories, trend, period, open, go }: {
   go: (tab: Tab) => void;
 }) {
   const budgets = budgetsForMonth(data, period);
-  const recent = [...data.entries].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4);
+  const recent = [...data.entries].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 2);
   const upcoming = data.recurring
     .filter(item => item.active && item.type === 'expense')
     .sort((a, b) => a.nextDate.localeCompare(b.nextDate))
@@ -513,7 +513,31 @@ function Dashboard({ data, current, categories, trend, period, open, go }: {
           </div> : <p className="digital-wallet-empty">Belum ada rekening bank atau e-wallet.</p>}
         </div>
       </div>
-      <DashboardCard label="Uang Tunai" value={current.cashBalance} icon={Banknote} detail="Total saldo dompet tunai" />
+      <div className="dashboard-money-side">
+        <DashboardCard label="Uang Tunai" value={current.cashBalance} icon={Banknote} detail="Total saldo dompet tunai" />
+        <div className="card padded-card dashboard-compact-card">
+          <SectionHeading title="Transaksi Terbaru" action={<MotionButton className="text-link" onClick={() => go('transactions')}>Lihat semua <ArrowRight size={14} /></MotionButton>} />
+          {recent.length ? <div className="recent-list">
+            {recent.map(entry => <div className="recent-row" key={entry.id}>
+              <EntrySymbol type={entry.type} />
+              <div className="recent-details"><strong>{entry.title}</strong><span>{entry.category} · {dateLabel(entry.date)}</span></div>
+              <strong className={`amount ${entry.type}`}>{entry.type === 'expense' ? '-' : entry.type === 'income' ? '+' : ''}{rupiah(entry.amount)}</strong>
+            </div>)}
+          </div> : <Empty title="Belum ada transaksi" detail="Pilih Catat Transaksi untuk mulai." />}
+        </div>
+        <div className="card padded-card dashboard-compact-card">
+          <SectionHeading title="Simpanan & Goals" action={<MotionButton className="text-link" onClick={() => go('investments')}>Kelola <ArrowRight size={14} /></MotionButton>} />
+          {savingsWallets.length ? <div className="budget-mini-list">
+            {savingsWallets.slice(0, 2).map(({ wallet, balance }) => <div className="budget-mini" key={wallet.id}>
+              <div className="budget-title">
+                <span>{wallet.name}</span>
+                <strong className={wallet.goal && balance >= wallet.goal ? 'green-text' : undefined}>{wallet.goal ? `${Math.round(Math.min(balance, wallet.goal) / wallet.goal * 100)}%` : rupiah(balance)}</strong>
+              </div>
+              {wallet.goal ? <GoalBar balance={balance} goal={wallet.goal} /> : <p className="small-note">Belum ada goal untuk simpanan ini.</p>}
+            </div>)}
+          </div> : <Empty title="Belum ada simpanan" detail="Buat simpanan untuk dana darurat atau tujuan lain." action={<MotionButton className="button button-dark" onClick={() => open({ kind: 'wallet', investment: true })}>Buat simpanan</MotionButton>} />}
+        </div>
+      </div>
     </div>
 
     <div className="dashboard-chart-grid">
@@ -574,28 +598,6 @@ function Dashboard({ data, current, categories, trend, period, open, go }: {
             </div>;
           })}
         </div> : <Empty title="Belum ada anggaran" detail="Tetapkan batas belanja untuk mulai memantau." action={<MotionButton className="button button-dark" onClick={() => open({ kind: 'budget' })}>Atur anggaran</MotionButton>} />}
-      </div>
-      <div className="card padded-card">
-        <SectionHeading title="Transaksi Terbaru" action={<MotionButton className="text-link" onClick={() => go('transactions')}>Lihat semua <ArrowRight size={14} /></MotionButton>} />
-        {recent.length ? <div className="recent-list">
-          {recent.map(entry => <div className="recent-row" key={entry.id}>
-            <EntrySymbol type={entry.type} />
-            <div className="recent-details"><strong>{entry.title}</strong><span>{entry.category} · {dateLabel(entry.date)}</span></div>
-            <strong className={`amount ${entry.type}`}>{entry.type === 'expense' ? '-' : entry.type === 'income' ? '+' : ''}{rupiah(entry.amount)}</strong>
-          </div>)}
-        </div> : <Empty title="Belum ada transaksi" detail="Pilih Catat Transaksi untuk mulai." />}
-      </div>
-      <div className="card padded-card">
-        <SectionHeading title="Simpanan & Goals" action={<MotionButton className="text-link" onClick={() => go('investments')}>Kelola <ArrowRight size={14} /></MotionButton>} />
-        {savingsWallets.length ? <div className="budget-mini-list">
-          {savingsWallets.slice(0, 3).map(({ wallet, balance }) => <div className="budget-mini" key={wallet.id}>
-            <div className="budget-title">
-              <span>{wallet.name}</span>
-              <strong className={wallet.goal && balance >= wallet.goal ? 'green-text' : undefined}>{wallet.goal ? `${Math.round(Math.min(balance, wallet.goal) / wallet.goal * 100)}%` : rupiah(balance)}</strong>
-            </div>
-            {wallet.goal ? <GoalBar balance={balance} goal={wallet.goal} /> : <p className="small-note">Belum ada goal untuk simpanan ini.</p>}
-          </div>)}
-        </div> : <Empty title="Belum ada simpanan" detail="Buat simpanan untuk dana darurat atau tujuan lain." action={<MotionButton className="button button-dark" onClick={() => open({ kind: 'wallet', investment: true })}>Buat simpanan</MotionButton>} />}
       </div>
     </div>
   </section>;

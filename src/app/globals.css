@@ -541,3 +541,26 @@
 .budget-name { overflow-wrap: anywhere; }
 .budget-category { display: block; color: var(--muted); font-size: 12px; }
 .budget-title > span { min-width: 0; overflow-wrap: anywhere; }
+
+.dashboard-overview .dashboard-money-balances {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+}
+.dashboard-money-side {
+  grid-template-rows: auto minmax(0, 1fr);
+  align-content: stretch;
+}
+.dashboard-money-side-lists {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--panel-gap);
+  min-width: 0;
+}
+.dashboard-overview .dashboard-chart-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+@media (max-width: 900px) {
+  .dashboard-overview .dashboard-money-balances { grid-template-columns: 1fr; }
+}
+@media (max-width: 700px) {
+  .dashboard-money-side-lists, .dashboard-overview .dashboard-chart-grid { grid-template-columns: 1fr; }
+}

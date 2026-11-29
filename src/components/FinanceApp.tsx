@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, ArrowDownLeft, ArrowDownRight, ArrowLeftRight, ArrowRight, ArrowUpRight, Banknote, BarChart3, Bell, CalendarDays, Check, ChevronDown, CircleHelp, CreditCard, Download, FileText, Filter, LayoutDashboard, Moon, Plus, Power, PiggyBank, Repeat2, Search, Settings, ShieldCheck, Smartphone, Sun, Target, Trash2, TrendingUp, Wallet as WalletIcon, X, type LucideIcon } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Budget, categoryColors, digitalWalletBalances, Entry, EntryType, expenseCategories, FinanceData, incomeCategories, investmentMovement, InvestmentMovement, monthKey, budgetsForMonth, addDays, budgetRange, budgetSpent, countDays, monthRange, rangesOverlap, newFinanceData, Recurring, seedData, Wallet, walletBalance } from '@/lib/finance';
-import { byCategory, cashflow, metrics } from '@/lib/metrics';
+import { byCategory, byCategoryForMonths, cashflow, entriesForMonths, metrics } from '@/lib/metrics';
 import { compact, dateLabel, monthLabel, rupiah, rupiahAxisTick } from '@/lib/format';
 import { download, downloadCsv, downloadIcs, downloadXlsx } from '@/lib/export';
 import { MotionButton, RollingLabel } from './MotionButton';
@@ -402,7 +402,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
           </>}
           {tab === 'budgets' && <Budgets data={data} current={current} period={period} open={openEditor} commit={commit} />}
           {tab === 'recurring' && <RecurringPage data={data} open={openEditor} commit={commit} serverMode={serverMode} />}
-          {tab === 'reports' && <Reports data={data} current={current} categories={categories} trend={trend} period={period} onExportError={() => showToast('Gagal menyiapkan file Excel. Coba lagi.')} />}
+          {tab === 'reports' && <Reports data={data} current={current} period={period} onExportError={() => showToast('Gagal menyiapkan file Excel. Coba lagi.')} />}
           {tab === 'settings' && <SettingsPage data={data} dark={dark} setDark={setDark} commit={commit} serverMode={serverMode} onLogout={() => setConfirmLogout(true)} />}
         </div>
       </main>
@@ -648,13 +648,106 @@ function RecurringPage({ data, open, commit, serverMode }: { data: FinanceData; 
   return <><PageHeading eyebrow="OTOMATISASI" title="Tagihan Berulang" description="Pantau pemasukan dan tagihan yang datang secara rutin." action={<MotionButton className="button button-dark" onClick={() => open({ kind: 'recurring' })}><Plus size={18} /> Buat Jadwal</MotionButton>} /><div className="recurring-stats"><div className="card"><span>Tagihan rutin</span><strong>{rupiah(expense)}</strong><small>Per siklus jadwal aktif</small></div><div className="card"><span>Pemasukan terjadwal</span><strong>{rupiah(income)}</strong><small>Per siklus jadwal aktif</small></div><div className="card"><span>Jadwal berikutnya</span><strong className="date-stat">{upcoming ? dateLabel(upcoming.nextDate) : '—'}</strong><small>{upcoming?.title || 'Belum ada jadwal aktif'}</small></div></div><div className="card table-card"><div className="table-top recurring-top"><div><h2>Daftar Jadwal</h2><p>{data.recurring.length} jadwal tersimpan</p></div><div className="segmented"><MotionButton className={filter === 'all' ? 'selected' : ''} onClick={() => setFilter('all')}>Semua</MotionButton><MotionButton className={filter === 'expense' ? 'selected' : ''} onClick={() => setFilter('expense')}>Pengeluaran</MotionButton><MotionButton className={filter === 'income' ? 'selected' : ''} onClick={() => setFilter('income')}>Pemasukan</MotionButton></div></div>{visible.length ? <div className="schedule-list">{visible.map(item => <div className="schedule-row" key={item.id}><EntrySymbol type={item.type} /><div className="schedule-details"><strong>{item.title}</strong><span>{item.frequency === 'weekly' ? 'Mingguan' : item.frequency === 'yearly' ? 'Tahunan' : 'Bulanan'} · {data.wallets.find(w => w.id === item.walletId)?.name || 'Dompet'} · Berikutnya {dateLabel(item.nextDate)}</span></div><strong className={`amount ${item.type}`}>{item.type === 'income' ? '+' : '-'}{rupiah(item.amount)}</strong><label className="switch" aria-label={`${item.active ? 'Jeda' : 'Aktifkan'} ${item.title}`}><input type="checkbox" checked={item.active} onChange={e => commit({ ...data, recurring: data.recurring.map(r => r.id === item.id ? { ...r, active: e.target.checked } : r) }, e.target.checked ? 'Jadwal diaktifkan' : 'Jadwal dijeda')} /><span /></label><div className="schedule-actions"><MotionButton onClick={() => downloadIcs(item)} title="Unduh kalender" aria-label={`Unduh jadwal ${item.title} ke kalender`}><CalendarDays size={17} /></MotionButton><MotionButton onClick={() => open({ kind: 'recurring', item })} title="Ubah" aria-label={`Ubah ${item.title}`}><Settings size={17} /></MotionButton><MotionButton onClick={() => { if (confirm(`Hapus jadwal “${item.title}”?`)) commit({ ...data, recurring: data.recurring.filter(r => r.id !== item.id) }, 'Jadwal dihapus'); }} title="Hapus" aria-label={`Hapus ${item.title}`}><Trash2 size={17} /></MotionButton></div></div>)}</div> : <Empty title="Belum ada jadwal" detail="Atur tagihan atau pemasukan rutin pertama Anda." action={<MotionButton className="button button-dark" onClick={() => open({ kind: 'recurring' })}>Buat jadwal</MotionButton>} />}</div><p className="small-note"><CircleHelp size={15} /> {serverMode ? 'Jadwal aktif diproses otomatis setiap hari pukul 08.00 WIB. Unduh file kalender untuk pengingat pribadi.' : 'Dalam mode demo, jadwal menjadi pengingat. Unduh file kalender untuk menambahkannya ke Google Calendar.'}</p></>;
 }
 
-function Reports({ data, current, categories, trend, period, onExportError }: { data: FinanceData; current: ReturnType<typeof metrics>; categories: ReturnType<typeof byCategory>; trend: ReturnType<typeof cashflow>; period: Date; onExportError: () => void }) {
-  const top = [...current.entries].filter(e => e.type === 'expense').sort((a, b) => b.amount - a.amount).slice(0, 5);
-  const last = new Date(period.getFullYear(), period.getMonth() - 1, 1);
-  const previous = metrics(data, last);
-  return <><PageHeading eyebrow="ANALITIK" title="Laporan Keuangan" description="Temukan pola dan buat keputusan yang lebih jelas." action={<><MotionButton className="button button-outline" onClick={() => downloadCsv(data, current.entries, period)}><Download size={17} /> CSV</MotionButton><MotionButton className="button button-outline" onClick={() => { void downloadXlsx(data, current.entries, period).catch(onExportError); }}><Download size={17} /> Excel</MotionButton><MotionButton className="button button-dark" onClick={() => window.print()}><FileText size={17} /> Simpan PDF</MotionButton></>} /><div className="report-stats"><div className="card"><span>Rata-rata pemasukan 6 bulan</span><strong>{rupiah(Math.round(trend.reduce((a, b) => a + b.pemasukan, 0) / 6))}</strong></div><div className="card"><span>Rata-rata pengeluaran 6 bulan</span><strong>{rupiah(Math.round(trend.reduce((a, b) => a + b.pengeluaran, 0) / 6))}</strong></div><div className="card"><span>Rasio tabungan bulan ini</span><strong>{current.savingsRate}%</strong></div></div><div className="card chart-card report-chart"><SectionHeading title="Pergerakan Arus Kas" subtitle="Enam bulan terakhir" /><div className="report-area"><ResponsiveContainer width="100%" height="100%"><AreaChart data={trend}><defs><linearGradient id="incomeFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--chart-income)" stopOpacity={.28} /><stop offset="100%" stopColor="var(--chart-income)" stopOpacity={0} /></linearGradient></defs><CartesianGrid vertical={false} stroke="var(--grid)" strokeDasharray="3 4" /><XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: 'var(--muted)', fontSize: 12 }} /><YAxis axisLine={false} tickLine={false} width="auto" tickFormatter={rupiahAxisTick} tick={{ fill: 'var(--muted)', fontSize: 11 }} /><Tooltip content={<ChartTip />} /><Area isAnimationActive={false} dataKey="pemasukan" name="Pemasukan" type="monotone" stroke="var(--chart-income)" fill="url(#incomeFill)" strokeWidth={3} /><Area isAnimationActive={false} dataKey="pengeluaran" name="Pengeluaran" type="monotone" stroke="var(--chart-expense)" fill="transparent" strokeWidth={2} /></AreaChart></ResponsiveContainer></div></div><div className="report-bottom"><div className="card padded-card"><SectionHeading title="Pengeluaran per Kategori" subtitle={`${monthLabel(period)} dibanding bulan sebelumnya`} /><div className="category-report-list">{categories.length ? categories.map(c => { const before = byCategory(data, last).find(x => x.name === c.name)?.value || 0; return <div key={c.name}><div className="category-report-name"><span><i style={{ background: categoryColors[c.name] || '#94a3b8' }} />{c.name}</span><strong>{rupiah(c.value)}</strong></div><div className="mini-bars"><span style={{ width: `${Math.min(100, c.value / Math.max(...categories.map(x => x.value), 1) * 100)}%`, background: categoryColors[c.name] || '#94a3b8' }} /><span className="last-month-bar" style={{ width: `${Math.min(100, before / Math.max(...categories.map(x => x.value), 1) * 100)}%` }} /></div></div>; }) : <Empty title="Belum ada data" detail="Catat pengeluaran untuk melihat analitik." />}</div><p className="small-note">Total bulan lalu: {rupiah(previous.expense)}</p></div><div className="card padded-card"><SectionHeading title="Pengeluaran Terbesar" subtitle={`Lima transaksi teratas ${monthLabel(period)}`} /><div className="top-spend-list">{top.map((entry, index) => <div key={entry.id}><span className="rank">{String(index + 1).padStart(2, '0')}</span><div><strong>{entry.title}</strong><small>{entry.category} · {dateLabel(entry.date)}</small></div><strong>{rupiah(entry.amount)}</strong></div>)}</div></div></div></>;
-}
+function Reports({ data, current, period, onExportError }: { data: FinanceData; current: ReturnType<typeof metrics>; period: Date; onExportError: () => void }) {
+  const [range, setRange] = useState<1 | 3 | 6 | 12>(6);
+  const reportTrend = useMemo(() => cashflow(data, period, range), [data, period, range]);
+  const reportCategories = useMemo(() => byCategoryForMonths(data, period, range), [data, period, range]);
+  const reportEntries = useMemo(() => entriesForMonths(data, period, range), [data, period, range]);
+  const previousEnd = new Date(period.getFullYear(), period.getMonth() - range, 1);
+  const previousEntries = entriesForMonths(data, previousEnd, range);
+  const previousCategories = byCategoryForMonths(data, previousEnd, range);
+  const previousExpense = previousEntries.filter(entry => entry.type === 'expense').reduce((sum, entry) => sum + entry.amount, 0);
+  const top = [...reportEntries].filter(entry => entry.type === 'expense').sort((a, b) => b.amount - a.amount).slice(0, 5);
+  const averageIncome = Math.round(reportTrend.reduce((sum, month) => sum + month.pemasukan, 0) / range);
+  const averageExpense = Math.round(reportTrend.reduce((sum, month) => sum + month.pengeluaran, 0) / range);
+  const periodLabel = range === 1 ? '1 bulan' : `${range} bulan`;
+  const categoryScale = Math.max(...reportCategories.map(category => category.value), 1);
+  const categoryRows = reportCategories.map(category => {
+    const before = previousCategories.find(item => item.name === category.name)?.value || 0;
+    const color = categoryColors[category.name] || '#94a3b8';
+    return (
+      <div key={category.name}>
+        <div className="category-report-name">
+          <span><i style={{ background: color }} />{category.name}</span>
+          <strong>{rupiah(category.value)}</strong>
+        </div>
+        <div className="mini-bars">
+          <span style={{ width: `${Math.min(100, category.value / categoryScale * 100)}%`, background: color }} />
+          <span className="last-month-bar" style={{ width: `${Math.min(100, before / categoryScale * 100)}%` }} />
+        </div>
+      </div>
+    );
+  });
 
+  return (
+    <>
+      <PageHeading
+        eyebrow="ANALITIK"
+        title="Laporan Keuangan"
+        description="Temukan pola dan buat keputusan yang lebih jelas."
+        action={(
+          <>
+            <MotionButton className="button button-outline" onClick={() => downloadCsv(data, current.entries, period)}><Download size={17} /> CSV</MotionButton>
+            <MotionButton className="button button-outline" onClick={() => { void downloadXlsx(data, current.entries, period).catch(onExportError); }}><Download size={17} /> Excel</MotionButton>
+            <MotionButton className="button button-dark" onClick={() => window.print()}><FileText size={17} /> Simpan PDF</MotionButton>
+          </>
+        )}
+      />
+      <div className="report-controls">
+        <strong>Rentang rata-rata</strong>
+        <div className="segmented" role="group" aria-label="Pilih rentang laporan">
+          {([1, 3, 6, 12] as const).map(months => (
+            <MotionButton key={months} type="button" className={range === months ? 'selected' : ''} aria-pressed={range === months} onClick={() => setRange(months)}>
+              {months === 1 ? '1 bulan' : `${months} bulan`}
+            </MotionButton>
+          ))}
+        </div>
+      </div>
+      <div className="report-stats">
+        <div className="card"><span>Rata-rata pemasukan · {periodLabel}</span><strong>{rupiah(averageIncome)}</strong></div>
+        <div className="card"><span>Rata-rata pengeluaran · {periodLabel}</span><strong>{rupiah(averageExpense)}</strong></div>
+        <div className="card"><span>Rasio tabungan bulan ini</span><strong>{current.savingsRate}%</strong></div>
+      </div>
+      <div className="card chart-card report-chart">
+        <SectionHeading title="Pergerakan Arus Kas" subtitle={`${periodLabel} hingga ${monthLabel(period)}`} />
+        <div className="report-area">
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={reportTrend}>
+              <defs><linearGradient id="incomeFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--chart-income)" stopOpacity={.28} /><stop offset="100%" stopColor="var(--chart-income)" stopOpacity={0} /></linearGradient></defs>
+              <CartesianGrid vertical={false} stroke="var(--grid)" strokeDasharray="3 4" />
+              <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: 'var(--muted)', fontSize: 12 }} />
+              <YAxis axisLine={false} tickLine={false} width="auto" tickFormatter={rupiahAxisTick} tick={{ fill: 'var(--muted)', fontSize: 11 }} />
+              <Tooltip content={<ChartTip />} />
+              <Area isAnimationActive={false} dataKey="pemasukan" name="Pemasukan" type="monotone" stroke="var(--chart-income)" fill="url(#incomeFill)" strokeWidth={3} />
+              <Area isAnimationActive={false} dataKey="pengeluaran" name="Pengeluaran" type="monotone" stroke="var(--chart-expense)" fill="transparent" strokeWidth={2} />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+      <div className="report-bottom">
+        <div className="card padded-card">
+          <SectionHeading title="Pengeluaran per Kategori" subtitle={`${periodLabel} terakhir dibanding ${periodLabel} sebelumnya`} />
+          <div className="category-report-list">
+            {categoryRows.length ? categoryRows : <Empty title="Belum ada data" detail="Catat pengeluaran untuk melihat analitik." />}
+          </div>
+          <p className="small-note">Total {periodLabel} sebelumnya: {rupiah(previousExpense)}</p>
+        </div>
+        <div className="card padded-card">
+          <SectionHeading title="Pengeluaran Terbesar" subtitle={`Lima transaksi teratas · ${periodLabel}`} />
+          <div className="top-spend-list">
+            {top.map((entry, index) => (
+              <div key={entry.id}>
+                <span className="rank">{String(index + 1).padStart(2, '0')}</span>
+                <div><strong>{entry.title}</strong><small>{entry.category} · {dateLabel(entry.date)}</small></div>
+                <strong>{rupiah(entry.amount)}</strong>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
 function SettingsPage({ data, dark, setDark, commit, serverMode, onLogout }: { data: FinanceData; dark: boolean; setDark: (next: boolean) => void; commit: (next: FinanceData, message: string) => void; serverMode: boolean; onLogout: () => void }) {
   const [name, setName] = useState(data.name);
   const [categoryName, setCategoryName] = useState('');

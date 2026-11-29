@@ -384,7 +384,15 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
     }
     if (saved) closeEditor();
   };
-  if (!ready) return <div className="loading-screen"><div className="logo-mark"><TrendingUp size={23} /></div><span>Menyiapkan FinTrack…</span></div>;
+  if (!ready) return <div className="loading-screen" role="status" aria-label="Menyiapkan FinTrack">
+    <div className="boot-skeleton" aria-hidden="true">
+      <div className="boot-skeleton-brand"><span className="logo-mark"><TrendingUp size={20} /></span><strong>FinTrack</strong><span>Menyiapkan data…</span></div>
+      <div className="boot-skeleton-kpis">{Array.from({ length: 4 }, (_, index) => <div className="boot-skeleton-card" key={index}><i /><b /><span /></div>)}</div>
+      <div className="boot-skeleton-panels"><div className="boot-skeleton-card boot-skeleton-chart"><i /><b /><span /><span /><span /></div><div className="boot-skeleton-card boot-skeleton-side"><i /><b /><span /><span /></div></div>
+      <div className="boot-skeleton-panels"><div className="boot-skeleton-card boot-skeleton-side"><i /><b /><span /><span /></div><div className="boot-skeleton-card boot-skeleton-chart"><i /><b /><span /><span /><span /></div></div>
+    </div>
+    <span className="sr-only">Menyiapkan FinTrack…</span>
+  </div>;
   if (authRequired) return <AuthScreen available={accountEnabled} connectionIssue={Boolean(serviceIssue)} options={authOptions} sessionNotice={authNotice} onSuccess={async () => {
     const response = await fetch('/api/v1/bootstrap', { cache: 'no-store' });
     const body = await response.json();
@@ -638,14 +646,18 @@ function Transactions({ data, entries, open, remove }: {
   remove: (entry: Entry) => void;
 }) {
   const [query, setQuery] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
   const [type, setType] = useState('all');
   const [wallet, setWallet] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [page, setPage] = useState(1);
-  const searchTerm = query.trim().toLowerCase();
-  const filtered = [...entries].filter(e => (type === 'all' || e.type === type) && (wallet === 'all' || e.walletId === wallet || (e.type === 'transfer' && e.targetWalletId === wallet)) && (categoryFilter === 'all' || e.category === categoryFilter) && (!startDate || e.date >= startDate) && (!endDate || e.date <= endDate) && `${e.title} ${e.category} ${e.note || ''} ${e.amount}`.toLowerCase().includes(searchTerm)).sort((a, b) => b.date.localeCompare(a.date));
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSearchTerm(query.trim().toLowerCase()), 250);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+  const filtered = useMemo(() => entries.filter(e => (type === 'all' || e.type === type) && (wallet === 'all' || e.walletId === wallet || (e.type === 'transfer' && e.targetWalletId === wallet)) && (categoryFilter === 'all' || e.category === categoryFilter) && (!startDate || e.date >= startDate) && (!endDate || e.date <= endDate) && `${e.title} ${e.category} ${e.note || ''} ${e.amount}`.toLowerCase().includes(searchTerm)).sort((a, b) => b.date.localeCompare(a.date)), [entries, type, wallet, categoryFilter, startDate, endDate, searchTerm]);
   const pages = Math.max(1, Math.ceil(filtered.length / 10));
   const visible = filtered.slice((Math.min(page, pages) - 1) * 10, Math.min(page, pages) * 10);
   return <><PageHeading eyebrow="BUKU BESAR" title="Semua Transaksi" description="Cari, saring, dan kelola setiap pergerakan uang Anda." action={<MotionButton className="button button-dark transaction-action" onClick={() => open({ kind: 'transaction' })}><Plus size={18} /> Catat Transaksi</MotionButton>} /><div className="card filter-card"><div className="field-search"><Search size={18} /><input aria-label="Cari transaksi" placeholder="Cari transaksi, kategori, nominal..." value={query} onChange={e => { setQuery(e.target.value); setPage(1); }} /></div><div className="filter-controls"><label className="select-wrap"><WalletIcon size={16} /><select aria-label="Filter dompet" value={wallet} onChange={e => { setWallet(e.target.value); setPage(1); }}><option value="all">Semua dompet</option>{data.wallets.map(w => <option value={w.id} key={w.id}>{w.name}</option>)}</select><ChevronDown size={14} /></label><label className="select-wrap"><Filter size={16} /><select aria-label="Filter tipe" value={type} onChange={e => { setType(e.target.value); setPage(1); }}><option value="all">Semua tipe</option><option value="income">Pemasukan</option><option value="expense">Pengeluaran</option><option value="transfer">Transfer</option></select><ChevronDown size={14} /></label><MotionButton className="button button-outline" onClick={() => downloadCsv(data, filtered)}><Download size={16} /> CSV</MotionButton></div></div><div className="filter-extra"><label>Kategori<select aria-label="Filter kategori" value={categoryFilter} onChange={e => { setCategoryFilter(e.target.value); setPage(1); }}><option value="all">Semua kategori</option>{[...new Set(entries.map(e => e.category))].sort().map(c => <option key={c}>{c}</option>)}</select></label><label>Dari tanggal<input aria-label="Dari tanggal" type="date" value={startDate} max={endDate || undefined} onChange={e => { setStartDate(e.target.value); setPage(1); }} /></label><label>Sampai tanggal<input aria-label="Sampai tanggal" type="date" value={endDate} min={startDate || undefined} onChange={e => { setEndDate(e.target.value); setPage(1); }} /></label></div><div className="card table-card"><div className="table-top"><div><h2>Riwayat Transaksi</h2><p>{filtered.length} transaksi ditemukan</p></div><span className="subtle-badge">Terbaru dulu</span></div>{visible.length ? <><div className="table-scroll"><table><thead><tr><th>TANGGAL</th><th>TRANSAKSI</th><th>KATEGORI</th><th>DOMPET</th><th className="align-right">NOMINAL</th><th className="align-right">AKSI</th></tr></thead><tbody>{visible.map(entry => <tr key={entry.id}><td className="muted-cell">{dateLabel(entry.date)}</td><td><div className="table-title"><EntrySymbol type={entry.type} /><span><strong>{entry.title}</strong><small>{entry.note || (entry.type === 'transfer' ? `Ke ${data.wallets.find(w => w.id === entry.targetWalletId)?.name || 'dompet lain'}` : entry.type === 'income' ? 'Pemasukan' : 'Pengeluaran')}</small></span></div></td><td><span className="category-badge"><i style={{ background: categoryColors[entry.category] || '#94a3b8' }} />{entry.category}</span></td><td className="muted-cell">{data.wallets.find(w => w.id === entry.walletId)?.name || 'Dompet dihapus'}</td><td className={`align-right amount ${entry.type}`}>{entry.type === 'expense' ? '-' : entry.type === 'income' ? '+' : ''}{rupiah(entry.amount)}</td><td className="align-right"><MotionButton className="row-action" onClick={() => open({ kind: 'transaction', item: entry })} aria-label={`Ubah ${entry.title}`}>Ubah</MotionButton><MotionButton className="row-action delete" onClick={() => remove(entry)} aria-label={`Hapus ${entry.title}`}><Trash2 size={16} /></MotionButton></td></tr>)}</tbody></table></div><div className="table-bottom"><span>Menampilkan {visible.length} dari {filtered.length} transaksi</span><div><MotionButton disabled={page <= 1} onClick={() => setPage(page - 1)}>Sebelumnya</MotionButton><span>{Math.min(page, pages)} / {pages}</span><MotionButton disabled={page >= pages} onClick={() => setPage(page + 1)}>Berikutnya</MotionButton></div></div></> : <Empty title="Tidak ada transaksi" detail="Coba ubah filter atau catat transaksi baru." action={<MotionButton className="button button-dark transaction-action" onClick={() => open({ kind: 'transaction' })}>Catat transaksi</MotionButton>} />}</div></>;
@@ -665,11 +677,46 @@ function Budgets({ data, current, period, open, commit }: { data: FinanceData; c
 
 function RecurringPage({ data, open, commit, serverMode }: { data: FinanceData; open: (editor: Editor) => void; commit: (next: FinanceData, message: string) => void; serverMode: boolean }) {
   const [filter, setFilter] = useState<'all' | 'income' | 'expense'>('all');
-  const visible = data.recurring.filter(r => filter === 'all' || r.type === filter).sort((a, b) => a.nextDate.localeCompare(b.nextDate));
+  const [page, setPage] = useState(1);
+  const filtered = data.recurring.filter(r => filter === 'all' || r.type === filter).sort((a, b) => a.nextDate.localeCompare(b.nextDate));
+  const pages = Math.max(1, Math.ceil(filtered.length / 10));
+  const visible = filtered.slice((Math.min(page, pages) - 1) * 10, Math.min(page, pages) * 10);
   const expense = data.recurring.filter(r => r.type === 'expense' && r.active).reduce((a, r) => a + r.amount, 0);
   const income = data.recurring.filter(r => r.type === 'income' && r.active).reduce((a, r) => a + r.amount, 0);
   const upcoming = data.recurring.filter(r => r.active).sort((a, b) => a.nextDate.localeCompare(b.nextDate))[0];
-  return <><PageHeading eyebrow="OTOMATISASI" title="Tagihan Berulang" description="Pantau pemasukan dan tagihan yang datang secara rutin." action={<MotionButton className="button button-dark" onClick={() => open({ kind: 'recurring' })}><Plus size={18} /> Buat Jadwal</MotionButton>} /><div className="recurring-stats"><div className="card"><span>Tagihan rutin</span><strong>{rupiah(expense)}</strong><small>Per siklus jadwal aktif</small></div><div className="card"><span>Pemasukan terjadwal</span><strong>{rupiah(income)}</strong><small>Per siklus jadwal aktif</small></div><div className="card"><span>Jadwal berikutnya</span><strong className="date-stat">{upcoming ? dateLabel(upcoming.nextDate) : '—'}</strong><small>{upcoming?.title || 'Belum ada jadwal aktif'}</small></div></div><div className="card table-card"><div className="table-top recurring-top"><div><h2>Daftar Jadwal</h2><p>{data.recurring.length} jadwal tersimpan</p></div><div className="segmented"><MotionButton className={filter === 'all' ? 'selected' : ''} onClick={() => setFilter('all')}>Semua</MotionButton><MotionButton className={filter === 'expense' ? 'selected' : ''} onClick={() => setFilter('expense')}>Pengeluaran</MotionButton><MotionButton className={filter === 'income' ? 'selected' : ''} onClick={() => setFilter('income')}>Pemasukan</MotionButton></div></div>{visible.length ? <div className="schedule-list">{visible.map(item => <div className="schedule-row" key={item.id}><EntrySymbol type={item.type} /><div className="schedule-details"><strong>{item.title}</strong><span>{item.frequency === 'weekly' ? 'Mingguan' : item.frequency === 'yearly' ? 'Tahunan' : 'Bulanan'} · {data.wallets.find(w => w.id === item.walletId)?.name || 'Dompet'} · Berikutnya {dateLabel(item.nextDate)}</span></div><strong className={`amount ${item.type}`}>{item.type === 'income' ? '+' : '-'}{rupiah(item.amount)}</strong><label className="switch" aria-label={`${item.active ? 'Jeda' : 'Aktifkan'} ${item.title}`}><input type="checkbox" checked={item.active} onChange={e => commit({ ...data, recurring: data.recurring.map(r => r.id === item.id ? { ...r, active: e.target.checked } : r) }, e.target.checked ? 'Jadwal diaktifkan' : 'Jadwal dijeda')} /><span /></label><div className="schedule-actions"><MotionButton onClick={() => downloadIcs(item)} title="Unduh kalender" aria-label={`Unduh jadwal ${item.title} ke kalender`}><CalendarDays size={17} /></MotionButton><MotionButton onClick={() => open({ kind: 'recurring', item })} title="Ubah" aria-label={`Ubah ${item.title}`}><Settings size={17} /></MotionButton><MotionButton onClick={() => { if (confirm(`Hapus jadwal “${item.title}”?`)) commit({ ...data, recurring: data.recurring.filter(r => r.id !== item.id) }, 'Jadwal dihapus'); }} title="Hapus" aria-label={`Hapus ${item.title}`}><Trash2 size={17} /></MotionButton></div></div>)}</div> : <Empty title="Belum ada jadwal" detail="Atur tagihan atau pemasukan rutin pertama Anda." action={<MotionButton className="button button-dark" onClick={() => open({ kind: 'recurring' })}>Buat jadwal</MotionButton>} />}</div><p className="small-note"><CircleHelp size={15} /> {serverMode ? 'Jadwal aktif diproses otomatis setiap hari pukul 08.00 WIB. Unduh file kalender untuk pengingat pribadi.' : 'Dalam mode demo, jadwal menjadi pengingat. Unduh file kalender untuk menambahkannya ke Google Calendar.'}</p></>;
+  return <>
+    <PageHeading eyebrow="OTOMATISASI" title="Tagihan Berulang" description="Pantau pemasukan dan tagihan yang datang secara rutin." action={<MotionButton className="button button-dark" onClick={() => open({ kind: 'recurring' })}><Plus size={18} /> Buat Jadwal</MotionButton>} />
+    <div className="recurring-stats">
+      <div className="card"><span>Tagihan rutin</span><strong>{rupiah(expense)}</strong><small>Per siklus jadwal aktif</small></div>
+      <div className="card"><span>Pemasukan terjadwal</span><strong>{rupiah(income)}</strong><small>Per siklus jadwal aktif</small></div>
+      <div className="card"><span>Jadwal berikutnya</span><strong className="date-stat">{upcoming ? dateLabel(upcoming.nextDate) : '—'}</strong><small>{upcoming?.title || 'Belum ada jadwal aktif'}</small></div>
+    </div>
+    <div className="card table-card">
+      <div className="table-top recurring-top">
+        <div><h2>Daftar Jadwal</h2><p>{filtered.length} jadwal tersimpan</p></div>
+        <div className="segmented">
+          <MotionButton className={filter === 'all' ? 'selected' : ''} onClick={() => { setFilter('all'); setPage(1); }}>Semua</MotionButton>
+          <MotionButton className={filter === 'expense' ? 'selected' : ''} onClick={() => { setFilter('expense'); setPage(1); }}>Pengeluaran</MotionButton>
+          <MotionButton className={filter === 'income' ? 'selected' : ''} onClick={() => { setFilter('income'); setPage(1); }}>Pemasukan</MotionButton>
+        </div>
+      </div>
+      {visible.length ? <>
+        <div className="schedule-list">{visible.map(item => <div className="schedule-row" key={item.id}>
+          <EntrySymbol type={item.type} />
+          <div className="schedule-details"><strong>{item.title}</strong><span>{item.frequency === 'weekly' ? 'Mingguan' : item.frequency === 'yearly' ? 'Tahunan' : 'Bulanan'} · {data.wallets.find(w => w.id === item.walletId)?.name || 'Dompet'} · Berikutnya {dateLabel(item.nextDate)}</span></div>
+          <strong className={`amount ${item.type}`}>{item.type === 'income' ? '+' : '-'}{rupiah(item.amount)}</strong>
+          <label className="switch" aria-label={`${item.active ? 'Jeda' : 'Aktifkan'} ${item.title}`}><input type="checkbox" checked={item.active} onChange={e => commit({ ...data, recurring: data.recurring.map(r => r.id === item.id ? { ...r, active: e.target.checked } : r) }, e.target.checked ? 'Jadwal diaktifkan' : 'Jadwal dijeda')} /><span /></label>
+          <div className="schedule-actions">
+            <MotionButton onClick={() => downloadIcs(item)} title="Unduh kalender" aria-label={`Unduh jadwal ${item.title} ke kalender`}><CalendarDays size={17} /></MotionButton>
+            <MotionButton onClick={() => open({ kind: 'recurring', item })} title="Ubah" aria-label={`Ubah ${item.title}`}><Settings size={17} /></MotionButton>
+            <MotionButton onClick={() => { if (confirm(`Hapus jadwal “${item.title}”?`)) commit({ ...data, recurring: data.recurring.filter(r => r.id !== item.id) }, 'Jadwal dihapus'); }} title="Hapus" aria-label={`Hapus ${item.title}`}><Trash2 size={17} /></MotionButton>
+          </div>
+        </div>)}</div>
+        <div className="table-bottom"><span>Menampilkan {visible.length} dari {filtered.length} jadwal</span><div><MotionButton disabled={page <= 1} onClick={() => setPage(page - 1)}>Sebelumnya</MotionButton><span>{Math.min(page, pages)} / {pages}</span><MotionButton disabled={page >= pages} onClick={() => setPage(page + 1)}>Berikutnya</MotionButton></div></div>
+      </> : <Empty title="Belum ada jadwal" detail="Atur tagihan atau pemasukan rutin pertama Anda." action={<MotionButton className="button button-dark" onClick={() => open({ kind: 'recurring' })}>Buat jadwal</MotionButton>} />}
+    </div>
+    <p className="small-note"><CircleHelp size={15} /> {serverMode ? 'Jadwal aktif diproses otomatis setiap hari pukul 08.00 WIB. Unduh file kalender untuk pengingat pribadi.' : 'Dalam mode demo, jadwal menjadi pengingat. Unduh file kalender untuk menambahkannya ke Google Calendar.'}</p>
+  </>;
 }
 
 function Reports({ data, current, period, onExportError }: { data: FinanceData; current: ReturnType<typeof metrics>; period: Date; onExportError: () => void }) {

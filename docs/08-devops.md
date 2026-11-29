@@ -23,6 +23,8 @@ Build lokal: `npm ci && npm run typecheck && npm test && npm run test:ui && npm 
 
 ## Konfigurasi
 
+Fungsi aplikasi ditempatkan di region Vercel `sin1` melalui `vercel.json`, dekat dengan region Neon yang dipilih untuk FinTrack. Vercel menyajikan aset statis melalui CDN global, menangani kompresi, dan menskalakan fungsi secara otomatis.
+
 | Lokasi | Nama | Kegunaan |
 | --- | --- | --- |
 | Vercel Environment Variables | `DATABASE_URL` | PostgreSQL untuk akun/sinkronisasi; tanpa ini aplikasi hanya mode demo browser. |

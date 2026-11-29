@@ -1,5 +1,18 @@
 import { test, expect } from '@playwright/test';
 
+test('skeleton keeps the small-screen layout while account data is delayed', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 844 });
+  await page.route('**/api/v1/bootstrap', async route => {
+    await page.waitForTimeout(900);
+    await route.fulfill({ json: { configured: false } });
+  });
+  await page.goto('/');
+  await expect(page.getByRole('status', { name: 'Menyiapkan FinTrack' })).toBeVisible();
+  await expect(page.locator('.boot-skeleton-kpis')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect(page.getByText('Mode demo.')).toBeVisible();
+});
+
 test('dasbor menampilkan uang digital dan tunai di layar kecil', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 844 });
   await page.goto('/');

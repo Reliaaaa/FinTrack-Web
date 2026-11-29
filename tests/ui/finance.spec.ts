@@ -217,10 +217,9 @@ test('header ponsel menempatkan kalender, tema, dan Keluar setelah merek', async
   await expect(header.locator('.topbar-title')).toBeHidden();
   await expect(header.getByRole('link', { name: 'Lihat panduan' })).toBeHidden();
   await expect(month).toHaveCSS('opacity', '0');
-  expect(await month.evaluate(input => {
-    const box = input.getBoundingClientRect();
-    return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === input;
-  })).toBe(true);
+  await expect(calendar).toHaveAttribute('aria-expanded', 'false');
+  await calendar.click();
+  await expect(header.getByRole('dialog', { name: 'Pilih bulan' })).toBeVisible();
   await month.fill('2025-02');
   await expect(page.getByText('Ringkasan · Februari 2025')).toBeVisible();
 

@@ -30,11 +30,12 @@ Build lokal: `npm ci && npm run typecheck && npm test && npm run test:ui && npm 
 | Vercel Environment Variables | `APP_URL` | Origin kanonis HTTPS dari domain production; dipakai Google OAuth dan tautan reset kata sandi. |
 | Vercel Environment Variables | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Opsional untuk login Google; callback harus didaftarkan pada origin `APP_URL`. |
 | Vercel Environment Variables | `RESEND_API_KEY`, `RESET_FROM_EMAIL` | Opsional untuk email pemulihan kata sandi; alamat pengirim harus diverifikasi di penyedia email. |
+| Vercel Environment Variables (Sensitive) | `GOLDPRICE_API_KEY` | Secret server untuk Goldprice; dipakai hanya oleh route harga emas, jangan tambahkan ke GitHub atau variabel `NEXT_PUBLIC_*`. Atur pada Production (dan Preview bila diperlukan). |
 | GitHub Actions Secret | `VERCEL_TOKEN` | Hanya untuk workflow deploy manual. |
 | GitHub Actions Variable | `VERCEL_ORG_ID` | ID tim Vercel (`team_FZK4x4KAdyCnzf65mdKHmMWv`). |
 | GitHub Actions Variable | `VERCEL_PROJECT_ID` | ID proyek Vercel (`prj_nL4Q6IIQSa6lAK22xKI4gf0SuozZ`). |
 
-Simpan kredensial di Vercel atau GitHub Secrets. CI menjalankan PostgreSQL sementara dengan kredensial pengujian sendiri.
+Simpan kredensial di Vercel atau GitHub Secrets. CI menjalankan PostgreSQL sementara dengan kredensial pengujian sendiri. Harga emas memakai `GOLDPRICE_API_KEY` sebagai Vercel Sensitive Environment Variable; perubahan nilainya berlaku pada deployment berikutnya. Endpoint internal `/api/v1/gold/spot` meneruskan 401 tanpa retry dan menghormati `Retry-After` untuk 429 hingga tiga kali retry, dengan batas tunggu satu menit.
 
 ### Neon khusus FinTrack
 

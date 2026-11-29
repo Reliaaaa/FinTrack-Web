@@ -4,10 +4,19 @@ export type GoldQuote = {
   usdIdr: number;
   updatedAt: string;
   fxUpdatedAt: string;
+  delayedMinutes?: number;
+  isStale: boolean;
 };
 
-type GoldApiResponse = { symbol?: string; currency?: string; price?: number; updatedAt?: string };
+type GoldApiResponse = { error?: string; symbol?: string; quote_currency?: string; unit?: string; contract_type?: string; price?: string; computed_at?: string; delayed_minutes?: number; is_stale?: boolean };
 type FxApiResponse = { result?: string; rates?: { IDR?: number }; time_last_update_utc?: string };
+
+export class GoldQuoteError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+    this.name = 'GoldQuoteError';
+  }
+}
 
 const gramsPerTroyOunce = 31.1035;
 const quoteCacheMs = 30_000;
@@ -34,19 +43,22 @@ export function fetchGoldQuote(): Promise<GoldQuote> {
   if (quoteCache && quoteCache.expiresAt > Date.now()) return Promise.resolve(quoteCache.value);
   if (pendingQuote) return pendingQuote;
   pendingQuote = (async () => {
-    const [goldResponse, fx] = await Promise.all([
-      fetch('https://api.gold-api.com/price/XAU/USD', { cache: 'no-store', signal: AbortSignal.timeout(10_000) }),
-      fetchFxRate(),
-    ]);
-    if (!goldResponse.ok) throw new Error('Harga emas belum tersedia.');
-    const gold = await goldResponse.json() as GoldApiResponse;
-    if (gold.symbol !== 'XAU' || gold.currency !== 'USD' || !gold.price || !Number.isFinite(gold.price)) throw new Error('Harga emas tidak valid.');
+    const goldResponse = await fetch('/api/v1/gold/spot', { signal: AbortSignal.timeout(10_000) });
+    let gold: GoldApiResponse;
+    try { gold = await goldResponse.json() as GoldApiResponse; }
+    catch { throw new Error('Harga emas belum tersedia.'); }
+    if (!goldResponse.ok) throw new GoldQuoteError(typeof gold.error === 'string' ? gold.error : 'Harga emas belum tersedia.', goldResponse.status);
+    const goldUsdPerOunce = Number(gold.price);
+    if (gold.symbol !== 'XAU' || gold.quote_currency !== 'USD' || gold.unit !== 'troy_ounce' || gold.contract_type !== 'spot' || !Number.isFinite(goldUsdPerOunce) || goldUsdPerOunce <= 0 || typeof gold.is_stale !== 'boolean') throw new Error('Harga emas tidak valid.');
+    const fx = await fetchFxRate();
     const value: GoldQuote = {
-      goldUsdPerOunce: gold.price,
+      goldUsdPerOunce,
       usdIdr: fx.usdIdr,
-      pricePerGramIdr: goldSpotIdrPerGram(gold.price, fx.usdIdr),
-      updatedAt: gold.updatedAt ?? '',
+      pricePerGramIdr: goldSpotIdrPerGram(goldUsdPerOunce, fx.usdIdr),
+      updatedAt: gold.computed_at ?? '',
       fxUpdatedAt: fx.updatedAt,
+      delayedMinutes: gold.delayed_minutes,
+      isStale: gold.is_stale,
     };
     quoteCache = { value, expiresAt: Date.now() + quoteCacheMs };
     return value;

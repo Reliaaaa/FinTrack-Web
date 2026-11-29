@@ -42,7 +42,13 @@ test('report ranges include the selected number of months and average empty mont
   };
   const date = new Date(2026, 10, 15);
   assert.deepEqual(entriesForMonths(data, date, 3).map(entry => entry.id), ['oct', 'nov']);
-  assert.deepEqual(cashflow(data, date, 3).map(month => [month.pemasukan, month.pengeluaran]), [[0, 0], [300, 0], [0, 100]]);
+  const weekly = cashflow(data, date, 3);
+  assert.equal(weekly.length, 13);
+  assert.equal(weekly.reduce((sum, week) => sum + week.pemasukan, 0), 300);
+  assert.equal(weekly.reduce((sum, week) => sum + week.pengeluaran, 0), 100);
+  const daily = cashflow(data, date, 1);
+  assert.equal(daily.length, 30);
+  assert.equal(daily.reduce((sum, day) => sum + day.pengeluaran, 0), 100);
   assert.deepEqual(byCategoryForMonths(data, date, 3), [{ name: 'Belanja', value: 100 }]);
   assert.equal(cashflow(data, date, 12).length, 12);
   assert.equal(cashflow(data, date, 12)[0].name, "Des '25");

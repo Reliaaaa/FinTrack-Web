@@ -29,7 +29,7 @@ type SavingsCardsProps = {
   onAddWallet: () => void;
   onViewTransactions: () => void;
   goldQuote: GoldQuote | null;
-  goldQuoteError: boolean;
+  goldQuoteError: string;
 };
 
 export function SavingsCards({ data, onCreate, onRename, onRemove, onTransfer, onAddWallet, onViewTransactions, goldQuote, goldQuoteError }: SavingsCardsProps) {
@@ -89,7 +89,8 @@ export function SavingsCards({ data, onCreate, onRename, onRemove, onTransfer, o
             </div>
             {wallet.investmentAsset === 'gold' ? <div className="savings-valuation">
               <span>{goldHoldingGrams(data, wallet.id).toLocaleString('id-ID', { maximumFractionDigits: 6 })} gram · modal {rupiah(balance)}</span>
-              <small>{goldQuote ? `Estimasi nilai spot · ${rupiah(goldQuote.pricePerGramIdr)}/gram` : goldQuoteError ? 'Harga spot belum tersedia; nilai memakai modal' : 'Memuat harga spot emas…'}</small>
+              <small>{goldQuote ? `Estimasi nilai spot · ${rupiah(goldQuote.pricePerGramIdr)}/gram${goldQuote.delayedMinutes ? ` · terlambat ${goldQuote.delayedMinutes} menit` : goldQuote.isStale ? ' · harga tertunda' : ''}` : goldQuoteError ? `Harga spot belum tersedia; nilai memakai modal. ${goldQuoteError}` : 'Memuat harga spot…'}</small>
+              <small>Sumber: <a href="https://goldprice.dev" target="_blank" rel="noreferrer">goldprice.dev</a></small>
             </div> : null}
             {wallet.preferredWalletId && <p className="small-note">Dompet pilihan: {data.wallets.find(item => item.id === wallet.preferredWalletId)?.name ?? 'Tidak tersedia'}</p>}
             {wallet.goal ? <GoalBar balance={marketValue} goal={wallet.goal} /> : <p className="small-note">Belum ada goal. Ubah simpanan untuk mengatur target.</p>}
@@ -138,9 +139,10 @@ type InvestmentTransferDialogProps = {
   onClose: () => void;
   onSave: (entry: Entry) => void;
   goldQuote: GoldQuote | null;
+  goldQuoteError: string;
 };
 
-export function InvestmentTransferDialog({ movement, entry, data, initialDate, saving, onClose, onSave, goldQuote }: InvestmentTransferDialogProps) {
+export function InvestmentTransferDialog({ movement, entry, data, initialDate, saving, onClose, onSave, goldQuote, goldQuoteError }: InvestmentTransferDialogProps) {
   const balanceId = useId();
   const deposit = movement.direction === 'deposit';
   const investment = data.wallets.find(wallet => wallet.id === movement.investmentId);
@@ -159,6 +161,10 @@ export function InvestmentTransferDialog({ movement, entry, data, initialDate, s
   const spot = goldQuote?.pricePerGramIdr;
   const available = walletBalance(data, sourceId, entry?.id);
   const action = deposit ? 'Setor dana' : 'Tarik dana';
+  const numericAmount = Number(amount) || 0;
+  const estimatedGrams = gold && spot && numericAmount > 0 ? Number((numericAmount / spot).toFixed(6)) : 0;
+  const quotedAt = goldQuote?.updatedAt ? new Date(goldQuote.updatedAt) : undefined;
+  const quotedAtLabel = quotedAt && Number.isFinite(quotedAt.getTime()) ? quotedAt.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '';
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -222,7 +228,17 @@ export function InvestmentTransferDialog({ movement, entry, data, initialDate, s
         ))}
       </select>
     </label>
-    {gold && <p className="savings-available">{deposit ? 'Gram emas dibeli berdasarkan nominal dan harga spot saat disimpan.' : `Penarikan memakai harga spot. Tersedia ${goldHoldingGrams(data, movement.investmentId, entry?.id).toLocaleString('id-ID', { maximumFractionDigits: 6 })} gram.`} Estimasi bukan harga jual toko emas.</p>}
+    {gold && <div className="savings-gold-quote" aria-live="polite">
+      {goldQuote ? <>
+        <strong>Harga spot {rupiah(spot ?? 0)} / gram</strong>
+        {quotedAtLabel && <small>Diperbarui {quotedAtLabel}</small>}
+        {deposit && numericAmount > 0 && <span>{rupiah(numericAmount)} ≈ {estimatedGrams.toLocaleString('id-ID', { minimumFractionDigits: 6, maximumFractionDigits: 6 })} gram</span>}
+        {!deposit && <small>Penarikan memakai harga spot. Tersedia {goldHoldingGrams(data, movement.investmentId, entry?.id).toLocaleString('id-ID', { maximumFractionDigits: 6 })} gram.</small>}
+        {goldQuote.delayedMinutes ? <small>Harga tertunda {goldQuote.delayedMinutes} menit sesuai paket penyedia.</small> : goldQuote.isStale ? <small>Data harga yang diterima ditandai tertunda oleh penyedia.</small> : null}
+      </> : <span role={goldQuoteError ? 'alert' : 'status'}>{goldQuoteError || 'Mengambil harga spot emas…'}</span>}
+      <small>Estimasi spot, bukan harga jual toko emas.</small>
+      <small>Sumber: <a href="https://goldprice.dev" target="_blank" rel="noreferrer">goldprice.dev</a></small>
+    </div>}
     <label>
       Nominal rupiah
       <div className="amount-input">

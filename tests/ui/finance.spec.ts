@@ -391,7 +391,8 @@ test('simpanan dapat diisi dari bank dan ditarik ke e-wallet tanpa menghitungnya
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
   await bottom.getByRole('button', { name: 'Transaksi', exact: true }).click();
-  await page.getByLabel('Filter dompet').selectOption({ label: 'Dana darurat' });
+  await page.getByRole('button', { name: 'Semua dompet' }).click();
+  await page.getByRole('option', { name: 'Dana darurat' }).click();
   await expect(page.getByRole('row').filter({ hasText: 'Setoran simpanan' })).toBeVisible();
   await expect(page.getByRole('row').filter({ hasText: 'Penarikan simpanan' })).toBeVisible();
   await page.getByRole('button', { name: 'Hapus Setoran simpanan' }).click();

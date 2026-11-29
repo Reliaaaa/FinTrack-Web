@@ -229,7 +229,7 @@ test('header ponsel menempatkan kalender, tema, dan Keluar setelah merek', async
   }
 
   await page.setViewportSize({ width: 1440, height: 844 });
-  await expect(month).toHaveCSS('opacity', '1');
+  await expect(calendar).toBeVisible();
   await expect(header.getByRole('link', { name: 'Lihat panduan' })).toBeVisible();
 });
 

@@ -161,6 +161,7 @@ Buka [localhost:3000](http://localhost:3000). Aplikasi berjalan dengan penyimpan
 | `APP_URL` | URL publik untuk Google OAuth dan pemulihan kata sandi |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Login Google (opsional) |
 | `RESEND_API_KEY`, `RESET_FROM_EMAIL` | Email pemulihan kata sandi (opsional) |
+| `GOLDPRICE_API_KEY` | Secret server untuk mengambil harga spot emas dari Goldprice (opsional; dibutuhkan untuk harga live) |
 
 - **Google OAuth:** daftarkan callback `APP_URL/api/v1/auth/google/callback`. Akun kata sandi yang sudah ada tidak otomatis tertaut ke Google.
 - **Pemulihan kata sandi:** gunakan pengirim terverifikasi dan matikan pelacakan klik di Resend. Tautan berlaku 30 menit untuk sekali pakai.

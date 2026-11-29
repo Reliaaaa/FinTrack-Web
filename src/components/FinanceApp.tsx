@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, ArrowDownLeft, ArrowDownRight, ArrowLeftRight, ArrowRight, ArrowUpRight, Banknote, BarChart3, Bell, CalendarDays, Check, ChevronDown, CircleHelp, CreditCard, Download, FileText, Filter, LayoutDashboard, Moon, Plus, Power, PiggyBank, Repeat2, Search, Settings, ShieldCheck, Smartphone, Sun, Target, Trash2, TrendingUp, Wallet as WalletIcon, X, type LucideIcon } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Budget, categoryColors, digitalWalletBalances, Entry, EntryType, expenseCategories, FinanceData, incomeCategories, investmentMovement, InvestmentMovement, monthKey, budgetsForMonth, addDays, budgetRange, budgetSpent, countDays, monthRange, rangesOverlap, newFinanceData, Recurring, seedData, Wallet, walletBalance, walletMarketValue, isDigitalWallet } from '@/lib/finance';
-import { fetchGoldQuote, type GoldQuote } from '@/lib/gold';
+import { fetchGoldQuote, GoldQuoteError, type GoldQuote } from '@/lib/gold';
 import { byCategory, byCategoryForMonths, cashflow, entriesForMonths, metrics } from '@/lib/metrics';
 import { compact, dateLabel, monthLabel, rupiah, rupiahAxisTick } from '@/lib/format';
 import { download, downloadCsv, downloadIcs, downloadXlsx } from '@/lib/export';
@@ -74,16 +74,21 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
   const editorOpener = useRef<HTMLElement | null>(null);
   const [toast, setToast] = useState<{ message: string; id: number; transactionSaved: boolean } | null>(null);
   const [goldQuote, setGoldQuote] = useState<GoldQuote | null>(null);
-  const [goldQuoteError, setGoldQuoteError] = useState(false);
+  const [goldQuoteError, setGoldQuoteError] = useState('');
 
   useEffect(() => {
     if (tab !== 'investments' && !data.wallets.some(wallet => wallet.type === 'investment' && wallet.investmentAsset === 'gold')) return;
     let active = true;
+    let timer: number | undefined;
     const refresh = () => fetchGoldQuote().then(quote => {
-      if (active) { setGoldQuote(quote); setGoldQuoteError(false); }
-    }).catch(() => { if (active) setGoldQuoteError(true); });
+      if (active) { setGoldQuote(quote); setGoldQuoteError(''); }
+    }).catch(error => {
+      if (!active) return;
+      setGoldQuoteError(error instanceof Error ? error.message : 'Harga emas belum berhasil dimuat.');
+      if (error instanceof GoldQuoteError && [401, 429].includes(error.status) && timer) window.clearInterval(timer);
+    });
     void refresh();
-    const timer = window.setInterval(() => { void refresh(); }, 30_000);
+    timer = window.setInterval(() => { void refresh(); }, 30_000);
     return () => { active = false; window.clearInterval(timer); };
   }, [tab, data.wallets]);
 

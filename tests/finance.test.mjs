@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { seedData, addDays, budgetSpent, budgetsForMonth, countDays, digitalWalletBalances, walletBalance, nextOccurrence } from '../src/lib/finance.ts';
-import { metrics } from '../src/lib/metrics.ts';
+import { byCategoryForMonths, cashflow, entriesForMonths, metrics } from '../src/lib/metrics.ts';
 import { financeSchema } from '../src/server/validation.ts';
 import { icsText } from '../src/lib/export.ts';
 
@@ -28,6 +28,23 @@ test('monthly totals respect the selected month', () => {
   assert.ok(current.expense > 0);
   assert.ok(previous.income > 0);
   assert.notEqual(current.expense, previous.expense);
+});
+
+test('report ranges include the selected number of months and average empty months as zero', () => {
+  const data = {
+    name: 'A', wallets: [], budgets: [], recurring: [],
+    entries: [
+      { id: 'old', type: 'income', amount: 900, walletId: 'w', category: 'Gaji', title: 'Lama', date: '2025-11-10' },
+      { id: 'oct', type: 'income', amount: 300, walletId: 'w', category: 'Gaji', title: 'Okt', date: '2026-10-10' },
+      { id: 'nov', type: 'expense', amount: 100, walletId: 'w', category: 'Belanja', title: 'Nov', date: '2026-11-10' },
+    ],
+  };
+  const date = new Date(2026, 10, 15);
+  assert.deepEqual(entriesForMonths(data, date, 3).map(entry => entry.id), ['oct', 'nov']);
+  assert.deepEqual(cashflow(data, date, 3).map(month => [month.pemasukan, month.pengeluaran]), [[0, 0], [300, 0], [0, 100]]);
+  assert.deepEqual(byCategoryForMonths(data, date, 3), [{ name: 'Belanja', value: 100 }]);
+  assert.equal(cashflow(data, date, 12).length, 12);
+  assert.equal(cashflow(data, date, 12)[0].name, "Des '25");
 });
 
 test('dashboard wallet totals distinguish digital money, cash, and saved funds', () => {

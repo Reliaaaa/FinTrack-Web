@@ -74,3 +74,21 @@ test('login dan daftar akun ditawarkan saat layanan akun tersedia', async ({ pag
   await expect(page).toHaveURL('/');
   await expect(page.getByRole('button', { name: 'Keluar', exact: true })).toBeVisible();
 });
+
+test('kata sandi salah membuat kolom bergetar dan merah sampai diketik ulang', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.route('**/api/v1/bootstrap', route => route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ configured: true }) }));
+  await page.route('**/api/v1/auth/login', route => route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'Email atau kata sandi salah' }) }));
+  await page.goto('/login');
+  await page.getByLabel('Alamat email').fill('ui-qa@example.test');
+  const password = page.getByLabel('Kata sandi', { exact: true });
+  const control = page.locator('.password-control');
+  const shake = () => control.evaluate(node => node.getAnimations().map(animation => animation.effect?.getTiming().duration));
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await password.fill(`SalahSandi12${attempt}!`);
+    await expect(password).not.toHaveAttribute('aria-invalid', 'true');
+    await page.getByRole('button', { name: 'Masuk ke Dasbor' }).click();
+    await expect.poll(shake, { intervals: [20, 20, 20] }).toEqual([360]);
+    await expect(password).toHaveAttribute('aria-invalid', 'true');
+  }
+});

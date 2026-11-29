@@ -1,17 +1,23 @@
 'use client';
 
-import { useId, useState, type InputHTMLAttributes } from 'react';
+import { useEffect, useId, useRef, useState, type InputHTMLAttributes } from 'react';
 import { MotionButton } from './MotionButton';
 
-export function PasswordField({ label, ...input }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'id'> & { label: string }) {
+const shake = [0, -10, 10, -6, 6, -3, 0].map(x => ({ transform: `translateX(${x}px)` }));
+
+export function PasswordField({ label, invalid, ...input }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'id'> & { label: string; invalid?: boolean }) {
   const id = useId();
+  const control = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (invalid && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) control.current?.animate(shake, { duration: 360 });
+  }, [invalid]);
   const [visible, setVisible] = useState(false);
 
   return (
     <div className="password-field">
       <label htmlFor={id}>{label}</label>
-      <div className="password-control">
-        <input {...input} id={id} type={visible ? 'text' : 'password'} spellCheck={false} autoCapitalize="none" />
+      <div className="password-control" ref={control}>
+        <input {...input} aria-invalid={invalid || undefined} id={id} type={visible ? 'text' : 'password'} spellCheck={false} autoCapitalize="none" />
         <MotionButton type="button" className="password-toggle" aria-controls={id}
           aria-label={visible ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'}
           onClick={() => setVisible(value => !value)}>

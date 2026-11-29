@@ -95,9 +95,9 @@
   z-index: 1;
   background: transparent;
   color: var(--soft);
-  transition: background-color .2s ease, color .2s ease;
+  transition: background-color .2s ease, color .2s ease, scale 150ms ease-out;
 }
-.dock-item.motion-button:not(:disabled):active { scale: none; filter: none; }
+.dock-item.motion-button:not(:disabled):active { filter: none; }
 .dock-item .roll-letter { transition: none; transform: none !important; }
 .dock-item[aria-current='page'], .dock-item[data-current='true'] {
   background: var(--dock-active);

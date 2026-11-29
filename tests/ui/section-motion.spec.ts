@@ -31,3 +31,18 @@ test('navigasi ponsel dan indikator anggaran langsung tampil pada reduced motion
   const fill = view.getByRole('progressbar').first().locator('span');
   await expect.poll(() => fill.evaluate(element => parseFloat(getComputedStyle(element).transitionDuration))).toBeLessThan(.001);
 });
+
+test('transisi mati selama tema berganti lalu aktif lagi', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.dashboard-overview')).toBeVisible();
+  await page.evaluate(() => {
+    const root = document.documentElement;
+    const seen: string[] = [];
+    Object.assign(window, { themeSeen: seen });
+    new MutationObserver(() => seen.push(root.className)).observe(root, { attributes: true, attributeFilter: ['class'] });
+  });
+  await page.getByRole('button', { name: 'Aktifkan tema gelap' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('html')).not.toHaveClass(/theme-switching/);
+  expect(await page.evaluate(() => (window as unknown as { themeSeen: string[] }).themeSeen.some(value => value.includes('theme-switching')))).toBe(true);
+});

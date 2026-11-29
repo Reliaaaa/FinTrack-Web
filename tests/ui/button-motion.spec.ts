@@ -95,14 +95,15 @@ test('dialog tumbuh dari titik tekan dan isi form masuk bertahap', async ({ page
   await expect(modal).toHaveAttribute('data-motion-origin-ready', 'true');
   await modal.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
   const origin = await modal.evaluate(element => {
-    const [x, y] = getComputedStyle(element).transformOrigin.split(' ').map(Number.parseFloat);
-    const parent = element.offsetParent instanceof HTMLElement ? element.offsetParent : element.parentElement!;
+    const dialogElement = element as HTMLElement;
+    const [x, y] = getComputedStyle(dialogElement).transformOrigin.split(' ').map(Number.parseFloat);
+    const parent = dialogElement.offsetParent instanceof HTMLElement ? dialogElement.offsetParent : dialogElement.parentElement!;
     const parentBounds = parent.getBoundingClientRect();
     return {
       x,
       y,
-      layoutLeft: parentBounds.left + (element as HTMLElement).offsetLeft,
-      layoutTop: parentBounds.top + (element as HTMLElement).offsetTop,
+      layoutLeft: parentBounds.left + dialogElement.offsetLeft,
+      layoutTop: parentBounds.top + dialogElement.offsetTop,
     };
   });
   expect(Math.abs(origin.x - (clickX - origin.layoutLeft))).toBeLessThan(2);

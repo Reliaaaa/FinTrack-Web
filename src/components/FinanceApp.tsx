@@ -9,6 +9,7 @@ import { byCategory, byCategoryForMonths, cashflow, entriesForMonths, metrics } 
 import { compact, dateLabel, monthLabel, rupiah, rupiahAxisTick } from '@/lib/format';
 import { download, downloadCsv, downloadIcs, downloadXlsx } from '@/lib/export';
 import { MotionButton, RollingLabel } from './MotionButton';
+import { MoneyInput } from './MoneyInput';
 import { PasswordField } from './PasswordField';
 import { PrintReport } from './PrintReport';
 import { FloatingDock, type DockItem } from './FloatingDock';
@@ -849,9 +850,9 @@ function EditorDialog({ editor, data, period, saving, onClose, onSave }: { edito
     </div>}
     {investment && !current && <label>Jenis simpanan<select value={investmentAsset} onChange={event => setInvestmentAsset(event.target.value as NonNullable<Wallet['investmentAsset']>)}><option value="money">Simpanan rupiah</option><option value="gold">Tabungan emas</option></select><small className="small-note">Jenis tidak bisa diubah setelah simpanan dibuat.</small></label>}
     {investment && <label>Dompet digital untuk transfer<select value={preferredWalletId} onChange={event => setPreferredWalletId(event.target.value)}><option value="">Pilih dompet (opsional)</option>{digitalWallets.map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.name}{wallet.archived ? ' (diarsipkan)' : ''}</option>)}</select><small className="small-note">Setoran akan mengurangi saldo dompet ini. Pilihan ini menjadi dompet awal untuk transfer berikutnya.</small></label>}
-    {investment && hasGoal && <label>Target dana<div className="amount-input"><span>Rp</span><input inputMode="numeric" pattern="[0-9.]*" value={goalAmount} onChange={e => setGoalAmount(e.target.value.replace(/[^\d]/g, ''))} placeholder="0" aria-label="Target nominal goal" /></div></label>}
-    {editor.kind === 'wallet' && !investment && !current && <label>Saldo awal (opsional)<div className="amount-input"><span>Rp</span><input inputMode="numeric" pattern="[0-9.]*" value={amount} onChange={e => setAmount(e.target.value.replace(/[^\d]/g, ''))} placeholder="0" aria-label="Saldo awal dompet" /></div><p className="small-note">Akan otomatis dicatat sebagai transaksi pemasukan "Saldo Awal".</p></label>}
-    {!investment && editor.kind !== 'wallet' && <label>{editor.kind === 'budget' ? 'Batas anggaran' : 'Nominal'}<div className="amount-input"><span>Rp</span><input inputMode="numeric" pattern="[0-9.]*" value={amount} onChange={e => setAmount(e.target.value.replace(/[^\d]/g, ''))} placeholder="0" aria-label="Nominal rupiah" /></div></label>}
+    {investment && hasGoal && <label>Target dana<div className="amount-input"><span>Rp</span><MoneyInput value={goalAmount} onValueChange={setGoalAmount} label="Target nominal goal" /></div></label>}
+    {editor.kind === 'wallet' && !investment && !current && <label>Saldo awal (opsional)<div className="amount-input"><span>Rp</span><MoneyInput value={amount} onValueChange={setAmount} label="Saldo awal dompet" /></div><p className="small-note">Akan otomatis dicatat sebagai transaksi pemasukan "Saldo Awal".</p></label>}
+    {!investment && editor.kind !== 'wallet' && <label>{editor.kind === 'budget' ? 'Batas anggaran' : 'Nominal'}<div className="amount-input"><span>Rp</span><MoneyInput value={amount} onValueChange={setAmount} label="Nominal rupiah" /></div></label>}
     {editor.kind === 'budget' && <>
       <label>Periode<select value={budgetMode} onChange={e => { setBudgetMode(e.target.value as 'month' | 'range'); setError(''); }}><option value="month">Bulanan ({monthLabel(new Date(`${budgetMonth}-01T12:00:00`))})</option><option value="range">Atur tanggal</option></select></label>
       {budgetMode === 'range' && <>

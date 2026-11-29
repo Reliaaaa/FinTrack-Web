@@ -78,3 +78,29 @@ test('penanda dock mengikuti Lainnya saat layar mengecil', async ({ page }) => {
   await reports.click();
   await expectIndicatorAt(indicator, more);
 });
+
+
+test('dialog tumbuh dari titik tekan dan isi form masuk bertahap', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  const create = page.getByRole('button', { name: 'Catat Transaksi' });
+  const bounds = await create.boundingBox();
+  expect(bounds).not.toBeNull();
+  await page.mouse.click(
+    bounds!.x + bounds!.width * 0.25,
+    bounds!.y + bounds!.height * 0.75,
+  );
+
+  const modal = page.locator('.modal-backdrop .modal');
+  await expect(modal).toBeVisible();
+  await expect(modal).toHaveAttribute('data-motion-origin-ready', 'true');
+  const origin = await modal.evaluate(element => {
+    const [x, y] = getComputedStyle(element).transformOrigin.split(' ').map(Number.parseFloat);
+    return { x, y, height: element.getBoundingClientRect().height };
+  });
+  expect(origin.y).toBeGreaterThan(origin.height / 2);
+
+  const fields = modal.locator('form[data-motion-stagger] > *');
+  await expect(fields.first()).toHaveCSS('animation-name', 'motion-stagger-enter');
+  await expect(fields.nth(1)).toHaveCSS('animation-delay', '18ms');
+});

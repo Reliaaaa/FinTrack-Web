@@ -198,7 +198,7 @@ Commit dan push ke branch permanen `feature`. Setelah pemeriksaan lulus, gabungk
 | --- | --- | --- |
 | [Fitur](docs/01-features.md) | [Arsitektur](docs/02-architecture.md) | [Laporan QA](docs/06-qa-report.md) |
 | [PRD](docs/reference/PRD.md) | [API](docs/04-api.md) | [Keamanan](docs/07-security.md) |
-| [Panduan desain](docs/03-design.md) | [Basis data](docs/05-database.md) | [Catatan tinjauan](docs/09-review.md) |
+| [Panduan desain](docs/03-design.md) | [Basis data](docs/05-database.md) | [Catatan tinjauan](docs/09-review.md) |\n| [Gerak dan interaksi](docs/11-motion-guidelines.md) | | |
 | [Spesifikasi UI/UX](docs/reference/UI-UX-Stitch.md) | [DevOps](docs/08-devops.md) | |
 | [Ekspor Google Stitch](docs/stitch/) | [Prompt pengembangan awal](docs/reference/Codex-master-prompt.md) | |
 | [Panduan UI/UX untuk Codex](docs/10-uiux-codex.md) | | |

@@ -1,4 +1,4 @@
-import { Children, type ButtonHTMLAttributes, type CSSProperties } from 'react';
+import { Children, type ButtonHTMLAttributes, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 
 // Letter roll adapted from AnimatedLabel in Reliaaaa/LandingPageReliaaaa (114b76f).
 export function RollingLabel({ children: text }: { children: string }) {
@@ -11,7 +11,7 @@ export function RollingLabel({ children: text }: { children: string }) {
           <span className="roll-word" key={wordIndex}>
             {Array.from(word, (letter, letterIndex) => (
               <span className="roll-letter" key={letterIndex} data-letter={letter}
-                style={{ '--roll-index': Math.min(index++, 18) } as CSSProperties}>
+                style={{ '--roll-index': Math.min(index++, 8) } as CSSProperties}>
                 {letter}
               </span>
             ))}
@@ -22,9 +22,17 @@ export function RollingLabel({ children: text }: { children: string }) {
   );
 }
 
-export function MotionButton({ children, className, ...props }: ButtonHTMLAttributes<HTMLButtonElement>) {
+export function MotionButton({ children, className, onPointerDown, ...props }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  const captureOrigin = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    event.currentTarget.style.setProperty('--motion-origin-x', `${event.clientX - bounds.left}px`);
+    event.currentTarget.style.setProperty('--motion-origin-y', `${event.clientY - bounds.top}px`);
+    onPointerDown?.(event);
+  };
+
   return (
-    <button {...props} className={['motion-button', className].filter(Boolean).join(' ')}>
+    <button {...props} onPointerDown={captureOrigin}
+      className={['motion-button', className].filter(Boolean).join(' ')}>
       {Children.map(children, child => typeof child === 'string' && child.trim()
         ? <RollingLabel>{child.trim()}</RollingLabel>
         : child)}

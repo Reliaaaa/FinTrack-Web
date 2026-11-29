@@ -1,7 +1,8 @@
 import { useId, useState, type FormEvent } from 'react';
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, PiggyBank, Plus, Wallet as WalletIcon } from 'lucide-react';
-import { goalPercent, isFundingWallet, investmentMovement, walletBalance, type Entry, type FinanceData, type InvestmentMovement, type Wallet } from '@/lib/finance';
+import { goldHoldingGrams, goalPercent, isDigitalWallet, investmentMovement, walletBalance, walletMarketValue, type Entry, type FinanceData, type InvestmentMovement, type Wallet } from '@/lib/finance';
 import { dateLabel, rupiah } from '@/lib/format';
+import type { GoldQuote } from '@/lib/gold';
 import { EditorModal } from './EditorModal';
 import { MotionButton } from './MotionButton';
 
@@ -27,14 +28,17 @@ type SavingsCardsProps = {
   onTransfer: (movement: InvestmentMovement) => void;
   onAddWallet: () => void;
   onViewTransactions: () => void;
+  goldQuote: GoldQuote | null;
+  goldQuoteError: boolean;
 };
 
-export function SavingsCards({ data, onCreate, onRename, onRemove, onTransfer, onAddWallet, onViewTransactions }: SavingsCardsProps) {
+export function SavingsCards({ data, onCreate, onRename, onRemove, onTransfer, onAddWallet, onViewTransactions, goldQuote, goldQuoteError }: SavingsCardsProps) {
   const savings = data.wallets.filter(wallet => wallet.type === 'investment').map(wallet => ({
     wallet,
     balance: walletBalance(data, wallet.id),
+    marketValue: walletMarketValue(data, wallet.id, goldQuote?.pricePerGramIdr),
   }));
-  const fundingWallets = data.wallets.filter(wallet => isFundingWallet(wallet) && !wallet.archived);
+  const fundingWallets = data.wallets.filter(wallet => isDigitalWallet(wallet) && !wallet.archived);
   const canDeposit = fundingWallets.some(wallet => walletBalance(data, wallet.id) > 0);
   const history = data.entries.flatMap(entry => {
     const movement = investmentMovement(data.wallets, entry);
@@ -48,7 +52,7 @@ export function SavingsCards({ data, onCreate, onRename, onRemove, onTransfer, o
     <div className="wallet-summary card">
       <div>
         <span>Total dana tersimpan</span>
-        <strong>{rupiah(savings.reduce((total, item) => total + item.balance, 0))}</strong>
+        <strong>{rupiah(savings.reduce((total, item) => total + item.marketValue, 0))}</strong>
         <small>{savings.length} simpanan</small>
       </div>
       <div className="wallet-summary-icon"><PiggyBank size={28} aria-hidden="true" /></div>
@@ -73,7 +77,7 @@ export function SavingsCards({ data, onCreate, onRename, onRemove, onTransfer, o
         <p className="small-note">Catat pemasukan di dompet untuk mulai menyetor ke simpanan.</p>
       )}
       <div className="wallet-grid">
-        {savings.map(({ wallet, balance }) => (
+        {savings.map(({ wallet, balance, marketValue }) => (
           <article className="card savings-card" key={wallet.id} aria-label={wallet.name}>
             <div className="savings-card-head">
               <div className="savings-icon"><PiggyBank size={19} aria-hidden="true" /></div>
@@ -81,14 +85,19 @@ export function SavingsCards({ data, onCreate, onRename, onRemove, onTransfer, o
             </div>
             <div className="savings-balance">
               <h2>{wallet.name}</h2>
-              <strong>{rupiah(balance)}</strong>
+              <strong>{rupiah(marketValue)}</strong>
             </div>
-            {wallet.goal ? <GoalBar balance={balance} goal={wallet.goal} /> : <p className="small-note">Belum ada goal. Ubah simpanan untuk mengatur target.</p>}
+            {wallet.investmentAsset === 'gold' ? <div className="savings-valuation">
+              <span>{goldHoldingGrams(data, wallet.id).toLocaleString('id-ID', { maximumFractionDigits: 6 })} gram · modal {rupiah(balance)}</span>
+              <small>{goldQuote ? `Estimasi nilai spot · ${rupiah(goldQuote.pricePerGramIdr)}/gram` : goldQuoteError ? 'Harga spot belum tersedia; nilai memakai modal' : 'Memuat harga spot emas…'}</small>
+            </div> : null}
+            {wallet.preferredWalletId && <p className="small-note">Dompet pilihan: {data.wallets.find(item => item.id === wallet.preferredWalletId)?.name ?? 'Tidak tersedia'}</p>}
+            {wallet.goal ? <GoalBar balance={marketValue} goal={wallet.goal} /> : <p className="small-note">Belum ada goal. Ubah simpanan untuk mengatur target.</p>}
             <div className="savings-actions">
-              <MotionButton className="button button-dark" disabled={!canDeposit} onClick={() => onTransfer({ investmentId: wallet.id, direction: 'deposit' })}>
+              <MotionButton className="button button-dark" disabled={!canDeposit || (wallet.investmentAsset === 'gold' && !goldQuote)} onClick={() => onTransfer({ investmentId: wallet.id, direction: 'deposit' })}>
                 <ArrowDownLeft size={16} aria-hidden="true" /> Setor
               </MotionButton>
-              <MotionButton className="button button-outline" disabled={balance <= 0 || !fundingWallets.length} onClick={() => onTransfer({ investmentId: wallet.id, direction: 'withdrawal' })}>
+              <MotionButton className="button button-outline" disabled={balance <= 0 || !fundingWallets.length || (wallet.investmentAsset === 'gold' && (!goldQuote || goldHoldingGrams(data, wallet.id) <= 0))} onClick={() => onTransfer({ investmentId: wallet.id, direction: 'withdrawal' })}>
                 <ArrowUpRight size={16} aria-hidden="true" /> Tarik
               </MotionButton>
               {!usedSavings.has(wallet.id) && <MotionButton className="text-link savings-remove" onClick={() => onRemove(wallet)} aria-label={`Hapus ${wallet.name}`}>Hapus</MotionButton>}
@@ -128,15 +137,17 @@ type InvestmentTransferDialogProps = {
   saving: boolean;
   onClose: () => void;
   onSave: (entry: Entry) => void;
+  goldQuote: GoldQuote | null;
 };
 
-export function InvestmentTransferDialog({ movement, entry, data, initialDate, saving, onClose, onSave }: InvestmentTransferDialogProps) {
+export function InvestmentTransferDialog({ movement, entry, data, initialDate, saving, onClose, onSave, goldQuote }: InvestmentTransferDialogProps) {
   const balanceId = useId();
   const deposit = movement.direction === 'deposit';
   const investment = data.wallets.find(wallet => wallet.id === movement.investmentId);
   const previousWalletId = deposit ? entry?.walletId : entry?.targetWalletId;
-  const wallets = data.wallets.filter(wallet => isFundingWallet(wallet) && (!wallet.archived || wallet.id === previousWalletId));
-  const [walletId, setWalletId] = useState(() => previousWalletId ?? (
+  const wallets = data.wallets.filter(wallet => isDigitalWallet(wallet) && (!wallet.archived || wallet.id === previousWalletId));
+  const preferredWalletId = investment?.preferredWalletId && wallets.some(wallet => wallet.id === investment.preferredWalletId) ? investment.preferredWalletId : undefined;
+  const [walletId, setWalletId] = useState(() => previousWalletId ?? preferredWalletId ?? (
     deposit ? wallets.find(wallet => walletBalance(data, wallet.id) > 0)?.id : wallets[0]?.id
   ) ?? '');
   const [amount, setAmount] = useState(entry ? String(entry.amount) : '');
@@ -144,6 +155,8 @@ export function InvestmentTransferDialog({ movement, entry, data, initialDate, s
   const [error, setError] = useState('');
   const sourceId = deposit ? walletId : movement.investmentId;
   const targetId = deposit ? movement.investmentId : walletId;
+  const gold = investment?.investmentAsset === 'gold';
+  const spot = goldQuote?.pricePerGramIdr;
   const available = walletBalance(data, sourceId, entry?.id);
   const action = deposit ? 'Setor dana' : 'Tarik dana';
 
@@ -158,9 +171,24 @@ export function InvestmentTransferDialog({ movement, entry, data, initialDate, s
       setError('Masukkan nominal antara Rp1 dan Rp1.000.000.000.000.');
       return;
     }
-    if (value > available) {
+    if (deposit && value > available) {
       setError(deposit ? 'Saldo dompet asal tidak cukup.' : 'Saldo simpanan tidak cukup.');
       return;
+    }
+    let investmentGrams: number | undefined;
+    let investmentCostBasis: number | undefined;
+    if (gold) {
+      if (!spot || spot <= 0) { setError('Harga emas belum tersedia. Coba lagi sebentar.'); return; }
+      investmentGrams = Number((value / spot).toFixed(6));
+      if (!Number.isFinite(investmentGrams) || investmentGrams <= 0) { setError('Nominal terlalu kecil untuk dicatat dalam gram.'); return; }
+      if (!deposit) {
+        const heldGrams = goldHoldingGrams(data, movement.investmentId, entry?.id);
+        if (investmentGrams > heldGrams + 0.0000005) { setError(`Emas tersedia ${heldGrams.toLocaleString('id-ID', { maximumFractionDigits: 6 })} gram.`); return; }
+        const basis = walletBalance(data, movement.investmentId, entry?.id);
+        investmentCostBasis = Math.min(basis, Math.round(basis * investmentGrams / heldGrams));
+      }
+    } else if (!deposit && value > available) {
+      setError('Saldo simpanan tidak cukup.'); return;
     }
     if (entry?.targetWalletId && walletBalance(data, entry.targetWalletId, entry.id) +
       (entry.targetWalletId === targetId ? value : 0) < 0) {
@@ -177,6 +205,8 @@ export function InvestmentTransferDialog({ movement, entry, data, initialDate, s
       targetWalletId: targetId,
       amount: value,
       date,
+      investmentGrams,
+      investmentCostBasis,
     });
   }
 
@@ -192,6 +222,7 @@ export function InvestmentTransferDialog({ movement, entry, data, initialDate, s
         ))}
       </select>
     </label>
+    {gold && <p className="savings-available">{deposit ? 'Gram emas dibeli berdasarkan nominal dan harga spot saat disimpan.' : `Penarikan memakai harga spot. Tersedia ${goldHoldingGrams(data, movement.investmentId, entry?.id).toLocaleString('id-ID', { maximumFractionDigits: 6 })} gram.`} Estimasi bukan harga jual toko emas.</p>}
     <label>
       Nominal rupiah
       <div className="amount-input">
@@ -199,7 +230,7 @@ export function InvestmentTransferDialog({ movement, entry, data, initialDate, s
         <input inputMode="numeric" aria-describedby={balanceId} value={amount} onChange={event => setAmount(event.target.value.replace(/[^\d]/g, ''))} placeholder="0" required />
       </div>
     </label>
-    <span className="savings-available" id={balanceId}>Saldo tersedia {rupiah(Math.max(available, 0))}</span>
+    <span className="savings-available" id={balanceId}>{gold && !deposit ? `Nilai spot tersedia ${rupiah(goldHoldingGrams(data, movement.investmentId, entry?.id) * (spot ?? 0))}` : `Saldo tersedia ${rupiah(Math.max(available, 0))}`}</span>
     <label>Tanggal<input type="date" value={date} onChange={event => setDate(event.target.value)} required /></label>
     <p className="savings-available">Untuk rekening bank dan e-wallet, lakukan transfer di aplikasi penyedia lalu catat di FinTrack.</p>
   </EditorModal>;

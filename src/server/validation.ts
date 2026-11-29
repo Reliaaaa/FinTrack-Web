@@ -7,8 +7,8 @@ const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
   const parsed = new Date(`${value}T12:00:00Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 });
-const wallet = z.object({ id, name, type: z.enum(['bank', 'ewallet', 'cash', 'credit', 'investment']), openingBalance: amount, color: z.string().regex(/^#[0-9a-fA-F]{6}$/), archived: z.boolean().optional(), goal: amount.positive().optional() });
-const entry = z.object({ id, type: z.enum(['income', 'expense', 'transfer']), amount: amount.positive(), walletId: id, targetWalletId: id.optional(), category: name, title: name, note: z.string().max(500).optional(), date, receipt: z.string().max(1_500_000).refine(v => !v || /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v)).optional() });
+const wallet = z.object({ id, name, type: z.enum(['bank', 'ewallet', 'cash', 'credit', 'investment']), openingBalance: amount, color: z.string().regex(/^#[0-9a-fA-F]{6}$/), archived: z.boolean().optional(), goal: amount.positive().optional(), investmentAsset: z.enum(['money', 'gold']).optional(), preferredWalletId: id.optional() });
+const entry = z.object({ id, type: z.enum(['income', 'expense', 'transfer']), amount: amount.positive(), walletId: id, targetWalletId: id.optional(), category: name, title: name, note: z.string().max(500).optional(), date, receipt: z.string().max(1_500_000).refine(v => !v || /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v)).optional(), investmentGrams: z.number().positive().max(1_000_000_000).refine(value => Number.isSafeInteger(Math.round(value * 1_000_000))).optional(), investmentCostBasis: amount.positive().int().optional() });
 const budget = z.object({ id, title: name.optional(), category: name, limit: amount.positive(), period: z.string().regex(/^(19|20|21)\d{2}-(0[1-9]|1[0-2])$/).optional(), startDate: date.optional(), endDate: date.optional() }).refine(
   value => Boolean(value.startDate) === Boolean(value.endDate) && (!value.startDate || !value.endDate || (value.startDate <= value.endDate && countDays(value.startDate, value.endDate) <= 366)),
   { message: 'Rentang tanggal anggaran tidak valid' },
@@ -17,9 +17,12 @@ const recurring = z.object({ id, title: name, type: z.enum(['income', 'expense']
 export const financeSchema = z.object({ wallets: z.array(wallet).max(100), entries: z.array(entry).max(10000), budgets: z.array(budget).max(200), recurring: z.array(recurring).max(500), name: z.string().trim().min(1).max(60) }).superRefine((data, ctx) => {
   const wallets = new Map(data.wallets.map(w => [w.id, w]));
   const investments = new Map(data.wallets.filter(w => w.type === 'investment').map(w => [w.id, 0]));
+  const goldHoldings = new Map(data.wallets.filter(w => w.type === 'investment' && w.investmentAsset === 'gold').map(w => [w.id, 0]));
   for (const [index, item] of data.entries.entries()) {
     const source = wallets.get(item.walletId);
     const target = item.targetWalletId ? wallets.get(item.targetWalletId) : undefined;
+    const sourceIsGold = source?.type === 'investment' && source.investmentAsset === 'gold';
+    const targetIsGold = target?.type === 'investment' && target.investmentAsset === 'gold';
     if (!source || (item.type === 'transfer' && (!target || source.id === target.id))) {
       ctx.addIssue({ code: 'custom', message: 'Dompet transaksi tidak valid', path: ['entries', index] });
       continue;
@@ -27,12 +30,23 @@ export const financeSchema = z.object({ wallets: z.array(wallet).max(100), entri
     if ((source.type === 'investment' || (item.type === 'transfer' && target?.type === 'investment')) && !Number.isInteger(item.amount)) {
       ctx.addIssue({ code: 'custom', message: 'Nominal transfer simpanan harus dalam rupiah utuh', path: ['entries', index, 'amount'] });
     }
+    if (sourceIsGold || targetIsGold) {
+      if (item.type !== 'transfer' || item.investmentGrams === undefined) {
+        ctx.addIssue({ code: 'custom', message: 'Transfer tabungan emas harus mencatat berat dalam gram', path: ['entries', index, 'investmentGrams'] });
+      }
+    } else if (item.investmentGrams !== undefined || item.investmentCostBasis !== undefined) {
+      ctx.addIssue({ code: 'custom', message: 'Data berat emas hanya berlaku untuk transfer tabungan emas', path: ['entries', index] });
+    }
+    if (item.investmentCostBasis !== undefined && !sourceIsGold) {
+      ctx.addIssue({ code: 'custom', message: 'Modal emas hanya berlaku untuk penarikan dari tabungan emas', path: ['entries', index, 'investmentCostBasis'] });
+    }
     if (source.type === 'investment') {
       if (item.type !== 'transfer' || !target || !isFundingWallet(target)) {
         ctx.addIssue({ code: 'custom', message: 'Tujuan penarikan simpanan tidak valid', path: ['entries', index] });
         continue;
       }
-      investments.set(source.id, (investments.get(source.id) ?? 0) - item.amount);
+      investments.set(source.id, (investments.get(source.id) ?? 0) - (sourceIsGold ? item.investmentCostBasis ?? item.amount : item.amount));
+      if (sourceIsGold && item.investmentGrams !== undefined) goldHoldings.set(source.id, (goldHoldings.get(source.id) ?? 0) - item.investmentGrams);
     }
     if (item.type === 'transfer' && target?.type === 'investment') {
       if (!isFundingWallet(source)) {
@@ -40,11 +54,24 @@ export const financeSchema = z.object({ wallets: z.array(wallet).max(100), entri
         continue;
       }
       investments.set(target.id, (investments.get(target.id) ?? 0) + item.amount);
+      if (targetIsGold && item.investmentGrams !== undefined) goldHoldings.set(target.id, (goldHoldings.get(target.id) ?? 0) + item.investmentGrams);
     }
   }
   for (const [index, w] of data.wallets.entries()) {
     if (w.type === 'investment' && (w.openingBalance !== 0 || (investments.get(w.id) ?? 0) < 0)) {
       ctx.addIssue({ code: 'custom', message: 'Saldo simpanan tidak valid', path: ['wallets', index] });
+    }
+    if (w.type === 'investment' && (goldHoldings.get(w.id) ?? 0) < -0.000001) {
+      ctx.addIssue({ code: 'custom', message: 'Berat emas tidak boleh kurang dari nol', path: ['wallets', index] });
+    }
+    if (w.type !== 'investment' && (w.investmentAsset !== undefined || w.preferredWalletId !== undefined)) {
+      ctx.addIssue({ code: 'custom', message: 'Pengaturan aset hanya berlaku untuk simpanan', path: ['wallets', index] });
+    }
+    if (w.type === 'investment' && w.preferredWalletId) {
+      const preferred = wallets.get(w.preferredWalletId);
+      if (!preferred || !['bank', 'ewallet'].includes(preferred.type)) {
+        ctx.addIssue({ code: 'custom', message: 'Dompet pilihan untuk simpanan harus rekening bank atau e-wallet', path: ['wallets', index, 'preferredWalletId'] });
+      }
     }
     if (w.goal !== undefined && w.type !== 'investment') {
       ctx.addIssue({ code: 'custom', message: 'Goal hanya berlaku untuk simpanan', path: ['wallets', index, 'goal'] });

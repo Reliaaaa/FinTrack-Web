@@ -37,6 +37,8 @@ components:
         color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
         archived: { type: boolean }
         goal: { type: number, exclusiveMinimum: 0, description: 'Target dana opsional, hanya untuk wallet type investment' }
+        investmentAsset: { enum: [money, gold], description: 'Jenis simpanan; opsional untuk kompatibilitas snapshot lama' }
+        preferredWalletId: { type: string, description: 'Dompet bank/e-wallet pilihan untuk transfer simpanan' }
     Entry:
       type: object
       required: [id, type, amount, walletId, category, title, date]
@@ -51,6 +53,8 @@ components:
         note: { type: string, maxLength: 500 }
         date: { type: string, pattern: '^\\d{4}-\\d{2}-\\d{2}$' }
         receipt: { type: string, description: 'Data URL PNG/JPEG/WebP; maksimal 1,5 juta karakter' }
+        investmentGrams: { type: number, exclusiveMinimum: 0, description: 'Berat emas dalam gram untuk transfer ke/dari simpanan emas' }
+        investmentCostBasis: { type: integer, minimum: 1, description: 'Modal rupiah yang dikeluarkan dari simpanan pada penarikan emas' }
     Budget:
       type: object
       required: [id, category, limit]

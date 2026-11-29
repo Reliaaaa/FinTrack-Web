@@ -52,6 +52,19 @@ test('tata letak FinTrack terbaca di dua tema dan empat ukuran layar', async ({ 
   await expect(page.getByRole('textbox', { name: 'Cari transaksi' })).toHaveCSS('font-size', '16px');
 });
 
+test('pemilih bulan dan tanggal memakai popover FinTrack', async ({ page }) => {
+  await page.goto('/transactions');
+
+  await page.locator('.month-picker > button').click();
+  await expect(page.getByRole('dialog', { name: 'Pilih bulan' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Bulan ini' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Bulan ini' }).click();
+  await page.getByRole('button', { name: 'Dari tanggal' }).click();
+  await expect(page.getByRole('dialog', { name: 'Pilih Dari tanggal' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Hari ini' })).toBeVisible();
+});
+
 test('dock ponsel tetap mengambang dan menu Lainnya membuka halaman tambahan', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 844 });
   await page.goto('/');

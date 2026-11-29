@@ -5,6 +5,7 @@ import { dateLabel, rupiah } from '@/lib/format';
 import type { GoldQuote } from '@/lib/gold';
 import { EditorModal } from './EditorModal';
 import { MotionButton } from './MotionButton';
+import { MoneyInput } from './MoneyInput';
 
 export function GoalBar({ balance, goal }: { balance: number; goal: number }) {
   const percent = goalPercent(balance, goal);
@@ -243,7 +244,7 @@ export function InvestmentTransferDialog({ movement, entry, data, initialDate, s
       Nominal rupiah
       <div className="amount-input">
         <span>Rp</span>
-        <input inputMode="numeric" aria-describedby={balanceId} value={amount} onChange={event => setAmount(event.target.value.replace(/[^\d]/g, ''))} placeholder="0" required />
+        <MoneyInput value={amount} onValueChange={setAmount} label="Nominal rupiah" describedBy={balanceId} required />
       </div>
     </label>
     <span className="savings-available" id={balanceId}>{gold && !deposit ? `Nilai spot tersedia ${rupiah(goldHoldingGrams(data, movement.investmentId, entry?.id) * (spot ?? 0))}` : `Saldo tersedia ${rupiah(Math.max(available, 0))}`}</span>

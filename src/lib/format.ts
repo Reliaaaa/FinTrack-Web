@@ -3,6 +3,11 @@ export function rupiah(amount: number, signed = false): string {
   return signed ? `${amount >= 0 ? '+' : '-'}${text}` : amount < 0 ? `-${text}` : text;
 }
 
+export function formatAmountInput(value: string): string {
+  const digits = value.replace(/\D/g, '');
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
 export function compact(amount: number): string {
   if (Math.abs(amount) >= 1_000_000) return `Rp ${(amount / 1_000_000).toLocaleString('id-ID', { maximumFractionDigits: 2 })} jt`;
   if (Math.abs(amount) >= 1_000) return `Rp ${(amount / 1_000).toLocaleString('id-ID', { maximumFractionDigits: 0 })} rb`;

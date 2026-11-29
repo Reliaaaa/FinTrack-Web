@@ -31,7 +31,7 @@ test('penanda dock mengikuti halaman aktif dengan label dan ikon tetap diam', as
   await expect(dashboard).toHaveAttribute('aria-current', 'page');
 
   await page.mouse.down();
-  await expect(reports).toHaveCSS('scale', '0.97');
+  await expect(reports).toHaveCSS('scale', '0.94 0.92');
   await page.mouse.up();
   await expect(page).toHaveURL(/\/reports$/);
   await expect(reports).toHaveAttribute('aria-current', 'page');
@@ -86,19 +86,24 @@ test('dialog tumbuh dari titik tekan dan isi form masuk bertahap', async ({ page
   const create = page.getByRole('button', { name: 'Catat Transaksi' });
   const bounds = await create.boundingBox();
   expect(bounds).not.toBeNull();
-  await page.mouse.click(
-    bounds!.x + bounds!.width * 0.25,
-    bounds!.y + bounds!.height * 0.75,
-  );
+  const clickX = bounds!.x + bounds!.width * 0.25;
+  const clickY = bounds!.y + bounds!.height * 0.75;
+  await page.mouse.click(clickX, clickY);
 
   const modal = page.locator('.modal-backdrop .modal');
   await expect(modal).toBeVisible();
   await expect(modal).toHaveAttribute('data-motion-origin-ready', 'true');
-  const origin = await modal.evaluate(element => {
-    const [x, y] = getComputedStyle(element).transformOrigin.split(' ').map(Number.parseFloat);
-    return { x, y, height: element.getBoundingClientRect().height };
-  });
-  expect(origin.y).toBeGreaterThan(origin.height / 2);
+  await modal.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
+  const [modalBounds, origin] = await Promise.all([
+    modal.boundingBox(),
+    modal.evaluate(element => {
+      const [x, y] = getComputedStyle(element).transformOrigin.split(' ').map(Number.parseFloat);
+      return { x, y };
+    }),
+  ]);
+  expect(modalBounds).not.toBeNull();
+  expect(Math.abs(origin.x - (clickX - modalBounds!.x))).toBeLessThan(2);
+  expect(Math.abs(origin.y - (clickY - modalBounds!.y))).toBeLessThan(2);
 
   const fields = modal.locator('form[data-motion-stagger] > *');
   await expect(fields.first()).toHaveCSS('animation-name', 'motion-stagger-enter');

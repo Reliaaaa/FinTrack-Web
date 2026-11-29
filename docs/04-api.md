@@ -244,7 +244,7 @@ paths:
     get:
       summary: Ambil harga spot emas dari Goldprice melalui server
       responses:
-        '200': { description: 'Spot XAU/USD dengan unit, timestamp, dan status keterlambatan' }
+        '200': { description: 'Spot XAU/USD dan kurs USD/IDR yang diambil server, dengan timestamp dan status keterlambatan' }
         '401': { description: 'GOLDPRICE_API_KEY belum diatur atau tidak valid' }
         '429': { description: 'Batas permintaan tercapai atau Retry-After terlalu lama' }
         '502': { description: 'Permintaan/response Goldprice gagal atau tidak valid' }

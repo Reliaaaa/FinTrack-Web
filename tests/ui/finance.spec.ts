@@ -52,6 +52,19 @@ test('tata letak FinTrack terbaca di dua tema dan empat ukuran layar', async ({ 
   await expect(page.getByRole('textbox', { name: 'Cari transaksi' })).toHaveCSS('font-size', '16px');
 });
 
+test('pemilih bulan dan tanggal memakai popover FinTrack', async ({ page }) => {
+  await page.goto('/transactions');
+
+  await page.locator('.month-picker > button').click();
+  await expect(page.getByRole('dialog', { name: 'Pilih bulan' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Bulan ini' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Bulan ini' }).click();
+  await page.getByRole('button', { name: 'Dari tanggal' }).click();
+  await expect(page.getByRole('dialog', { name: 'Pilih Dari tanggal' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Hari ini' })).toBeVisible();
+});
+
 test('dock ponsel tetap mengambang dan menu Lainnya membuka halaman tambahan', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 844 });
   await page.goto('/');
@@ -188,7 +201,7 @@ test('header ponsel menempatkan kalender, tema, dan Keluar setelah merek', async
   const header = page.getByRole('banner');
   const brand = header.getByRole('button', { name: 'FinTrack, buka dasbor' });
   const calendar = header.locator('.period-select');
-  const month = header.getByLabel('Pilih bulan');
+  const month = header.locator('input.period-native-input');
   const theme = header.getByRole('button', { name: 'Aktifkan tema gelap' });
   const logout = header.getByRole('button', { name: 'Keluar' });
   const centers = [];
@@ -204,10 +217,9 @@ test('header ponsel menempatkan kalender, tema, dan Keluar setelah merek', async
   await expect(header.locator('.topbar-title')).toBeHidden();
   await expect(header.getByRole('link', { name: 'Lihat panduan' })).toBeHidden();
   await expect(month).toHaveCSS('opacity', '0');
-  expect(await month.evaluate(input => {
-    const box = input.getBoundingClientRect();
-    return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === input;
-  })).toBe(true);
+  await expect(calendar).toHaveAttribute('aria-expanded', 'false');
+  await calendar.click();
+  await expect(header.getByRole('dialog', { name: 'Pilih bulan' })).toBeVisible();
   await month.fill('2025-02');
   await expect(page.getByText('Ringkasan · Februari 2025')).toBeVisible();
 
@@ -217,7 +229,7 @@ test('header ponsel menempatkan kalender, tema, dan Keluar setelah merek', async
   }
 
   await page.setViewportSize({ width: 1440, height: 844 });
-  await expect(month).toHaveCSS('opacity', '1');
+  await expect(calendar).toBeVisible();
   await expect(header.getByRole('link', { name: 'Lihat panduan' })).toBeVisible();
 });
 

@@ -59,6 +59,19 @@ Versi berikut adalah yang tercatat di `package.json` (rentang `^` dikunci lebih 
 
 Tailwind, shadcn, TanStack Query, NestJS, Prisma, Redis, dan object storage yang disebut PRD **belum** digunakan. UI memakai CSS biasa dan satu aplikasi Next.js sehingga belum ada folder backend terpisah. Keputusan ini mengurangi kebutuhan layanan untuk demo, tetapi tidak menutup pekerjaan P0/P1 yang belum selesai.
 
+## Performa: kondisi dan keputusan
+
+- Layar awal memakai skeleton saat bootstrap; font IBM Plex Sans dan Plus Jakarta Sans di-self-host oleh `next/font`. Tidak ada permintaan font langsung ke Google dari browser.
+- Pencarian transaksi menunggu 250 ms sebelum memfilter, dan hasil laporan memakai `useMemo`. Transaksi serta jadwal berulang ditampilkan 10 baris per halaman.
+- Permintaan harga emas dan kurs dijalankan paralel di server. Permintaan Goldprice, kurs, Google OAuth, dan Resend punya batas waktu; permintaan harga spot juga memakai cache singkat serta deduplikasi request aktif.
+- Fungsi Vercel dijalankan di `sin1`, sesuai region Neon yang digunakan panduan deployment. Aset statis sudah disajikan melalui CDN Vercel; kompresi respons ditangani platform.
+- Bootstrap dan API akun tetap mengirim satu snapshot JSONB lengkap. Paginasi API, kolom terpilih, serta indeks transaksi belum dapat ditambahkan pada model ini tanpa migrasi ke tabel transaksi/dompet relasional. UI membatasi daftar yang terlihat, tetapi besar respons API tetap dibatasi oleh snapshot (maksimum 5 MB).
+- Aplikasi saat ini tidak memuat foto produk atau gambar konten; ikon utama berbentuk SVG dan struk disimpan sebagai data pengguna. Konversi WebP/AVIF belum memberi manfaat untuk aset yang ada. `next/image` dapat digunakan saat aplikasi menampilkan gambar konten.
+- Pemrosesan berulang sudah berjalan sebagai Vercel Cron. Tidak ada pekerjaan berat yang perlu antrean tambahan, pencarian autocomplete, atau AI streaming pada alur sekarang.
+- Pool PostgreSQL sudah dipakai. Tidak ditemukan pola query berulang per entri pada route akun utama; cron sengaja mengunci snapshot per pengguna agar tidak menahan satu transaksi besar saat memproses semua akun.
+- Redis, OpenTelemetry, dan pemantauan performa pengguna nyata belum dipasang. Perlu dipilih jika hasil pengukuran menunjukkan kebutuhan dan kebijakan data pemantauan ditetapkan.
+- Bundle seluruh halaman masih masuk aplikasi klien besar `FinanceApp.tsx`. Pemecahan JS per halaman akan memerlukan pemindahan komponen halaman terlebih dahulu; hindari pemecahan parsial yang menghasilkan duplikasi state atau memecahkan navigasi.
+
 ## Keputusan dan risiko arsitektur
 
 - **JSONB per pengguna:** penulisan snapshot atomik dengan compare-and-swap pada kolom `version`; konflik tab atau cron menghasilkan HTTP 409 dan draf lokal dapat diunduh. Konflik **belum digabung otomatis**. JSONB juga belum memberi indeks transaksi per tanggal/dompet atau paginasi server; untuk data besar, pindahkan entitas ke tabel relasional dengan operasi granular.

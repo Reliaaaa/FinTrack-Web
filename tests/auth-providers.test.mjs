@@ -26,9 +26,11 @@ test('Google code exchange uses the expected endpoints and rejects unverified id
     const profile = await googleProfile('code', 'id', 'secret', 'https://example.com');
     assert.equal(profile.sub, 'google-sub');
     assert.equal(requests[0][0], 'https://oauth2.googleapis.com/token');
+    assert.ok(requests[0][1].signal instanceof AbortSignal);
     assert.equal(requests[0][1].body.get('redirect_uri'), 'https://example.com/api/v1/auth/google/callback');
     assert.equal(requests[1][0], 'https://openidconnect.googleapis.com/v1/userinfo');
     assert.equal(requests[1][1].headers.Authorization, 'Bearer test-token');
+    assert.ok(requests[1][1].signal instanceof AbortSignal);
     globalThis.fetch = async url => new Response(JSON.stringify(url.includes('/token') ? {access_token:'token'} : {sub:'same-email-different-sub', email:'user@example.com', email_verified:false}), {status:200});
     await assert.rejects(googleProfile('code','id','secret','https://example.com'));
     globalThis.fetch = async () => new Response('{}', {status:400});
@@ -39,7 +41,7 @@ test('Google code exchange uses the expected endpoints and rejects unverified id
 test('Resend request includes fragment link and fails closed on provider errors', async () => {
   const original = globalThis.fetch;
   try {
-    globalThis.fetch = async (url, options) => { assert.equal(url, 'https://api.resend.com/emails'); assert.equal(options.headers.Authorization, 'Bearer api-key'); const body = JSON.parse(options.body); assert.deepEqual(body.to, ['user@example.com']); assert.match(body.text, /#reset_token=/); return new Response('{}', {status:200}); };
+    globalThis.fetch = async (url, options) => { assert.equal(url, 'https://api.resend.com/emails'); assert.equal(options.headers.Authorization, 'Bearer api-key'); assert.ok(options.signal instanceof AbortSignal); const body = JSON.parse(options.body); assert.deepEqual(body.to, ['user@example.com']); assert.match(body.text, /#reset_token=/); return new Response('{}', {status:200}); };
     await sendResetEmail('api-key','test@example.com','user@example.com',resetLink('https://example.com','a'.repeat(64)));
     globalThis.fetch = async () => new Response('{}', {status:503});
     await assert.rejects(sendResetEmail('api-key','test@example.com','user@example.com','https://example.com/reset#reset_token=x'));

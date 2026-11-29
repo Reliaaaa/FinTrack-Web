@@ -342,7 +342,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
       commit({ ...data, wallets: data.wallets.filter(w => w.id !== wallet.id) }, `${label} dihapus`);
     }
   };
-  const saveEditor = async (item: Entry | Wallet | Budget | Recurring) => {
+  const saveEditor = async (item: Entry | Wallet | Budget | Recurring, initialEntry?: Omit<Entry, 'id'>) => {
     if (!editor) return;
     let saved = false;
     if (editor.kind === 'transaction' || editor.kind === 'investment-transfer') {
@@ -351,7 +351,9 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
       saved = await commit({ ...data, entries: editor.item ? data.entries.map(e => e.id === next.id ? next : e) : [next, ...data.entries] }, message, editor.kind === 'transaction');
     } else if (editor.kind === 'wallet') {
       const next = item as Wallet;
-      saved = await commit({ ...data, wallets: editor.item ? data.wallets.map(w => w.id === next.id ? next : w) : [...data.wallets, next] }, next.type === 'investment' ? 'Simpanan tersimpan' : 'Dompet tersimpan');
+      const wallets = editor.item ? data.wallets.map(w => w.id === next.id ? next : w) : [...data.wallets, next];
+      const entries = initialEntry ? [{ ...initialEntry, id: id() }, ...data.entries] : data.entries;
+      saved = await commit({ ...data, wallets, entries }, next.type === 'investment' ? 'Simpanan tersimpan' : 'Dompet tersimpan');
     } else if (editor.kind === 'budget') {
       const next = item as Budget;
       saved = await commit({ ...data, budgets: editor.item ? data.budgets.map(b => b.id === next.id ? next : b) : [...data.budgets, next] }, 'Anggaran tersimpan');
@@ -659,13 +661,13 @@ function SettingsPage({ data, dark, setDark, commit, serverMode, onLogout }: { d
   return <><PageHeading eyebrow="PREFERENSI" title="Pengaturan" description="Sesuaikan pengalaman FinTrack untuk kebutuhan Anda." /><div className="settings-grid"><div className="card padded-card"><SectionHeading title="Profil" subtitle="Nama yang ditampilkan pada dasbor" /><form className="settings-form" onSubmit={e => { e.preventDefault(); if (name.trim()) commit({ ...data, name: name.trim() }, 'Profil diperbarui'); }}><label>Nama tampilan<input value={name} onChange={e => setName(e.target.value)} required maxLength={60} /></label><MotionButton className="button button-dark" type="submit">Simpan perubahan</MotionButton></form></div><div className="card padded-card"><SectionHeading title="Tampilan" subtitle="Pilih tema yang nyaman untuk Anda" /><div className="setting-toggle"><div><Moon size={19} /><span><strong>Mode gelap</strong><small>Warna lebih redup untuk malam hari</small></span></div><label className="switch" aria-label="Mode gelap"><input type="checkbox" checked={dark} onChange={e => setDark(e.target.checked)} /><span /></label></div></div><div className="card padded-card"><SectionHeading title="Data & Privasi" subtitle={serverMode ? 'Data tersimpan di akun Anda' : 'Mode demo menyimpan data hanya di browser ini'} /><p className="setting-description">{serverMode ? 'Sesi terlindungi cookie HTTP-only. Data disimpan dalam PostgreSQL.' : 'Data demo dapat hilang jika penyimpanan browser dibersihkan. Ekspor CSV sebelum berpindah perangkat.'}</p><MotionButton className="button button-outline" onClick={() => downloadCsv(data, data.entries)}><Download size={17} /> Ekspor semua transaksi</MotionButton>{serverMode && <MotionButton className="button button-outline logout-button" onClick={onLogout}><Power size={17} aria-hidden="true" /> Keluar</MotionButton>}</div><div className="card padded-card"><SectionHeading title="Kategori" subtitle="Kategori khusus untuk pencatatan Anda" /><div className="setting-categories">{[...new Set([...expenseCategories, ...incomeCategories, ...data.entries.map(e => e.category)])].map(category => <span key={category}><i style={{ background: categoryColors[category] || '#94a3b8' }} />{category}</span>)}</div><form className="settings-form inline" onSubmit={e => { e.preventDefault(); if (categoryName.trim()) { commit({ ...data, budgets: [...data.budgets, { id: id(), category: categoryName.trim(), limit: 1_000_000, period: monthKey(new Date()) }] }, 'Kategori dan anggaran dibuat'); setCategoryName(''); } }}><label>Kategori baru<input value={categoryName} onChange={e => setCategoryName(e.target.value)} placeholder="Nama kategori" maxLength={40} /></label><MotionButton className="button button-outline" type="submit">Tambah</MotionButton></form></div></div></>;
 }
 
-function EditorDialog({ editor, data, period, saving, onClose, onSave }: { editor: Exclude<NonNullable<Editor>, { kind: 'investment-transfer' }>; data: FinanceData; period: Date; saving: boolean; onClose: () => void; onSave: (item: Entry | Wallet | Budget | Recurring) => void }) {
+function EditorDialog({ editor, data, period, saving, onClose, onSave }: { editor: Exclude<NonNullable<Editor>, { kind: 'investment-transfer' }>; data: FinanceData; period: Date; saving: boolean; onClose: () => void; onSave: (item: Entry | Wallet | Budget | Recurring, initialEntry?: Omit<Entry, 'id'>) => void }) {
   const current = editor.item;
   const investment = editor.kind === 'wallet' && editor.investment;
   const wallets = data.wallets.filter(w => !w.archived && w.type !== 'investment');
   const [type, setType] = useState<EntryType>(editor.kind === 'transaction' || editor.kind === 'recurring' ? editor.item?.type || 'expense' : 'expense');
   const [title, setTitle] = useState(editor.kind === 'transaction' || editor.kind === 'recurring' ? editor.item?.title || '' : editor.kind === 'wallet' ? editor.item?.name || '' : '');
-  const [amount, setAmount] = useState(editor.kind === 'transaction' || editor.kind === 'recurring' ? String(editor.item?.amount || '') : editor.kind === 'budget' ? String(editor.item?.limit || '') : editor.kind === 'wallet' ? String(editor.item?.openingBalance || '') : '');
+  const [amount, setAmount] = useState(editor.kind === 'transaction' || editor.kind === 'recurring' ? String(editor.item?.amount || '') : editor.kind === 'budget' ? String(editor.item?.limit || '') : '');
   const [walletId, setWalletId] = useState(editor.kind === 'transaction' || editor.kind === 'recurring' ? editor.item?.walletId || wallets[0]?.id || '' : '');
   const [targetWalletId, setTargetWalletId] = useState(editor.kind === 'transaction' ? editor.item?.targetWalletId || '' : '');
   const [category, setCategory] = useState(editor.kind === 'transaction' || editor.kind === 'recurring' || editor.kind === 'budget' ? editor.item?.category || 'Makanan & Minuman' : '');
@@ -696,7 +698,9 @@ function EditorDialog({ editor, data, period, saving, onClose, onSave }: { edito
       if (!title.trim()) { setError(investment ? 'Isi nama simpanan.' : 'Isi nama dompet.'); return; }
       const goalValue = investment && hasGoal ? money(goalAmount) : 0;
       if (investment && hasGoal && goalValue <= 0) { setError('Isi target dana goal.'); return; }
-      onSave({ id: editor.item?.id || id(), name: title.trim(), type: investment ? 'investment' : walletType, openingBalance: investment ? 0 : value, color, archived: editor.item?.archived || false, goal: investment && hasGoal ? goalValue : undefined });
+      const newWalletId = editor.item?.id || id();
+      const initialEntry = !current && !investment && value > 0 ? { type: 'income' as const, amount: value, walletId: newWalletId, category: 'Lainnya', title: 'Saldo Awal', note: '', date: today() } : undefined;
+      onSave({ id: newWalletId, name: title.trim(), type: investment ? 'investment' : walletType, openingBalance: 0, color, archived: editor.item?.archived || false, goal: investment && hasGoal ? goalValue : undefined }, initialEntry);
     } else if (editor.kind === 'budget') {
       if (budgetMode === 'range' && (!startDate || !endDate || endDate < startDate)) { setError('Tanggal selesai harus sama dengan atau setelah tanggal mulai.'); return; }
       if (budgetMode === 'range' && countDays(startDate, endDate) > 366) { setError('Rentang anggaran maksimal 366 hari.'); return; }
@@ -724,7 +728,8 @@ function EditorDialog({ editor, data, period, saving, onClose, onSave }: { edito
       </label>
     </div>}
     {investment && hasGoal && <label>Target dana<div className="amount-input"><span>Rp</span><input inputMode="numeric" pattern="[0-9.]*" value={goalAmount} onChange={e => setGoalAmount(e.target.value.replace(/[^\d]/g, ''))} placeholder="0" aria-label="Target nominal goal" /></div></label>}
-    {!investment && <label>{editor.kind === 'budget' ? 'Batas anggaran' : editor.kind === 'wallet' ? 'Saldo awal' : 'Nominal'}<div className="amount-input"><span>Rp</span><input inputMode="numeric" pattern="[0-9.]*" value={amount} onChange={e => setAmount(e.target.value.replace(/[^\d]/g, ''))} placeholder="0" aria-label="Nominal rupiah" /></div></label>}
+    {editor.kind === 'wallet' && !investment && !current && <label>Saldo awal (opsional)<div className="amount-input"><span>Rp</span><input inputMode="numeric" pattern="[0-9.]*" value={amount} onChange={e => setAmount(e.target.value.replace(/[^\d]/g, ''))} placeholder="0" aria-label="Saldo awal dompet" /></div><p className="small-note">Akan otomatis dicatat sebagai transaksi pemasukan "Saldo Awal".</p></label>}
+    {!investment && editor.kind !== 'wallet' && <label>{editor.kind === 'budget' ? 'Batas anggaran' : 'Nominal'}<div className="amount-input"><span>Rp</span><input inputMode="numeric" pattern="[0-9.]*" value={amount} onChange={e => setAmount(e.target.value.replace(/[^\d]/g, ''))} placeholder="0" aria-label="Nominal rupiah" /></div></label>}
     {editor.kind === 'budget' && <>
       <label>Periode<select value={budgetMode} onChange={e => { setBudgetMode(e.target.value as 'month' | 'range'); setError(''); }}><option value="month">Bulanan ({monthLabel(new Date(`${budgetMonth}-01T12:00:00`))})</option><option value="range">Atur tanggal</option></select></label>
       {budgetMode === 'range' && <>

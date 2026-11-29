@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { seedData, addDays, budgetSpent, budgetsForMonth, countDays, digitalWalletBalances, walletBalance, nextOccurrence } from '../src/lib/finance.ts';
+import { seedData, addDays, budgetSpent, budgetsForMonth, countDays, digitalWalletBalances, goldHoldingGrams, walletBalance, walletMarketValue, nextOccurrence } from '../src/lib/finance.ts';
 import { byCategoryForMonths, cashflow, entriesForMonths, metrics } from '../src/lib/metrics.ts';
 import { financeSchema } from '../src/server/validation.ts';
 import { icsText } from '../src/lib/export.ts';
+import { goldSpotIdrPerGram } from '../src/lib/gold.ts';
 
 test('transfer moves money without changing total wealth', () => {
   const data = { name: 'A', wallets: [{ id: 'a', name: 'A', type: 'cash', openingBalance: 1000, color: '#000000' }, { id: 'b', name: 'B', type: 'cash', openingBalance: 0, color: '#000000' }], entries: [{ id: 't', type: 'transfer', walletId: 'a', targetWalletId: 'b', category: 'Lainnya', title: 'Transfer', amount: 250, date: '2026-11-15' }], budgets: [], recurring: [] };
@@ -142,6 +143,27 @@ test('investment transfers conserve net worth and reject unbacked savings withdr
   assert.equal(financeSchema.safeParse({ ...next, entries: [withdrawal, ...data.entries] }).success, false);
   assert.equal(financeSchema.safeParse({ ...next, entries: [{ ...withdrawal, type: 'expense' }, deposit, ...data.entries] }).success, false);
   assert.equal(financeSchema.safeParse({ ...next, wallets: [...data.wallets, { ...account, openingBalance: 1 }] }).success, false);
+});
+
+test('gold savings transfer from digital wallets and value holdings at spot price', () => {
+  const data = {
+    name: 'A', wallets: [
+      { id: 'bank', name: 'BCA', type: 'bank', openingBalance: 1000000, color: '#000000' },
+      { id: 'gold', name: 'Emas', type: 'investment', openingBalance: 0, color: '#000000', investmentAsset: 'gold', preferredWalletId: 'bank' },
+      { id: 'cash', name: 'Tunai', type: 'cash', openingBalance: 10000, color: '#000000' },
+    ], entries: [{ id: 'buy', type: 'transfer', walletId: 'bank', targetWalletId: 'gold', amount: 500000, investmentGrams: 1.25, category: 'Investasi', title: 'Setor emas', date: '2026-11-01' }], budgets: [], recurring: [],
+  };
+  const withdrawal = { id: 'sell', type: 'transfer', walletId: 'gold', targetWalletId: 'bank', amount: 300000, investmentGrams: 0.75, investmentCostBasis: 300000, category: 'Investasi', title: 'Tarik emas', date: '2026-11-02' };
+  const next = { ...data, entries: [...data.entries, withdrawal] };
+  assert.equal(financeSchema.safeParse(next).success, true);
+  assert.equal(goldHoldingGrams(next, 'gold'), 0.5);
+  assert.equal(walletBalance(next, 'bank'), 800000);
+  assert.equal(walletBalance(next, 'gold'), 200000);
+  assert.equal(walletMarketValue(next, 'gold', 600000), 300000);
+  assert.equal(walletMarketValue(next, 'gold'), 200000);
+  assert.equal(goldSpotIdrPerGram(2000, 16000), 2000 * 16000 / 31.1035);
+  assert.equal(financeSchema.safeParse({ ...next, entries: [...next.entries, { ...withdrawal, id: 'too-much', investmentGrams: 1 }] }).success, false);
+  assert.equal(financeSchema.safeParse({ ...next, entries: [{ ...data.entries[0], walletId: 'cash' }] }).success, true);
 });
 
 test('a 30-day budget spans two months and counts only expenses inside its dates', () => {

@@ -1,6 +1,6 @@
 export type EntryType = 'income' | 'expense' | 'transfer';
-export type Wallet = { id: string; name: string; type: 'bank' | 'ewallet' | 'cash' | 'credit' | 'investment'; openingBalance: number; color: string; archived?: boolean; goal?: number };
-export type Entry = { id: string; type: EntryType; amount: number; walletId: string; targetWalletId?: string; category: string; title: string; note?: string; date: string; receipt?: string };
+export type Wallet = { id: string; name: string; type: 'bank' | 'ewallet' | 'cash' | 'credit' | 'investment'; openingBalance: number; color: string; archived?: boolean; goal?: number; investmentAsset?: 'money' | 'gold'; preferredWalletId?: string };
+export type Entry = { id: string; type: EntryType; amount: number; walletId: string; targetWalletId?: string; category: string; title: string; note?: string; date: string; receipt?: string; investmentGrams?: number; investmentCostBasis?: number };
 export type Budget = { id: string; category: string; limit: number; title?: string; period?: string; startDate?: string; endDate?: string };
 export type Recurring = { id: string; title: string; type: 'income' | 'expense'; amount: number; walletId: string; category: string; frequency: 'weekly' | 'monthly' | 'yearly'; nextDate: string; anchorDay?: number; active: boolean };
 export type FinanceData = { wallets: Wallet[]; entries: Entry[]; budgets: Budget[]; recurring: Recurring[]; name: string };
@@ -8,6 +8,10 @@ export type InvestmentMovement = { investmentId: string; direction: 'deposit' | 
 
 export function isFundingWallet(wallet: Wallet) {
   return wallet.type !== 'investment' && wallet.type !== 'credit';
+}
+
+export function isDigitalWallet(wallet: Wallet) {
+  return wallet.type === 'bank' || wallet.type === 'ewallet';
 }
 
 export function goalPercent(balance: number, goal: number): number {
@@ -20,6 +24,23 @@ export function investmentMovement(wallets: Wallet[], entry: Entry): InvestmentM
   if (target?.type === 'investment') return { investmentId: target.id, direction: 'deposit' };
   const source = wallets.find(wallet => wallet.id === entry.walletId);
   if (source?.type === 'investment') return { investmentId: source.id, direction: 'withdrawal' };
+}
+
+export function goldHoldingGrams(data: FinanceData, walletId: string, excludeEntryId?: string): number {
+  return data.entries.reduce((grams, entry) => {
+    if (entry.id === excludeEntryId || entry.type !== 'transfer') return grams;
+    const incoming = entry.targetWalletId === walletId ? entry.investmentGrams ?? 0 : 0;
+    const outgoing = entry.walletId === walletId ? entry.investmentGrams ?? 0 : 0;
+    return grams + incoming - outgoing;
+  }, 0);
+}
+
+export function walletMarketValue(data: FinanceData, walletId: string, goldPricePerGramIdr?: number): number {
+  const wallet = data.wallets.find(item => item.id === walletId);
+  if (wallet?.type === 'investment' && wallet.investmentAsset === 'gold' && goldPricePerGramIdr && goldPricePerGramIdr > 0) {
+    return goldHoldingGrams(data, walletId) * goldPricePerGramIdr;
+  }
+  return walletBalance(data, walletId);
 }
 
 export const expenseCategories = ['Makanan & Minuman', 'Transportasi', 'Tagihan & Utilitas', 'Belanja', 'Hiburan', 'Kesehatan', 'Pendidikan', 'Lainnya'];
@@ -120,7 +141,10 @@ export function walletBalance(data: FinanceData, id: string, excludeEntryId?: st
   if (!wallet) return 0;
   return data.entries.reduce((sum, entry) => {
     if (entry.id === excludeEntryId) return sum;
-    const outgoing = entry.walletId === id ? (entry.type === 'income' ? entry.amount : -entry.amount) : 0;
+    const outgoingAmount = entry.type === 'transfer' && wallet.type === 'investment' && wallet.investmentAsset === 'gold'
+      ? entry.investmentCostBasis ?? entry.amount
+      : entry.amount;
+    const outgoing = entry.walletId === id ? (entry.type === 'income' ? entry.amount : -outgoingAmount) : 0;
     const incoming = entry.type === 'transfer' && entry.targetWalletId === id ? entry.amount : 0;
     return sum + outgoing + incoming;
   }, wallet.openingBalance);

@@ -111,5 +111,5 @@ test('dialog tumbuh dari titik tekan dan isi form masuk bertahap', async ({ page
 
   const fields = modal.locator('form[data-motion-stagger] > *');
   await expect(fields.first()).toHaveCSS('animation-name', 'motion-stagger-enter');
-  await expect(fields.nth(1)).toHaveCSS('animation-delay', '18ms');
+  await expect(fields.nth(1)).toHaveCSS('animation-delay', '0.018s');
 });

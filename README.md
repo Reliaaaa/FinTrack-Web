@@ -62,7 +62,7 @@ Buat jadwal mingguan, bulanan, atau tahunan. Unduh file `.ics` untuk kalender ka
 <td width="50%" valign="top">
 
 ### 📈 Laporan
-Pilih rentang 1, 3, 6, atau 12 bulan untuk melihat rata-rata pemasukan/pengeluaran, arus kas, dan kategori. Lihat 5 pengeluaran terbesar pada rentang tersebut. Unduh CSV berkolom rapi atau Excel dengan lembar Ringkasan dan Transaksi. Simpan laporan PDF A4 lewat dialog cetak.
+Pilih rentang 1, 3, 6, atau 12 bulan untuk melihat rata-rata pemasukan/pengeluaran, arus kas, dan kategori. Grafik 1 bulan merinci 30 hari, 3 bulan mengelompokkan transaksi per minggu, sedangkan 6 dan 12 bulan merangkum per bulan. Lihat 5 pengeluaran terbesar pada rentang tersebut. Unduh CSV berkolom rapi atau Excel dengan lembar Ringkasan dan Transaksi. Simpan laporan PDF A4 lewat dialog cetak.
 
 </td>
 </tr>
@@ -161,6 +161,7 @@ Buka [localhost:3000](http://localhost:3000). Aplikasi berjalan dengan penyimpan
 | `APP_URL` | URL publik untuk Google OAuth dan pemulihan kata sandi |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Login Google (opsional) |
 | `RESEND_API_KEY`, `RESET_FROM_EMAIL` | Email pemulihan kata sandi (opsional) |
+| `GOLDPRICE_API_KEY` | Secret server untuk mengambil harga spot emas dari Goldprice (opsional; dibutuhkan untuk harga live) |
 
 - **Google OAuth:** daftarkan callback `APP_URL/api/v1/auth/google/callback`. Akun kata sandi yang sudah ada tidak otomatis tertaut ke Google.
 - **Pemulihan kata sandi:** gunakan pengirim terverifikasi dan matikan pelacakan klik di Resend. Tautan berlaku 30 menit untuk sekali pakai.

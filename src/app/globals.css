@@ -356,6 +356,8 @@
 .savings-balance strong { font-size: clamp(20px, 3vw, 25px); letter-spacing: -.035em; overflow-wrap: anywhere; }
 .savings-valuation { display: grid; gap: 4px; color: var(--muted); font-size: 11px; }
 .savings-valuation small { font-size: 10px; }
+.savings-gold-quote { display: grid; gap: 5px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--green-soft); color: var(--ink); font-size: 12px; }
+.savings-gold-quote small { color: var(--muted); font-size: 10px; }
 .savings-actions { border-top: 1px solid var(--line); padding-top: 12px; flex-wrap: wrap; }
 .savings-actions .button { min-height: 38px; }
 .savings-remove { margin-left: auto; }

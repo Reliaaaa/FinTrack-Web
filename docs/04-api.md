@@ -240,6 +240,14 @@ paths:
       responses:
         '200': { description: 'Demo atau database terhubung' }
         '503': { description: 'Database tidak tersedia' }
+  /api/v1/gold/spot:
+    get:
+      summary: Ambil harga spot emas dari Goldprice melalui server
+      responses:
+        '200': { description: 'Spot XAU/USD dengan unit, timestamp, dan status keterlambatan' }
+        '401': { description: 'GOLDPRICE_API_KEY belum diatur atau tidak valid' }
+        '429': { description: 'Batas permintaan tercapai atau Retry-After terlalu lama' }
+        '502': { description: 'Permintaan/response Goldprice gagal atau tidak valid' }
   /api/cron/recurring:
     get:
       summary: Bukukan jadwal berulang yang jatuh tempo (08.00 WIB)

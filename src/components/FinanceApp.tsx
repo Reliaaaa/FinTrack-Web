@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, ArrowDownLeft, ArrowDownRight, ArrowLeftRight, ArrowRight, ArrowUpRight, Banknote, BarChart3, Bell, CalendarDays, Check, ChevronDown, CircleHelp, CreditCard, Download, FileText, Filter, LayoutDashboard, Moon, Plus, Power, PiggyBank, Repeat2, Search, Settings, ShieldCheck, Smartphone, Sun, Target, Trash2, TrendingUp, Wallet as WalletIcon, X, type LucideIcon } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Budget, categoryColors, digitalWalletBalances, Entry, EntryType, expenseCategories, FinanceData, incomeCategories, investmentMovement, InvestmentMovement, monthKey, budgetsForMonth, addDays, budgetRange, budgetSpent, countDays, monthRange, rangesOverlap, newFinanceData, Recurring, seedData, Wallet, walletBalance, walletMarketValue, isDigitalWallet } from '@/lib/finance';
-import { fetchGoldQuote, type GoldQuote } from '@/lib/gold';
+import { fetchGoldQuote, GoldQuoteError, type GoldQuote } from '@/lib/gold';
 import { byCategory, byCategoryForMonths, cashflow, entriesForMonths, metrics } from '@/lib/metrics';
 import { compact, dateLabel, monthLabel, rupiah, rupiahAxisTick } from '@/lib/format';
 import { download, downloadCsv, downloadIcs, downloadXlsx } from '@/lib/export';
@@ -74,16 +74,21 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
   const editorOpener = useRef<HTMLElement | null>(null);
   const [toast, setToast] = useState<{ message: string; id: number; transactionSaved: boolean } | null>(null);
   const [goldQuote, setGoldQuote] = useState<GoldQuote | null>(null);
-  const [goldQuoteError, setGoldQuoteError] = useState(false);
+  const [goldQuoteError, setGoldQuoteError] = useState('');
 
   useEffect(() => {
     if (tab !== 'investments' && !data.wallets.some(wallet => wallet.type === 'investment' && wallet.investmentAsset === 'gold')) return;
     let active = true;
+    let timer: number | undefined;
     const refresh = () => fetchGoldQuote().then(quote => {
-      if (active) { setGoldQuote(quote); setGoldQuoteError(false); }
-    }).catch(() => { if (active) setGoldQuoteError(true); });
+      if (active) { setGoldQuote(quote); setGoldQuoteError(''); }
+    }).catch(error => {
+      if (!active) return;
+      setGoldQuoteError(error instanceof Error ? error.message : 'Harga emas belum berhasil dimuat.');
+      if (error instanceof GoldQuoteError && [401, 429].includes(error.status) && timer) window.clearInterval(timer);
+    });
     void refresh();
-    const timer = window.setInterval(() => { void refresh(); }, 30_000);
+    timer = window.setInterval(() => { void refresh(); }, 30_000);
     return () => { active = false; window.clearInterval(timer); };
   }, [tab, data.wallets]);
 
@@ -426,7 +431,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
     </div>
     <FloatingDock items={nav} active={tab} onSelect={setTab} onCreate={() => openEditor({ kind: 'transaction' })} />
     {editor?.kind === 'investment-transfer'
-      ? <InvestmentTransferDialog movement={editor} entry={editor.item} data={data} initialDate={today()} saving={saving} onClose={closeEditor} onSave={saveEditor} goldQuote={goldQuote} />
+      ? <InvestmentTransferDialog movement={editor} entry={editor.item} data={data} initialDate={today()} saving={saving} onClose={closeEditor} onSave={saveEditor} goldQuote={goldQuote} goldQuoteError={goldQuoteError} />
       : editor && <EditorDialog editor={editor} data={data} period={period} saving={saving} onClose={closeEditor} onSave={saveEditor} />}
     {serverMode && confirmLogout && <LogoutDialog onClose={() => setConfirmLogout(false)} onConfirm={logout} />}
     {toast && <div key={toast.id} className="toast" role="status" data-transaction-saved={toast.transactionSaved || undefined}><Check size={17} />{toast.message}<MotionButton onClick={() => setToast(null)} aria-label="Tutup notifikasi"><X size={15} /></MotionButton></div>}
@@ -727,13 +732,13 @@ function Reports({ data, current, period, onExportError }: { data: FinanceData; 
         <div className="card"><span>Rasio tabungan bulan ini</span><strong>{current.savingsRate}%</strong></div>
       </div>
       <div className="card chart-card report-chart">
-        <SectionHeading title="Pergerakan Arus Kas" subtitle={`${periodLabel} hingga ${monthLabel(period)}`} />
+        <SectionHeading title="Pergerakan Arus Kas" subtitle={`${range === 1 ? '30 hari harian' : range === 3 ? 'Ringkasan mingguan' : 'Ringkasan bulanan'} · hingga ${monthLabel(period)}`} />
         <div className="report-area">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={reportTrend}>
               <defs><linearGradient id="incomeFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--chart-income)" stopOpacity={.28} /><stop offset="100%" stopColor="var(--chart-income)" stopOpacity={0} /></linearGradient></defs>
               <CartesianGrid vertical={false} stroke="var(--grid)" strokeDasharray="3 4" />
-              <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: 'var(--muted)', fontSize: 12 }} />
+              <XAxis dataKey="name" interval={range === 1 ? 2 : 'preserveStartEnd'} axisLine={false} tickLine={false} tick={{ fill: 'var(--muted)', fontSize: 12 }} />
               <YAxis axisLine={false} tickLine={false} width="auto" tickFormatter={rupiahAxisTick} tick={{ fill: 'var(--muted)', fontSize: 11 }} />
               <Tooltip content={<ChartTip />} />
               <Area isAnimationActive={false} dataKey="pemasukan" name="Pemasukan" type="monotone" stroke="var(--chart-income)" fill="url(#incomeFill)" strokeWidth={3} />

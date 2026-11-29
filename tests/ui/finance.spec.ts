@@ -55,6 +55,10 @@ test('tata letak FinTrack terbaca di dua tema dan empat ukuran layar', async ({ 
 test('pemilih bulan dan tanggal memakai popover FinTrack', async ({ page }) => {
   await page.goto('/transactions');
 
+  await page.getByRole('button', { name: 'Semua kategori' }).click();
+  await expect(page.getByRole('listbox')).toBeVisible();
+  await expect(page.getByRole('option', { name: 'Semua kategori' })).toBeVisible();
+
   await page.locator('.month-picker > button').click();
   await expect(page.getByRole('dialog', { name: 'Pilih bulan' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Bulan ini' })).toBeVisible();

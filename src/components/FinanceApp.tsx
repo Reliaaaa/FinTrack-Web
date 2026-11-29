@@ -674,21 +674,22 @@ function TransactionFilterPanel({ data, wallet, setWallet, type, setType, catego
   categoryFilter: string; setCategoryFilter: (value: string) => void; startDate: string; setStartDate: (value: string) => void;
   endDate: string; setEndDate: (value: string) => void; entries: Entry[];
 }) {
-  const [open, setOpen] = useState<'wallet' | 'type' | null>(null);
-  const options = open === 'wallet' ? [{ value: 'all', label: 'Semua dompet' }, ...data.wallets.map(item => ({ value: item.id, label: item.name }))] : [
+  const [open, setOpen] = useState<'wallet' | 'type' | 'category' | null>(null);
+  const categories = [...new Set(entries.map(entry => entry.category))].sort();
+  const options = open === 'wallet' ? [{ value: 'all', label: 'Semua dompet' }, ...data.wallets.map(item => ({ value: item.id, label: item.name }))] : open === 'type' ? [
     { value: 'all', label: 'Semua tipe' }, { value: 'income', label: 'Pemasukan' }, { value: 'expense', label: 'Pengeluaran' }, { value: 'transfer', label: 'Transfer' },
-  ];
-  const selected = open === 'wallet' ? wallet : type;
-  const change = open === 'wallet' ? setWallet : setType;
+  ] : [{ value: 'all', label: 'Semua kategori' }, ...categories.map(value => ({ value, label: value }))];
+  const selected = open === 'wallet' ? wallet : open === 'type' ? type : categoryFilter;
+  const change = open === 'wallet' ? setWallet : open === 'type' ? setType : setCategoryFilter;
   return <><div className="filter-controls">
-    {(['wallet', 'type'] as const).map(kind => <div className="filter-select" key={kind}>
+    {(['wallet', 'type', 'category'] as const).map(kind => <div className="filter-select" key={kind}>
       <button type="button" className="select-wrap filter-select-trigger" aria-expanded={open === kind} onClick={() => setOpen(open === kind ? null : kind)}>
         {kind === 'wallet' ? <WalletIcon size={16} /> : <Filter size={16} />}
-        <span>{kind === 'wallet' ? (wallet === 'all' ? 'Semua dompet' : data.wallets.find(item => item.id === wallet)?.name) : ({ all: 'Semua tipe', income: 'Pemasukan', expense: 'Pengeluaran', transfer: 'Transfer' } as Record<string, string>)[type]}</span><ChevronDown size={14} />
+        <span>{kind === 'wallet' ? (wallet === 'all' ? 'Semua dompet' : data.wallets.find(item => item.id === wallet)?.name) : kind === 'type' ? ({ all: 'Semua tipe', income: 'Pemasukan', expense: 'Pengeluaran', transfer: 'Transfer' } as Record<string, string>)[type] : categoryFilter === 'all' ? 'Semua kategori' : categoryFilter}</span><ChevronDown size={14} />
       </button>
       {open === kind && <div className="filter-select-menu" role="listbox">{options.map(option => <button type="button" role="option" aria-selected={selected === option.value} key={option.value} onClick={() => { change(option.value); setOpen(null); }}>{option.label}</button>)}</div>}
     </div>)}
-  </div><div className="filter-extra"><label>Kategori<select aria-label="Filter kategori" value={categoryFilter} onChange={event => setCategoryFilter(event.target.value)}><option value="all">Semua kategori</option>{[...new Set(entries.map(entry => entry.category))].sort().map(item => <option key={item}>{item}</option>)}</select></label><DatePicker label="Dari tanggal" value={startDate} max={endDate || undefined} onChange={setStartDate} /><DatePicker label="Sampai tanggal" value={endDate} min={startDate || undefined} onChange={setEndDate} /></div></>;
+  </div><div className="filter-extra"><DatePicker label="Dari tanggal" value={startDate} max={endDate || undefined} onChange={setStartDate} /><DatePicker label="Sampai tanggal" value={endDate} min={startDate || undefined} onChange={setEndDate} /></div></>;
 }
 
 function Transactions({ data, entries, open, remove }: {

@@ -727,13 +727,13 @@ function Reports({ data, current, period, onExportError }: { data: FinanceData; 
         <div className="card"><span>Rasio tabungan bulan ini</span><strong>{current.savingsRate}%</strong></div>
       </div>
       <div className="card chart-card report-chart">
-        <SectionHeading title="Pergerakan Arus Kas" subtitle={`${periodLabel} hingga ${monthLabel(period)}`} />
+        <SectionHeading title="Pergerakan Arus Kas" subtitle={`${range === 1 ? '30 hari harian' : range === 3 ? 'Ringkasan mingguan' : 'Ringkasan bulanan'} · hingga ${monthLabel(period)}`} />
         <div className="report-area">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={reportTrend}>
               <defs><linearGradient id="incomeFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--chart-income)" stopOpacity={.28} /><stop offset="100%" stopColor="var(--chart-income)" stopOpacity={0} /></linearGradient></defs>
               <CartesianGrid vertical={false} stroke="var(--grid)" strokeDasharray="3 4" />
-              <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: 'var(--muted)', fontSize: 12 }} />
+              <XAxis dataKey="name" interval={range === 1 ? 2 : 'preserveStartEnd'} axisLine={false} tickLine={false} tick={{ fill: 'var(--muted)', fontSize: 12 }} />
               <YAxis axisLine={false} tickLine={false} width="auto" tickFormatter={rupiahAxisTick} tick={{ fill: 'var(--muted)', fontSize: 11 }} />
               <Tooltip content={<ChartTip />} />
               <Area isAnimationActive={false} dataKey="pemasukan" name="Pemasukan" type="monotone" stroke="var(--chart-income)" fill="url(#incomeFill)" strokeWidth={3} />

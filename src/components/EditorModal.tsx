@@ -28,8 +28,8 @@ export function EditorModal({ title, eyebrow, submitLabel, isTransaction, saving
     const openerBounds = opener?.getBoundingClientRect();
     const dialogBounds = dialog.getBoundingClientRect();
     if (openerBounds) {
-      const pressedX = Number.parseFloat(opener.style.getPropertyValue('--motion-origin-x'));
-      const pressedY = Number.parseFloat(opener.style.getPropertyValue('--motion-origin-y'));
+      const pressedX = opener ? Number.parseFloat(opener.style.getPropertyValue('--motion-origin-x')) : Number.NaN;
+      const pressedY = opener ? Number.parseFloat(opener.style.getPropertyValue('--motion-origin-y')) : Number.NaN;
       const originX = openerBounds.left + (Number.isFinite(pressedX) ? pressedX : openerBounds.width / 2);
       const originY = openerBounds.top + (Number.isFinite(pressedY) ? pressedY : openerBounds.height / 2);
       dialog.style.setProperty('--motion-origin-x', `${originX - dialogBounds.left}px`);

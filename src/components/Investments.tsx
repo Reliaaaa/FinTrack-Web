@@ -138,9 +138,10 @@ type InvestmentTransferDialogProps = {
   onClose: () => void;
   onSave: (entry: Entry) => void;
   goldQuote: GoldQuote | null;
+  goldQuoteError: boolean;
 };
 
-export function InvestmentTransferDialog({ movement, entry, data, initialDate, saving, onClose, onSave, goldQuote }: InvestmentTransferDialogProps) {
+export function InvestmentTransferDialog({ movement, entry, data, initialDate, saving, onClose, onSave, goldQuote, goldQuoteError }: InvestmentTransferDialogProps) {
   const balanceId = useId();
   const deposit = movement.direction === 'deposit';
   const investment = data.wallets.find(wallet => wallet.id === movement.investmentId);
@@ -159,6 +160,10 @@ export function InvestmentTransferDialog({ movement, entry, data, initialDate, s
   const spot = goldQuote?.pricePerGramIdr;
   const available = walletBalance(data, sourceId, entry?.id);
   const action = deposit ? 'Setor dana' : 'Tarik dana';
+  const numericAmount = Number(amount) || 0;
+  const estimatedGrams = gold && spot && numericAmount > 0 ? Number((numericAmount / spot).toFixed(6)) : 0;
+  const quotedAt = goldQuote?.updatedAt ? new Date(goldQuote.updatedAt) : undefined;
+  const quotedAtLabel = quotedAt && Number.isFinite(quotedAt.getTime()) ? quotedAt.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '';
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -222,7 +227,15 @@ export function InvestmentTransferDialog({ movement, entry, data, initialDate, s
         ))}
       </select>
     </label>
-    {gold && <p className="savings-available">{deposit ? 'Gram emas dibeli berdasarkan nominal dan harga spot saat disimpan.' : `Penarikan memakai harga spot. Tersedia ${goldHoldingGrams(data, movement.investmentId, entry?.id).toLocaleString('id-ID', { maximumFractionDigits: 6 })} gram.`} Estimasi bukan harga jual toko emas.</p>}
+    {gold && <div className="savings-gold-quote" aria-live="polite">
+      {goldQuote ? <>
+        <strong>Harga spot {rupiah(spot ?? 0)} / gram</strong>
+        {quotedAtLabel && <small>Diperbarui {quotedAtLabel}</small>}
+        {deposit && numericAmount > 0 && <span>{rupiah(numericAmount)} ≈ {estimatedGrams.toLocaleString('id-ID', { minimumFractionDigits: 6, maximumFractionDigits: 6 })} gram</span>}
+        {!deposit && <small>Penarikan memakai harga spot. Tersedia {goldHoldingGrams(data, movement.investmentId, entry?.id).toLocaleString('id-ID', { maximumFractionDigits: 6 })} gram.</small>}
+      </> : <span role={goldQuoteError ? 'alert' : 'status'}>{goldQuoteError ? 'Harga emas belum berhasil dimuat. Coba lagi sebentar.' : 'Mengambil harga spot emas…'}</span>}
+      <small>Estimasi spot, bukan harga jual toko emas.</small>
+    </div>}
     <label>
       Nominal rupiah
       <div className="amount-input">

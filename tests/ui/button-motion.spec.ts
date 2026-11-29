@@ -31,7 +31,7 @@ test('penanda dock mengikuti halaman aktif dengan label dan ikon tetap diam', as
   await expect(dashboard).toHaveAttribute('aria-current', 'page');
 
   await page.mouse.down();
-  await expect(reports).toHaveCSS('scale', 'none');
+  await expect(reports).toHaveCSS('scale', '0.97');
   await page.mouse.up();
   await expect(page).toHaveURL(/\/reports$/);
   await expect(reports).toHaveAttribute('aria-current', 'page');

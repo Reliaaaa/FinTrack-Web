@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent } from 'react';
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, PiggyBank, Plus, Wallet as WalletIcon } from 'lucide-react';
 import { goldHoldingGrams, goalPercent, isDigitalWallet, investmentMovement, walletBalance, walletMarketValue, type Entry, type FinanceData, type InvestmentMovement, type Wallet } from '@/lib/finance';
 import { dateLabel, rupiah } from '@/lib/format';
+import { formatGramInput, normalizeGramInput, parseGramInput } from '@/lib/format';
 import type { GoldQuote } from '@/lib/gold';
 import { EditorModal } from './EditorModal';
 import { MotionButton } from './MotionButton';
@@ -78,8 +79,10 @@ export function SavingsCards({ data, onCreate, onRename, onRemove, onTransfer, o
         <p className="small-note">Catat pemasukan di dompet untuk mulai menyetor ke simpanan.</p>
       )}
       <div className="wallet-grid">
-        {savings.map(({ wallet, balance, marketValue }) => (
-          <article className="card savings-card" key={wallet.id} aria-label={wallet.name}>
+        {savings.map(({ wallet, balance, marketValue }) => {
+          const grams = wallet.investmentAsset === 'gold' ? goldHoldingGrams(data, wallet.id) : 0;
+          const averageBuyPrice = grams > 0 ? balance / grams : 0;
+          return <article className="card savings-card" key={wallet.id} aria-label={wallet.name}>
             <div className="savings-card-head">
               <div className="savings-icon"><PiggyBank size={19} aria-hidden="true" /></div>
               <MotionButton className="text-link" onClick={() => onRename(wallet)} aria-label={`Ubah nama ${wallet.name}`}>Ubah</MotionButton>
@@ -89,7 +92,8 @@ export function SavingsCards({ data, onCreate, onRename, onRemove, onTransfer, o
               <strong>{rupiah(marketValue)}</strong>
             </div>
             {wallet.investmentAsset === 'gold' ? <div className="savings-valuation">
-              <span>{goldHoldingGrams(data, wallet.id).toLocaleString('id-ID', { maximumFractionDigits: 6 })} gram · modal {rupiah(balance)}</span>
+              <span>{grams.toLocaleString('id-ID', { maximumFractionDigits: 6 })} gram · modal {rupiah(balance)}</span>
+              {grams > 0 && <small>Harga beli rata-rata · {rupiah(averageBuyPrice)}/gram</small>}
               <small>{goldQuote ? `Estimasi nilai spot · ${rupiah(goldQuote.pricePerGramIdr)}/gram${goldQuote.delayedMinutes ? ` · terlambat ${goldQuote.delayedMinutes} menit` : goldQuote.isStale ? ' · harga tertunda' : ''}` : goldQuoteError ? `Harga spot belum tersedia; nilai memakai modal. ${goldQuoteError}` : 'Memuat harga spot…'}</small>
               <small>Sumber: <a href="https://goldprice.dev" target="_blank" rel="noreferrer">goldprice.dev</a></small>
             </div> : null}
@@ -104,8 +108,8 @@ export function SavingsCards({ data, onCreate, onRename, onRemove, onTransfer, o
               </MotionButton>
               {!usedSavings.has(wallet.id) && <MotionButton className="text-link savings-remove" onClick={() => onRemove(wallet)} aria-label={`Hapus ${wallet.name}`}>Hapus</MotionButton>}
             </div>
-          </article>
-        ))}
+          </article>;
+        })}
       </div>
       <section className="card padded-card savings-history" aria-labelledby="savings-history-title">
         <div className="section-heading">
@@ -154,6 +158,7 @@ export function InvestmentTransferDialog({ movement, entry, data, initialDate, s
     deposit ? wallets.find(wallet => walletBalance(data, wallet.id) > 0)?.id : wallets[0]?.id
   ) ?? '');
   const [amount, setAmount] = useState(entry ? String(entry.amount) : '');
+  const [grams, setGrams] = useState(entry?.investmentGrams ? formatGramInput(entry.investmentGrams) : '');
   const [date, setDate] = useState(entry?.date ?? initialDate);
   const [error, setError] = useState('');
   const sourceId = deposit ? walletId : movement.investmentId;
@@ -164,6 +169,8 @@ export function InvestmentTransferDialog({ movement, entry, data, initialDate, s
   const action = deposit ? 'Setor dana' : 'Tarik dana';
   const numericAmount = Number(amount) || 0;
   const estimatedGrams = gold && spot && numericAmount > 0 ? Number((numericAmount / spot).toFixed(6)) : 0;
+  const gramsValue = grams ? parseGramInput(grams) : estimatedGrams;
+  const purchasePricePerGram = gramsValue > 0 && numericAmount > 0 ? Math.round(numericAmount / gramsValue) : 0;
   const quotedAt = goldQuote?.updatedAt ? new Date(goldQuote.updatedAt) : undefined;
   const quotedAtLabel = quotedAt && Number.isFinite(quotedAt.getTime()) ? quotedAt.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '';
 
@@ -186,8 +193,8 @@ export function InvestmentTransferDialog({ movement, entry, data, initialDate, s
     let investmentCostBasis: number | undefined;
     if (gold) {
       if (!spot || spot <= 0) { setError('Harga emas belum tersedia. Coba lagi sebentar.'); return; }
-      investmentGrams = Number((value / spot).toFixed(6));
-      if (!Number.isFinite(investmentGrams) || investmentGrams <= 0) { setError('Nominal terlalu kecil untuk dicatat dalam gram.'); return; }
+      investmentGrams = grams ? parseGramInput(grams) : Number((value / spot).toFixed(6));
+      if (!Number.isFinite(investmentGrams) || investmentGrams <= 0 || !Number.isSafeInteger(Math.round(investmentGrams * 1_000_000))) { setError('Masukkan berat emas yang valid, maksimal enam angka desimal.'); return; }
       if (!deposit) {
         const heldGrams = goldHoldingGrams(data, movement.investmentId, entry?.id);
         if (investmentGrams > heldGrams + 0.0000005) { setError(`Emas tersedia ${heldGrams.toLocaleString('id-ID', { maximumFractionDigits: 6 })} gram.`); return; }
@@ -233,7 +240,7 @@ export function InvestmentTransferDialog({ movement, entry, data, initialDate, s
       {goldQuote ? <>
         <strong>Harga spot {rupiah(spot ?? 0)} / gram</strong>
         {quotedAtLabel && <small>Diperbarui {quotedAtLabel}</small>}
-        {deposit && numericAmount > 0 && <span>{rupiah(numericAmount)} ≈ {estimatedGrams.toLocaleString('id-ID', { minimumFractionDigits: 6, maximumFractionDigits: 6 })} gram</span>}
+        {numericAmount > 0 && gramsValue > 0 && <span>Harga {deposit ? 'beli' : 'jual'} {rupiah(purchasePricePerGram)} / gram</span>}
         {!deposit && <small>Penarikan memakai harga spot. Tersedia {goldHoldingGrams(data, movement.investmentId, entry?.id).toLocaleString('id-ID', { maximumFractionDigits: 6 })} gram.</small>}
         {goldQuote.delayedMinutes ? <small>Harga tertunda {goldQuote.delayedMinutes} menit sesuai paket penyedia.</small> : goldQuote.isStale ? <small>Data harga yang diterima ditandai tertunda oleh penyedia.</small> : null}
       </> : <span role={goldQuoteError ? 'alert' : 'status'}>{goldQuoteError || 'Mengambil harga spot emas…'}</span>}
@@ -241,13 +248,21 @@ export function InvestmentTransferDialog({ movement, entry, data, initialDate, s
       <small>Sumber: <a href="https://goldprice.dev" target="_blank" rel="noreferrer">goldprice.dev</a></small>
     </div>}
     <label>
-      Nominal rupiah
+      Nominal rupiah {gold ? (deposit ? 'yang disetor' : 'yang diterima') : ''}
       <div className="amount-input">
         <span>Rp</span>
         <MoneyInput value={amount} onValueChange={setAmount} label="Nominal rupiah" describedBy={balanceId} required />
       </div>
     </label>
-    <span className="savings-available" id={balanceId}>{gold && !deposit ? `Nilai spot tersedia ${rupiah(goldHoldingGrams(data, movement.investmentId, entry?.id) * (spot ?? 0))}` : `Saldo tersedia ${rupiah(Math.max(available, 0))}`}</span>
+    {gold && <label>
+      {deposit ? 'Gram emas yang dibeli' : 'Gram emas yang dijual'}
+      <input inputMode="decimal" pattern="[0-9]*[,.]?[0-9]*" value={grams || formatGramInput(estimatedGrams)} onChange={event => setGrams(normalizeGramInput(event.target.value))} placeholder="0,000000" aria-label={deposit ? 'Gram emas yang dibeli' : 'Gram emas yang dijual'} required />
+      {deposit && <small className="small-note">Masukkan berat yang benar-benar didapat. Harga beli per gram dihitung dari uang setoran dan berat emas.</small>}
+    </label>}
+    <span className="savings-available" id={balanceId}>{gold ? deposit
+      ? `Saldo dompet tersedia ${rupiah(Math.max(available, 0))}`
+      : `Emas tersedia ${goldHoldingGrams(data, movement.investmentId, entry?.id).toLocaleString('id-ID', { maximumFractionDigits: 6 })} gram · nilai spot ${rupiah(goldHoldingGrams(data, movement.investmentId, entry?.id) * (spot ?? 0))}`
+      : `Saldo tersedia ${rupiah(Math.max(available, 0))}`}</span>
     <label>Tanggal<input type="date" value={date} onChange={event => setDate(event.target.value)} required /></label>
     <p className="savings-available">Untuk rekening bank dan e-wallet, lakukan transfer di aplikasi penyedia lalu catat di FinTrack.</p>
   </EditorModal>;

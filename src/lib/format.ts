@@ -8,6 +8,23 @@ export function formatAmountInput(value: string): string {
   return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
+export function normalizeGramInput(value: string): string {
+  const cleaned = value.replace(/\./g, ',').replace(/[^\d,]/g, '');
+  const separator = cleaned.indexOf(',');
+  if (separator < 0) return cleaned;
+  const whole = cleaned.slice(0, separator) || '0';
+  const fraction = cleaned.slice(separator + 1).replace(/,/g, '').slice(0, 6);
+  return `${whole},${fraction}`;
+}
+
+export function parseGramInput(value: string): number {
+  return Number(value.replace(',', '.'));
+}
+
+export function formatGramInput(value: number): string {
+  return Number.isFinite(value) && value > 0 ? value.toLocaleString('id-ID', { useGrouping: false, maximumFractionDigits: 6 }) : '';
+}
+
 export function compact(amount: number): string {
   if (Math.abs(amount) >= 1_000_000) return `Rp ${(amount / 1_000_000).toLocaleString('id-ID', { maximumFractionDigits: 2 })} jt`;
   if (Math.abs(amount) >= 1_000) return `Rp ${(amount / 1_000).toLocaleString('id-ID', { maximumFractionDigits: 0 })} rb`;

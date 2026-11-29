@@ -62,7 +62,7 @@ Buat jadwal mingguan, bulanan, atau tahunan. Unduh file `.ics` untuk kalender ka
 <td width="50%" valign="top">
 
 ### 📈 Laporan
-Bandingkan pengeluaran dengan bulan lalu. Lihat 5 pengeluaran terbesar. Unduh CSV berkolom rapi atau Excel dengan lembar Ringkasan dan Transaksi. Simpan laporan PDF A4 lewat dialog cetak.
+Pilih rentang 1, 3, 6, atau 12 bulan untuk melihat rata-rata pemasukan/pengeluaran, arus kas, dan kategori. Lihat 5 pengeluaran terbesar pada rentang tersebut. Unduh CSV berkolom rapi atau Excel dengan lembar Ringkasan dan Transaksi. Simpan laporan PDF A4 lewat dialog cetak.
 
 </td>
 </tr>

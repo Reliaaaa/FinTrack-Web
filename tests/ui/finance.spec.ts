@@ -201,7 +201,7 @@ test('header ponsel menempatkan kalender, tema, dan Keluar setelah merek', async
   const header = page.getByRole('banner');
   const brand = header.getByRole('button', { name: 'FinTrack, buka dasbor' });
   const calendar = header.locator('.period-select');
-  const month = header.getByLabel('Pilih bulan');
+  const month = header.locator('input.period-native-input');
   const theme = header.getByRole('button', { name: 'Aktifkan tema gelap' });
   const logout = header.getByRole('button', { name: 'Keluar' });
   const centers = [];

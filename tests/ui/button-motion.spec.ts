@@ -31,7 +31,7 @@ test('penanda dock mengikuti halaman aktif dengan label dan ikon tetap diam', as
   await expect(dashboard).toHaveAttribute('aria-current', 'page');
 
   await page.mouse.down();
-  await expect(reports).toHaveCSS('scale', '0.97');
+  await expect(reports).toHaveCSS('scale', '0.94 0.92');
   await page.mouse.up();
   await expect(page).toHaveURL(/\/reports$/);
   await expect(reports).toHaveAttribute('aria-current', 'page');
@@ -77,4 +77,39 @@ test('penanda dock mengikuti Lainnya saat layar mengecil', async ({ page }) => {
   await more.click();
   await reports.click();
   await expectIndicatorAt(indicator, more);
+});
+
+
+test('dialog tumbuh dari titik tekan dan isi form masuk bertahap', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  const create = page.getByRole('button', { name: 'Catat Transaksi' });
+  const bounds = await create.boundingBox();
+  expect(bounds).not.toBeNull();
+  const clickX = bounds!.x + bounds!.width * 0.25;
+  const clickY = bounds!.y + bounds!.height * 0.75;
+  await page.mouse.click(clickX, clickY);
+
+  const modal = page.locator('.modal-backdrop .modal');
+  await expect(modal).toBeVisible();
+  await expect(modal).toHaveAttribute('data-motion-origin-ready', 'true');
+  await modal.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
+  const origin = await modal.evaluate(element => {
+    const dialogElement = element as HTMLElement;
+    const [x, y] = getComputedStyle(dialogElement).transformOrigin.split(' ').map(Number.parseFloat);
+    const parent = dialogElement.offsetParent instanceof HTMLElement ? dialogElement.offsetParent : dialogElement.parentElement!;
+    const parentBounds = parent.getBoundingClientRect();
+    return {
+      x,
+      y,
+      layoutLeft: parentBounds.left + dialogElement.offsetLeft,
+      layoutTop: parentBounds.top + dialogElement.offsetTop,
+    };
+  });
+  expect(Math.abs(origin.x - (clickX - origin.layoutLeft))).toBeLessThan(2);
+  expect(Math.abs(origin.y - (clickY - origin.layoutTop))).toBeLessThan(2);
+
+  const fields = modal.locator('form[data-motion-stagger] > *');
+  await expect(fields.first()).toHaveCSS('animation-name', 'motion-stagger-enter');
+  await expect(fields.nth(1)).toHaveCSS('animation-delay', '0.018s');
 });

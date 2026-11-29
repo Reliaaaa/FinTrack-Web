@@ -141,13 +141,14 @@ type InvestmentTransferDialogProps = {
   data: FinanceData;
   initialDate: string;
   saving: boolean;
+  opener?: HTMLElement | null;
   onClose: () => void;
   onSave: (entry: Entry) => void;
   goldQuote: GoldQuote | null;
   goldQuoteError: string;
 };
 
-export function InvestmentTransferDialog({ movement, entry, data, initialDate, saving, onClose, onSave, goldQuote, goldQuoteError }: InvestmentTransferDialogProps) {
+export function InvestmentTransferDialog({ movement, entry, data, initialDate, saving, opener, onClose, onSave, goldQuote, goldQuoteError }: InvestmentTransferDialogProps) {
   const balanceId = useId();
   const deposit = movement.direction === 'deposit';
   const investment = data.wallets.find(wallet => wallet.id === movement.investmentId);
@@ -224,7 +225,7 @@ export function InvestmentTransferDialog({ movement, entry, data, initialDate, s
     });
   }
 
-  return <EditorModal title={entry ? (deposit ? 'Ubah setoran' : 'Ubah penarikan') : action} eyebrow={investment?.name} submitLabel={entry ? 'Simpan perubahan' : action} saving={saving} error={error} onClose={onClose} onSubmit={submit}>
+  return <EditorModal title={entry ? (deposit ? 'Ubah setoran' : 'Ubah penarikan') : action} eyebrow={investment?.name} submitLabel={entry ? 'Simpan perubahan' : action} saving={saving} error={error} opener={opener} onClose={onClose} onSubmit={submit}>
     <label>
       {deposit ? 'Dompet sumber' : 'Dompet tujuan'}
       <select value={walletId} onChange={event => setWalletId(event.target.value)} required>

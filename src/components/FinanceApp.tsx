@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, ArrowDownLeft, ArrowDownRight, ArrowLeftRight, ArrowRight, ArrowUpRight, Banknote, BarChart3, Bell, CalendarDays, Check, ChevronDown, CircleHelp, CreditCard, Download, FileText, Filter, LayoutDashboard, Moon, Plus, Power, PiggyBank, Repeat2, Search, Settings, ShieldCheck, Smartphone, Sun, Target, Trash2, TrendingUp, Wallet as WalletIcon, X, type LucideIcon } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Budget, categoryColors, digitalWalletBalances, Entry, EntryType, expenseCategories, FinanceData, incomeCategories, investmentMovement, InvestmentMovement, monthKey, budgetsForMonth, addDays, budgetRange, budgetSpent, countDays, monthRange, rangesOverlap, newFinanceData, Recurring, seedData, Wallet, walletBalance } from '@/lib/finance';
+import { Budget, categoryColors, digitalWalletBalances, Entry, EntryType, expenseCategories, FinanceData, incomeCategories, investmentMovement, InvestmentMovement, monthKey, budgetsForMonth, addDays, budgetRange, budgetSpent, countDays, monthRange, rangesOverlap, newFinanceData, Recurring, seedData, Wallet, walletBalance, walletMarketValue, isDigitalWallet } from '@/lib/finance';
+import { fetchGoldQuote, type GoldQuote } from '@/lib/gold';
 import { byCategory, byCategoryForMonths, cashflow, entriesForMonths, metrics } from '@/lib/metrics';
 import { compact, dateLabel, monthLabel, rupiah, rupiahAxisTick } from '@/lib/format';
 import { download, downloadCsv, downloadIcs, downloadXlsx } from '@/lib/export';
@@ -72,6 +73,19 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
   const [editor, setEditor] = useState<Editor>(null);
   const editorOpener = useRef<HTMLElement | null>(null);
   const [toast, setToast] = useState<{ message: string; id: number; transactionSaved: boolean } | null>(null);
+  const [goldQuote, setGoldQuote] = useState<GoldQuote | null>(null);
+  const [goldQuoteError, setGoldQuoteError] = useState(false);
+
+  useEffect(() => {
+    if (tab !== 'investments' && !data.wallets.some(wallet => wallet.type === 'investment' && wallet.investmentAsset === 'gold')) return;
+    let active = true;
+    const refresh = () => fetchGoldQuote().then(quote => {
+      if (active) { setGoldQuote(quote); setGoldQuoteError(false); }
+    }).catch(() => { if (active) setGoldQuoteError(true); });
+    void refresh();
+    const timer = window.setInterval(() => { void refresh(); }, 30_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [tab, data.wallets]);
 
   const showToast = (message: string, transactionSaved = false) => {
     setToast(previous => ({ message, id: (previous?.id ?? 0) + 1, transactionSaved }));
@@ -297,7 +311,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
       showToast('Data server terbaru dimuat. Draf lokal sudah diunduh.');
     } catch (error) { showToast(error instanceof Error ? error.message : 'Gagal memuat data'); }
   };
-  const current = useMemo(() => metrics(data, period), [data, period]);
+  const current = useMemo(() => metrics(data, period, goldQuote?.pricePerGramIdr), [data, period, goldQuote]);
   const categories = useMemo(() => byCategory(data, period), [data, period]);
   const trend = useMemo(() => cashflow(data, period), [data, period]);
 
@@ -339,7 +353,8 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
       return;
     }
     if (confirm(`Hapus ${label.toLowerCase()} “${wallet.name}”?`)) {
-      commit({ ...data, wallets: data.wallets.filter(w => w.id !== wallet.id) }, `${label} dihapus`);
+      const wallets = data.wallets.filter(w => w.id !== wallet.id).map(w => w.preferredWalletId === wallet.id ? { ...w, preferredWalletId: undefined } : w);
+      commit({ ...data, wallets }, `${label} dihapus`);
     }
   };
   const saveEditor = async (item: Entry | Wallet | Budget | Recurring, initialEntry?: Omit<Entry, 'id'>) => {
@@ -385,7 +400,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
         </div>}
         {serverMode && conflict && <div className="demo-banner" role="alert"><ShieldCheck size={17} /><span><strong>Konflik data.</strong> Perubahan lokal Anda tersimpan sebagai draf di browser. Unduh salinannya sebelum memakai data server terbaru.</span><MotionButton onClick={saveConflictDraft}>Unduh draf <Download size={14} /></MotionButton><MotionButton onClick={loadLatest}>Muat data terbaru <ArrowRight size={14} /></MotionButton></div>}
         <div className="section-view" key={tab}>
-          {tab === 'dashboard' && <Dashboard data={data} current={current} categories={categories} trend={trend} period={period} open={openEditor} go={setTab} />}
+          {tab === 'dashboard' && <Dashboard data={data} current={current} categories={categories} trend={trend} period={period} open={openEditor} go={setTab} goldPricePerGramIdr={goldQuote?.pricePerGramIdr} />}
           {tab === 'transactions' && <Transactions data={data} entries={data.entries} open={openEditor} remove={deleteEntry} />}
           {tab === 'wallets' && <Wallets data={data} open={openEditor} remove={deleteWallet} commit={commit} />}
           {tab === 'investments' && <>
@@ -398,6 +413,8 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
               onTransfer={movement => openEditor({ kind: 'investment-transfer', ...movement })}
               onAddWallet={() => openEditor({ kind: 'wallet' })}
               onViewTransactions={() => setTab('transactions')}
+              goldQuote={goldQuote}
+              goldQuoteError={goldQuoteError}
             />
           </>}
           {tab === 'budgets' && <Budgets data={data} current={current} period={period} open={openEditor} commit={commit} />}
@@ -409,7 +426,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
     </div>
     <FloatingDock items={nav} active={tab} onSelect={setTab} onCreate={() => openEditor({ kind: 'transaction' })} />
     {editor?.kind === 'investment-transfer'
-      ? <InvestmentTransferDialog movement={editor} entry={editor.item} data={data} initialDate={today()} saving={saving} onClose={closeEditor} onSave={saveEditor} />
+      ? <InvestmentTransferDialog movement={editor} entry={editor.item} data={data} initialDate={today()} saving={saving} onClose={closeEditor} onSave={saveEditor} goldQuote={goldQuote} />
       : editor && <EditorDialog editor={editor} data={data} period={period} saving={saving} onClose={closeEditor} onSave={saveEditor} />}
     {serverMode && confirmLogout && <LogoutDialog onClose={() => setConfirmLogout(false)} onConfirm={logout} />}
     {toast && <div key={toast.id} className="toast" role="status" data-transaction-saved={toast.transactionSaved || undefined}><Check size={17} />{toast.message}<MotionButton onClick={() => setToast(null)} aria-label="Tutup notifikasi"><X size={15} /></MotionButton></div>}
@@ -447,7 +464,7 @@ function budgetRangeLabel(budget: Budget) {
   return `${dateLabel(start)} sampai ${dateLabel(end)} · ${countDays(start, end)} hari`;
 }
 
-function Dashboard({ data, current, categories, trend, period, open, go }: {
+function Dashboard({ data, current, categories, trend, period, open, go, goldPricePerGramIdr }: {
   data: FinanceData;
   current: ReturnType<typeof metrics>;
   categories: ReturnType<typeof byCategory>;
@@ -455,6 +472,7 @@ function Dashboard({ data, current, categories, trend, period, open, go }: {
   period: Date;
   open: (editor: Editor) => void;
   go: (tab: Tab) => void;
+  goldPricePerGramIdr?: number;
 }) {
   const budgets = budgetsForMonth(data, period);
   const recent = [...data.entries].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 2);
@@ -462,7 +480,7 @@ function Dashboard({ data, current, categories, trend, period, open, go }: {
     .filter(item => item.active && item.type === 'expense')
     .sort((a, b) => a.nextDate.localeCompare(b.nextDate))
   const digitalWallets = digitalWalletBalances(data);
-  const savingsWallets = data.wallets.filter(wallet => wallet.type === 'investment').map(wallet => ({ wallet, balance: walletBalance(data, wallet.id) }));
+  const savingsWallets = data.wallets.filter(wallet => wallet.type === 'investment').map(wallet => ({ wallet, balance: walletMarketValue(data, wallet.id, goldPricePerGramIdr) }));
   const savingsCount = savingsWallets.length;
   const walletCount = data.wallets.length - savingsCount;
   const assetsDetail = savingsCount ? `${walletCount} dompet · ${savingsCount} simpanan` : `${walletCount} dompet tercatat`;
@@ -756,6 +774,7 @@ function SettingsPage({ data, dark, setDark, commit, serverMode, onLogout }: { d
 
 function EditorDialog({ editor, data, period, saving, onClose, onSave }: { editor: Exclude<NonNullable<Editor>, { kind: 'investment-transfer' }>; data: FinanceData; period: Date; saving: boolean; onClose: () => void; onSave: (item: Entry | Wallet | Budget | Recurring, initialEntry?: Omit<Entry, 'id'>) => void }) {
   const current = editor.item;
+  const currentWallet = editor.kind === 'wallet' ? editor.item : undefined;
   const investment = editor.kind === 'wallet' && editor.investment;
   const wallets = data.wallets.filter(w => !w.archived && w.type !== 'investment');
   const [type, setType] = useState<EntryType>(editor.kind === 'transaction' || editor.kind === 'recurring' ? editor.item?.type || 'expense' : 'expense');
@@ -771,6 +790,9 @@ function EditorDialog({ editor, data, period, saving, onClose, onSave }: { edito
   const [color, setColor] = useState(editor.kind === 'wallet' ? editor.item?.color || '#10b981' : '#10b981');
   const [hasGoal, setHasGoal] = useState(editor.kind === 'wallet' ? Boolean(editor.item?.goal) : false);
   const [goalAmount, setGoalAmount] = useState(editor.kind === 'wallet' && editor.item?.goal ? String(editor.item.goal) : '');
+  const digitalWallets = data.wallets.filter(wallet => isDigitalWallet(wallet) && (!wallet.archived || wallet.id === currentWallet?.preferredWalletId));
+  const [investmentAsset, setInvestmentAsset] = useState<NonNullable<Wallet['investmentAsset']>>(editor.kind === 'wallet' ? editor.item?.investmentAsset ?? 'money' : 'money');
+  const [preferredWalletId, setPreferredWalletId] = useState(editor.kind === 'wallet' ? editor.item?.preferredWalletId ?? digitalWallets.find(wallet => !wallet.archived)?.id ?? '' : '');
   const [frequency, setFrequency] = useState<Recurring['frequency']>(editor.kind === 'recurring' ? editor.item?.frequency || 'monthly' : 'monthly');
   const editedBudget = editor.kind === 'budget' ? editor.item : undefined;
   const [budgetTitle, setBudgetTitle] = useState(editedBudget?.title || '');
@@ -793,7 +815,7 @@ function EditorDialog({ editor, data, period, saving, onClose, onSave }: { edito
       if (investment && hasGoal && goalValue <= 0) { setError('Isi target dana goal.'); return; }
       const newWalletId = editor.item?.id || id();
       const initialEntry = !current && !investment && value > 0 ? { type: 'income' as const, amount: value, walletId: newWalletId, category: 'Lainnya', title: 'Saldo Awal', note: '', date: today() } : undefined;
-      onSave({ id: newWalletId, name: title.trim(), type: investment ? 'investment' : walletType, openingBalance: 0, color, archived: editor.item?.archived || false, goal: investment && hasGoal ? goalValue : undefined }, initialEntry);
+      onSave({ id: newWalletId, name: title.trim(), type: investment ? 'investment' : walletType, openingBalance: 0, color, archived: editor.item?.archived || false, goal: investment && hasGoal ? goalValue : undefined, investmentAsset: investment ? investmentAsset : undefined, preferredWalletId: investment ? preferredWalletId || undefined : undefined }, initialEntry);
     } else if (editor.kind === 'budget') {
       if (budgetMode === 'range' && (!startDate || !endDate || endDate < startDate)) { setError('Tanggal selesai harus sama dengan atau setelah tanggal mulai.'); return; }
       if (budgetMode === 'range' && countDays(startDate, endDate) > 366) { setError('Rentang anggaran maksimal 366 hari.'); return; }
@@ -820,6 +842,8 @@ function EditorDialog({ editor, data, period, saving, onClose, onSave }: { edito
         <span />
       </label>
     </div>}
+    {investment && !current && <label>Jenis simpanan<select value={investmentAsset} onChange={event => setInvestmentAsset(event.target.value as NonNullable<Wallet['investmentAsset']>)}><option value="money">Simpanan rupiah</option><option value="gold">Tabungan emas</option></select><small className="small-note">Jenis tidak bisa diubah setelah simpanan dibuat.</small></label>}
+    {investment && <label>Dompet digital untuk transfer<select value={preferredWalletId} onChange={event => setPreferredWalletId(event.target.value)}><option value="">Pilih dompet (opsional)</option>{digitalWallets.map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.name}{wallet.archived ? ' (diarsipkan)' : ''}</option>)}</select><small className="small-note">Setoran akan mengurangi saldo dompet ini. Pilihan ini menjadi dompet awal untuk transfer berikutnya.</small></label>}
     {investment && hasGoal && <label>Target dana<div className="amount-input"><span>Rp</span><input inputMode="numeric" pattern="[0-9.]*" value={goalAmount} onChange={e => setGoalAmount(e.target.value.replace(/[^\d]/g, ''))} placeholder="0" aria-label="Target nominal goal" /></div></label>}
     {editor.kind === 'wallet' && !investment && !current && <label>Saldo awal (opsional)<div className="amount-input"><span>Rp</span><input inputMode="numeric" pattern="[0-9.]*" value={amount} onChange={e => setAmount(e.target.value.replace(/[^\d]/g, ''))} placeholder="0" aria-label="Saldo awal dompet" /></div><p className="small-note">Akan otomatis dicatat sebagai transaksi pemasukan "Saldo Awal".</p></label>}
     {!investment && editor.kind !== 'wallet' && <label>{editor.kind === 'budget' ? 'Batas anggaran' : 'Nominal'}<div className="amount-input"><span>Rp</span><input inputMode="numeric" pattern="[0-9.]*" value={amount} onChange={e => setAmount(e.target.value.replace(/[^\d]/g, ''))} placeholder="0" aria-label="Nominal rupiah" /></div></label>}

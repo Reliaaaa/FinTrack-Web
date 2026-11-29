@@ -70,7 +70,7 @@ Pilih rentang 1, 3, 6, atau 12 bulan untuk melihat rata-rata pemasukan/pengeluar
 
 ### 🏦 Investasi dan Simpanan
 
-Sisihkan dana dari rekening, e-wallet, atau dompet tunai ke simpanan terpisah. Catat penarikan kembali ke dompet saat dibutuhkan. Dana simpanan tetap dihitung dalam kekayaan bersih. Setiap simpanan boleh diberi target (goal) opsional; bila ada, progres menuju target ditampilkan sebagai bar persentase di halaman Investasi dan pada kartu "Simpanan & Goals" di dasbor utama.
+Sisihkan dana dari dompet digital pilihan ke simpanan rupiah atau tabungan emas, lalu catat penarikan kembali ke dompet digital. Setoran mengurangi saldo dompet sumber. Tabungan emas menyimpan berat dalam gram dan menampilkan estimasi nilai spot rupiah dari harga emas USD serta kurs USD/IDR; nilai ini bukan harga jual toko emas dan kembali memakai modal jika harga tidak tersedia. Setiap simpanan boleh diberi target (goal) opsional; progres menuju target ditampilkan pada halaman Investasi dan kartu "Simpanan & Goals" di dasbor utama.
 
 🌗 Tersedia tema terang dan gelap.
 

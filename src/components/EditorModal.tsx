@@ -9,12 +9,13 @@ type EditorModalProps = {
   isTransaction?: boolean;
   saving: boolean;
   error: string;
+  opener?: HTMLElement | null;
   onClose: () => void;
   onSubmit: FormEventHandler<HTMLFormElement>;
   children: ReactNode;
 };
 
-export function EditorModal({ title, eyebrow, submitLabel, isTransaction, saving, error, onClose, onSubmit, children }: EditorModalProps) {
+export function EditorModal({ title, eyebrow, submitLabel, isTransaction, saving, error, opener, onClose, onSubmit, children }: EditorModalProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
@@ -24,16 +25,23 @@ export function EditorModal({ title, eyebrow, submitLabel, isTransaction, saving
     const dialog = dialogRef.current;
     if (!dialog) return;
 
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const openerBounds = opener?.getBoundingClientRect();
-    const dialogBounds = dialog.getBoundingClientRect();
-    if (openerBounds) {
-      const pressedX = opener ? Number.parseFloat(opener.style.getPropertyValue('--motion-origin-x')) : Number.NaN;
-      const pressedY = opener ? Number.parseFloat(opener.style.getPropertyValue('--motion-origin-y')) : Number.NaN;
-      const originX = openerBounds.left + (Number.isFinite(pressedX) ? pressedX : openerBounds.width / 2);
-      const originY = openerBounds.top + (Number.isFinite(pressedY) ? pressedY : openerBounds.height / 2);
-      dialog.style.setProperty('--motion-origin-x', `${originX - dialogBounds.left}px`);
-      dialog.style.setProperty('--motion-origin-y', `${originY - dialogBounds.top}px`);
+    const trigger = opener ?? (
+      document.activeElement instanceof HTMLElement && !dialog.contains(document.activeElement)
+        ? document.activeElement
+        : null
+    );
+    const triggerBounds = trigger?.getBoundingClientRect();
+    const offsetParent = dialog.offsetParent instanceof HTMLElement ? dialog.offsetParent : dialog.parentElement;
+    const parentBounds = offsetParent?.getBoundingClientRect();
+    const layoutLeft = parentBounds ? parentBounds.left + dialog.offsetLeft : dialog.getBoundingClientRect().left;
+    const layoutTop = parentBounds ? parentBounds.top + dialog.offsetTop : dialog.getBoundingClientRect().top;
+    if (trigger && triggerBounds) {
+      const pointerX = Number.parseFloat(trigger.dataset.motionClientX ?? '');
+      const pointerY = Number.parseFloat(trigger.dataset.motionClientY ?? '');
+      const originX = Number.isFinite(pointerX) ? pointerX : triggerBounds.left + triggerBounds.width / 2;
+      const originY = Number.isFinite(pointerY) ? pointerY : triggerBounds.top + triggerBounds.height / 2;
+      dialog.style.setProperty('--motion-origin-x', `${originX - layoutLeft}px`);
+      dialog.style.setProperty('--motion-origin-y', `${originY - layoutTop}px`);
     }
     dialog.dataset.motionOriginReady = 'true';
     dialog.querySelector<HTMLElement>('input,select,textarea')?.focus();

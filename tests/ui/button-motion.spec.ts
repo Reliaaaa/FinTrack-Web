@@ -94,16 +94,19 @@ test('dialog tumbuh dari titik tekan dan isi form masuk bertahap', async ({ page
   await expect(modal).toBeVisible();
   await expect(modal).toHaveAttribute('data-motion-origin-ready', 'true');
   await modal.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
-  const [modalBounds, origin] = await Promise.all([
-    modal.boundingBox(),
-    modal.evaluate(element => {
-      const [x, y] = getComputedStyle(element).transformOrigin.split(' ').map(Number.parseFloat);
-      return { x, y };
-    }),
-  ]);
-  expect(modalBounds).not.toBeNull();
-  expect(Math.abs(origin.x - (clickX - modalBounds!.x))).toBeLessThan(2);
-  expect(Math.abs(origin.y - (clickY - modalBounds!.y))).toBeLessThan(2);
+  const origin = await modal.evaluate(element => {
+    const [x, y] = getComputedStyle(element).transformOrigin.split(' ').map(Number.parseFloat);
+    const parent = element.offsetParent instanceof HTMLElement ? element.offsetParent : element.parentElement!;
+    const parentBounds = parent.getBoundingClientRect();
+    return {
+      x,
+      y,
+      layoutLeft: parentBounds.left + (element as HTMLElement).offsetLeft,
+      layoutTop: parentBounds.top + (element as HTMLElement).offsetTop,
+    };
+  });
+  expect(Math.abs(origin.x - (clickX - origin.layoutLeft))).toBeLessThan(2);
+  expect(Math.abs(origin.y - (clickY - origin.layoutTop))).toBeLessThan(2);
 
   const fields = modal.locator('form[data-motion-stagger] > *');
   await expect(fields.first()).toHaveCSS('animation-name', 'motion-stagger-enter');

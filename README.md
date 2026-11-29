@@ -100,7 +100,7 @@ Dasbor terbaru memakai lebar layar penuh. Navigasi berada di dock kaca transpara
 
 **3 langkah pertama:**
 
-1. Tambahkan atau sesuaikan dompet dan saldo awal.
+1. Tambahkan dompet dan isi saldo awal (otomatis tercatat sebagai transaksi pemasukan "Saldo Awal").
 2. Catat transaksi.
 3. Atur anggaran bulanan.
 

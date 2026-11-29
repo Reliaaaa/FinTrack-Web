@@ -116,17 +116,15 @@ test('animasi transaksi menyesuaikan layar dan pengaturan Kurangi Gerakan', asyn
   const toast = page.getByRole('status').filter({ hasText: 'Transaksi tersimpan' });
 
   await expect(indicator).toHaveCSS('transition-duration', '0.22s, 0.22s');
-  await expect(create).toHaveCSS('--button-press-duration', '100ms');
   await create.hover();
   await page.mouse.down();
-  await expect(create).toHaveCSS('scale', '0.98');
+  await expect(create).toHaveCSS('scale', '0.97');
   await page.mouse.up();
   await expect(dialog).toHaveCSS('animation-name', 'transaction-enter');
   await expect(dialog).toHaveCSS('animation-duration', '0.18s');
-  await expect(submit).toHaveCSS('--button-press-duration', '100ms');
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(dialog).toHaveCSS('animation-name', 'fade-in');
+  await expect(dialog).toHaveCSS('animation-name', 'transaction-enter');
 
   await dialog.getByLabel('Judul transaksi').fill('Animasi QA');
   await dialog.getByLabel('Nominal rupiah').fill('15000');

@@ -226,7 +226,15 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
   useEffect(() => { if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') navigator.serviceWorker.register('/sw.js').catch(() => undefined); }, []);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    const root = document.documentElement;
+    root.classList.add('theme-switching');
+    root.dataset.theme = dark ? 'dark' : 'light';
+    // Hitung ulang gaya sebelum transisi aktif lagi.
+    void window.getComputedStyle(root).backgroundColor;
+    const frame = requestAnimationFrame(() => root.classList.remove('theme-switching'));
+    return () => { cancelAnimationFrame(frame); root.classList.remove('theme-switching'); };
+  }, [dark]);
+  useEffect(() => {
     try { if (ready) localStorage.setItem('fintrack-theme', dark ? 'dark' : 'light'); } catch { /* the current theme still applies */ }
   }, [dark, ready]);
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(null), 3500); return () => clearTimeout(timer); }, [toast]);
@@ -935,6 +943,7 @@ function AuthScreen({ available, connectionIssue, options, sessionNotice, onSucc
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [wrongPassword, setWrongPassword] = useState(false);
 
   useEffect(() => {
     const url = new URL(location.href);
@@ -949,6 +958,7 @@ function AuthScreen({ available, connectionIssue, options, sessionNotice, onSucc
     event.preventDefault();
     setBusy(true);
     setError('');
+    setWrongPassword(false);
     try {
       const action = forgot ? 'forgot-password' : register ? 'register' : 'login';
       const response = await fetch('/api/v1/auth/' + action, {
@@ -957,6 +967,7 @@ function AuthScreen({ available, connectionIssue, options, sessionNotice, onSucc
         body: JSON.stringify(forgot ? { email } : { name, email, password }),
       });
       const body = await response.json();
+      if (action === 'login' && response.status === 401) setWrongPassword(true);
       if (!response.ok) throw new Error(body.error || 'Permintaan gagal. Coba lagi.');
       if (forgot) {
         setNotice('Jika email terdaftar, tautan pemulihan akan dikirim.');
@@ -975,6 +986,7 @@ function AuthScreen({ available, connectionIssue, options, sessionNotice, onSucc
     setRegister(false);
     setPassword('');
     setError('');
+    setWrongPassword(false);
     setNotice('');
   };
   const toggleRegister = () => {
@@ -982,6 +994,7 @@ function AuthScreen({ available, connectionIssue, options, sessionNotice, onSucc
     setForgot(false);
     setPassword('');
     setError('');
+    setWrongPassword(false);
     setNotice('');
   };
   return (
@@ -996,7 +1009,7 @@ function AuthScreen({ available, connectionIssue, options, sessionNotice, onSucc
           {available && <form onSubmit={submit}>
             {register && <label>Nama lengkap<input value={name} onChange={e => setName(e.target.value)} required maxLength={60} /></label>}
             <label>Alamat email<input type="email" value={email} onChange={e => setEmail(e.target.value)} required autoComplete="email" placeholder="nama@email.com" /></label>
-            {!forgot && <PasswordField key={register ? 'register' : 'login'} label="Kata sandi" value={password} onChange={e => setPassword(e.target.value)} required minLength={8} maxLength={register ? 72 : 128} autoComplete={register ? 'new-password' : 'current-password'} placeholder="Minimal 8 karakter" />}
+            {!forgot && <PasswordField key={register ? 'register' : 'login'} label="Kata sandi" value={password} invalid={wrongPassword} onChange={e => { setPassword(e.target.value); setWrongPassword(false); }} required minLength={8} maxLength={register ? 72 : 128} autoComplete={register ? 'new-password' : 'current-password'} placeholder="Minimal 8 karakter" />}
             {notice && <p role="status">{notice}</p>}
             {error && <p className="form-error" role="alert">{error}</p>}
             <MotionButton className="button button-dark auth-submit" type="submit" disabled={busy}>

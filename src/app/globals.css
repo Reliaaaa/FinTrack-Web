@@ -95,13 +95,26 @@
 .filter-select-menu{position:absolute;z-index:30;top:calc(100% + 7px);left:0;min-width:100%;max-height:260px;overflow:auto;padding:5px;background:var(--surface);border:1px solid var(--line);border-radius:11px;box-shadow:0 14px 32px #0b2b2624;transform-origin:top left;animation:filter-menu-in .16s cubic-bezier(.2,.8,.2,1) both}
 .filter-select-menu button{display:block;width:100%;padding:9px 11px;border:0;border-radius:7px;background:transparent;color:var(--ink);text-align:left;font-size:12px;white-space:nowrap}
 .filter-select-menu button:hover,.filter-select-menu button[aria-selected=true]{background:var(--hover);color:var(--green)}
+.filter-select-menu button{transform-origin:left center;animation:filter-option-in .2s cubic-bezier(.2,.8,.2,1) both}
+.filter-select-menu button:nth-child(2){animation-delay:12ms}.filter-select-menu button:nth-child(3){animation-delay:24ms}.filter-select-menu button:nth-child(4){animation-delay:36ms}.filter-select-menu button:nth-child(5){animation-delay:48ms}
+.filter-select-menu button:active{scale:.98}
+.filter-extra select,.filter-extra input[type=date]{transition:transform .18s cubic-bezier(.2,.8,.2,1),box-shadow .18s ease,border-color .18s ease}
+.filter-extra select:active,.filter-extra input[type=date]:active{transform:scale(.99)}
+.type-tabs{position:relative;isolation:isolate;overflow:hidden}
+.type-tabs:before{content:"";position:absolute;z-index:-1;inset:4px auto 4px 4px;width:calc((100% - 8px - (var(--tab-count, 3) - 1)*5px)/var(--tab-count, 3));border-radius:6px;background:var(--surface);box-shadow:var(--shadow);transform:translateX(calc(var(--tab-active, 0)*(100% + 5px)));transition:transform .24s cubic-bezier(.2,.8,.2,1)}
+.type-tabs button{transition:color .18s ease,transform .18s ease}
+.type-tabs button:active{transform:scale(.97)}
+.filter-select-trigger svg:last-child{transition:transform .2s cubic-bezier(.2,.8,.2,1)}
+.filter-select-trigger[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+.filter-extra select{appearance:none;padding-right:28px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%2349685e' stroke-width='1.5'%3E%3Cpath d='m2 4 4 4 4-4'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 9px center}
 .filter-extra label{transition:transform .18s ease,opacity .18s ease}
 .filter-extra label:focus-within{transform:translateY(-1px)}
 .filter-extra select,.filter-extra input[type=date]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px #0b2b2608;cursor:pointer}
 .filter-extra select:focus,.filter-extra input[type=date]:focus{border-color:var(--green);box-shadow:0 0 0 3px #23534718}
 @keyframes filter-card-enter{from{opacity:0;translate:0 7px;scale:.99}to{opacity:1;translate:0 0;scale:1}}
 @keyframes filter-menu-in{from{opacity:0;translate:0 -4px;scale:.98}to{opacity:1;translate:0 0;scale:1}}
-@media(prefers-reduced-motion:reduce){.filter-card,.filter-extra,.filter-select-menu{animation:none}.filter-extra label{transition:none}}
+@keyframes filter-option-in{from{opacity:0;translate:0 5px}to{opacity:1;translate:0 0}}
+@media(prefers-reduced-motion:reduce){.filter-card,.filter-extra,.filter-select-menu,.filter-select-menu button{animation:none}.filter-extra label,.type-tabs:before,.filter-select-trigger svg:last-child{transition:none}}
 @media(max-width:900px){.dashboard-bottom-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.recent-row{min-width:0;overflow:hidden}}
 @media(max-width:700px){.dashboard-bottom-grid{grid-template-columns:minmax(0,1fr)}}
 

@@ -62,7 +62,7 @@ Buat jadwal mingguan, bulanan, atau tahunan. Unduh file `.ics` untuk kalender ka
 <td width="50%" valign="top">
 
 ### 📈 Laporan
-Pilih rentang 1, 3, 6, atau 12 bulan untuk melihat rata-rata pemasukan/pengeluaran, arus kas, dan kategori. Grafik 1 bulan merinci 30 hari, 3 bulan mengelompokkan transaksi per minggu, sedangkan 6 dan 12 bulan merangkum per bulan. Lihat 5 pengeluaran terbesar pada rentang tersebut. Unduh CSV berkolom rapi atau Excel dengan lembar Ringkasan dan Transaksi. Simpan laporan PDF A4 lewat dialog cetak.
+Tentukan tanggal mulai dan akhir laporan sesuai kebutuhan, atau gunakan preset 1, 3, 6, dan 12 bulan. Ringkasan pemasukan/pengeluaran, arus kas, kategori, dan 5 pengeluaran terbesar mengikuti periode yang sama. Ekspor CSV berkolom rapi, Excel (XLSX) dengan lembar Ringkasan dan Transaksi, atau PDF A4 melalui dialog cetak; ketiganya memuat transaksi dalam rentang tanggal inklusif yang dipilih.
 
 </td>
 </tr>

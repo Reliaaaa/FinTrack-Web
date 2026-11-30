@@ -5,9 +5,9 @@ import { Activity, ArrowDownLeft, ArrowDownRight, ArrowLeftRight, ArrowRight, Ar
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Budget, categoryColors, digitalWalletBalances, Entry, EntryType, expenseCategories, FinanceData, incomeCategories, investmentMovement, InvestmentMovement, monthKey, budgetsForMonth, addDays, budgetRange, budgetSpent, countDays, monthRange, rangesOverlap, newFinanceData, Recurring, seedData, Wallet, walletBalance, walletMarketValue, isDigitalWallet } from '@/lib/finance';
 import { fetchGoldQuote, GoldQuoteError, type GoldQuote } from '@/lib/gold';
-import { byCategory, byCategoryForMonths, cashflow, entriesForMonths, metrics } from '@/lib/metrics';
+import { byCategory, cashflow, byCategoryForDateRange, cashflowForDateRange, dateRangeDayCount, dateRangeMonthCount, entriesForDateRange, metrics, previousDateRange, type ReportDateRange } from '@/lib/metrics';
 import { compact, dateLabel, monthLabel, rupiah, rupiahAxisTick } from '@/lib/format';
-import { download, downloadCsv, downloadIcs, downloadXlsx } from '@/lib/export';
+import { download, downloadCsv, downloadIcs, downloadXlsx, transactionTotals } from '@/lib/export';
 import { MotionButton, RollingLabel } from './MotionButton';
 import { MoneyInput } from './MoneyInput';
 import { PasswordField } from './PasswordField';
@@ -31,7 +31,12 @@ const nav: DockItem<Tab>[] = [
   { id: 'reports', label: 'Laporan & Analitik', shortLabel: 'Laporan', icon: TrendingUp },
   { id: 'settings', label: 'Pengaturan', icon: Settings },
 ];
-const today = () => { const date = new Date(); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`; };
+const today = () => { const date = new Date(); return dateKey(date); };
+const dateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+const initialReportRange = (): ReportDateRange => {
+  const end = new Date();
+  return { startDate: dateKey(new Date(end.getFullYear(), end.getMonth() - 5, 1)), endDate: dateKey(new Date(end.getFullYear(), end.getMonth() + 1, 0)) };
+};
 const id = () => crypto.randomUUID();
 const money = (value: string) => Number(value.replace(/[^\d]/g, '')) || 0;
 const demoKey = 'fintrack-demo-v1';
@@ -70,6 +75,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
   const savingRef = useRef(false);
   const [tab, setTabState] = useState<Tab>('dashboard');
   const [period, setPeriod] = useState(() => new Date());
+  const [reportRange, setReportRange] = useState<ReportDateRange>(initialReportRange);
   const [dark, setDark] = useState(false);
   const [editor, setEditor] = useState<Editor>(null);
   const editorOpener = useRef<HTMLElement | null>(null);
@@ -328,6 +334,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
   const current = useMemo(() => metrics(data, period, goldQuote?.pricePerGramIdr), [data, period, goldQuote]);
   const categories = useMemo(() => byCategory(data, period), [data, period]);
   const trend = useMemo(() => cashflow(data, period), [data, period]);
+  const reportEntries = useMemo(() => entriesForDateRange(data, reportRange.startDate, reportRange.endDate), [data, reportRange]);
 
   const enterLocalMode = () => {
     try { sessionStorage.setItem(localModeKey, '1'); } catch { /* the URL carries the choice */ }
@@ -441,7 +448,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
           </>}
           {tab === 'budgets' && <Budgets data={data} current={current} period={period} open={openEditor} commit={commit} />}
           {tab === 'recurring' && <RecurringPage data={data} open={openEditor} commit={commit} serverMode={serverMode} />}
-          {tab === 'reports' && <Reports data={data} current={current} period={period} onExportError={() => showToast('Gagal menyiapkan file Excel. Coba lagi.')} />}
+          {tab === 'reports' && <Reports data={data} period={period} range={reportRange} entries={reportEntries} onRangeChange={setReportRange} onExportError={() => showToast('Gagal menyiapkan file Excel. Coba lagi.')} />}
           {tab === 'settings' && <SettingsPage data={data} dark={dark} setDark={setDark} commit={commit} serverMode={serverMode} onLogout={() => setConfirmLogout(true)} />}
         </div>
       </main>
@@ -454,7 +461,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
     {toast && <div key={toast.id} className="toast" role="status" data-transaction-saved={toast.transactionSaved || undefined}><Check size={17} />{toast.message}<MotionButton onClick={() => setToast(null)} aria-label="Tutup notifikasi"><X size={15} /></MotionButton></div>}
   </div>
   {!checkingSession && (tab === 'dashboard' || tab === 'reports') && (
-    <PrintReport data={data} entries={current.entries} period={period} />
+    <PrintReport data={data} entries={tab === 'reports' ? reportEntries : current.entries} period={period} range={tab === 'reports' ? reportRange : undefined} />
   )}
   </>;
 }
@@ -772,19 +779,29 @@ function RecurringPage({ data, open, commit, serverMode }: { data: FinanceData; 
   </>;
 }
 
-function Reports({ data, current, period, onExportError }: { data: FinanceData; current: ReturnType<typeof metrics>; period: Date; onExportError: () => void }) {
-  const [range, setRange] = useState<1 | 3 | 6 | 12>(6);
-  const reportTrend = useMemo(() => cashflow(data, period, range), [data, period, range]);
-  const reportCategories = useMemo(() => byCategoryForMonths(data, period, range), [data, period, range]);
-  const reportEntries = useMemo(() => entriesForMonths(data, period, range), [data, period, range]);
-  const previousEnd = new Date(period.getFullYear(), period.getMonth() - range, 1);
-  const previousEntries = entriesForMonths(data, previousEnd, range);
-  const previousCategories = byCategoryForMonths(data, previousEnd, range);
+function Reports({ data, period, range, entries, onRangeChange, onExportError }: {
+  data: FinanceData;
+  period: Date;
+  range: ReportDateRange;
+  entries: Entry[];
+  onRangeChange: (range: ReportDateRange) => void;
+  onExportError: () => void;
+}) {
+  const days = dateRangeDayCount(range.startDate, range.endDate);
+  const validRange = days > 0;
+  const monthCount = dateRangeMonthCount(range.startDate, range.endDate);
+  const reportTrend = useMemo(() => cashflowForDateRange(data, range.startDate, range.endDate), [data, range]);
+  const reportCategories = useMemo(() => byCategoryForDateRange(data, range.startDate, range.endDate), [data, range]);
+  const previous = previousDateRange(range.startDate, range.endDate);
+  const previousEntries = entriesForDateRange(data, previous.startDate, previous.endDate);
+  const previousCategories = byCategoryForDateRange(data, previous.startDate, previous.endDate);
+  const totals = transactionTotals(entries);
   const previousExpense = previousEntries.filter(entry => entry.type === 'expense').reduce((sum, entry) => sum + entry.amount, 0);
-  const top = [...reportEntries].filter(entry => entry.type === 'expense').sort((a, b) => b.amount - a.amount).slice(0, 5);
-  const averageIncome = Math.round(reportTrend.reduce((sum, month) => sum + month.pemasukan, 0) / range);
-  const averageExpense = Math.round(reportTrend.reduce((sum, month) => sum + month.pengeluaran, 0) / range);
-  const periodLabel = range === 1 ? '1 bulan' : `${range} bulan`;
+  const top = [...entries].filter(entry => entry.type === 'expense').sort((a, b) => b.amount - a.amount).slice(0, 5);
+  const averageIncome = monthCount ? Math.round(totals.income / monthCount) : 0;
+  const averageExpense = monthCount ? Math.round(totals.expense / monthCount) : 0;
+  const savingsRate = totals.income ? Math.round((totals.income - totals.expense) / totals.income * 100) : 0;
+  const periodLabel = validRange ? dateLabel(range.startDate) + ' – ' + dateLabel(range.endDate) : 'Rentang tanggal tidak valid';
   const categoryScale = Math.max(...reportCategories.map(category => category.value), 1);
   const categoryRows = reportCategories.map(category => {
     const before = previousCategories.find(item => item.name === category.name)?.value || 0;
@@ -802,44 +819,67 @@ function Reports({ data, current, period, onExportError }: { data: FinanceData; 
       </div>
     );
   });
+  const setQuickRange = (months: 1 | 3 | 6 | 12) => {
+    const end = new Date(period.getFullYear(), period.getMonth() + 1, 0);
+    const start = new Date(period.getFullYear(), period.getMonth() - months + 1, 1);
+    onRangeChange({ startDate: dateKey(start), endDate: dateKey(end) });
+  };
+  const quickRange = (months: 1 | 3 | 6 | 12) => {
+    const end = new Date(period.getFullYear(), period.getMonth() + 1, 0);
+    const start = new Date(period.getFullYear(), period.getMonth() - months + 1, 1);
+    return range.startDate === dateKey(start) && range.endDate === dateKey(end);
+  };
+  const cashflowLabel = days <= 31 ? 'Rincian harian' : days <= 180 ? 'Ringkasan mingguan' : 'Ringkasan bulanan';
 
   return (
     <>
       <PageHeading
         eyebrow="ANALITIK"
         title="Laporan Keuangan"
-        description="Temukan pola dan buat keputusan yang lebih jelas."
+        description="Atur periode laporan, lalu ekspor data transaksi ke PDF, Excel, atau CSV."
         action={(
           <>
-            <MotionButton className="button button-outline" onClick={() => downloadCsv(data, current.entries, period)}><Download size={17} /> CSV</MotionButton>
-            <MotionButton className="button button-outline" onClick={() => { void downloadXlsx(data, current.entries, period).catch(onExportError); }}><Download size={17} /> Excel</MotionButton>
-            <MotionButton className="button button-dark" onClick={() => window.print()}><FileText size={17} /> Simpan PDF</MotionButton>
+            <MotionButton className="button button-outline" disabled={!validRange} onClick={() => downloadCsv(data, entries, range)}><Download size={17} /> CSV</MotionButton>
+            <MotionButton className="button button-outline" disabled={!validRange} onClick={() => { void downloadXlsx(data, entries, range).catch(onExportError); }}><Download size={17} /> Excel</MotionButton>
+            <MotionButton className="button button-dark" disabled={!validRange} onClick={() => window.print()}><FileText size={17} /> Simpan PDF</MotionButton>
           </>
         )}
       />
       <div className="report-controls">
-        <strong>Rentang rata-rata</strong>
-        <div className="segmented" role="group" aria-label="Pilih rentang laporan">
-          {([1, 3, 6, 12] as const).map(months => (
-            <MotionButton key={months} type="button" className={range === months ? 'selected' : ''} aria-pressed={range === months} onClick={() => setRange(months)}>
-              {months === 1 ? '1 bulan' : `${months} bulan`}
-            </MotionButton>
-          ))}
+        <div className="report-date-fields">
+          <label>Tanggal mulai
+            <input aria-label="Tanggal mulai laporan" type="date" value={range.startDate} max={range.endDate || undefined} onChange={event => onRangeChange({ ...range, startDate: event.target.value })} />
+          </label>
+          <label>Tanggal akhir
+            <input aria-label="Tanggal akhir laporan" type="date" value={range.endDate} min={range.startDate || undefined} onChange={event => onRangeChange({ ...range, endDate: event.target.value })} />
+          </label>
+        </div>
+        <div className="report-quick-ranges" role="group" aria-label="Preset rentang laporan">
+          <strong>Rentang cepat</strong>
+          <div className="segmented" aria-label="Pilih rentang cepat">
+            {([1, 3, 6, 12] as const).map(months => (
+              <MotionButton key={months} type="button" className={quickRange(months) ? 'selected' : ''} aria-pressed={quickRange(months)} onClick={() => setQuickRange(months)}>
+                {months === 1 ? '1 bulan' : `${months} bulan`}
+              </MotionButton>
+            ))}
+          </div>
         </div>
       </div>
+      {!validRange && <p className="report-range-error" role="alert">Tanggal mulai harus lebih awal atau sama dengan tanggal akhir.</p>}
+      <div className="report-period-caption">Periode laporan: <strong>{periodLabel}</strong> · {validRange ? `${days} hari · ${entries.length} transaksi` : 'Periksa kembali tanggal yang dipilih'}</div>
       <div className="report-stats">
-        <div className="card"><span>Rata-rata pemasukan · {periodLabel}</span><strong>{rupiah(averageIncome)}</strong></div>
-        <div className="card"><span>Rata-rata pengeluaran · {periodLabel}</span><strong>{rupiah(averageExpense)}</strong></div>
-        <div className="card"><span>Rasio tabungan bulan ini</span><strong>{current.savingsRate}%</strong></div>
+        <div className="card"><span>Rata-rata pemasukan / bulan</span><strong>{rupiah(averageIncome)}</strong></div>
+        <div className="card"><span>Rata-rata pengeluaran / bulan</span><strong>{rupiah(averageExpense)}</strong></div>
+        <div className="card"><span>Rasio tabungan periode ini</span><strong>{savingsRate}%</strong></div>
       </div>
       <div className="card chart-card report-chart">
-        <SectionHeading title="Pergerakan Arus Kas" subtitle={`${range === 1 ? '30 hari harian' : range === 3 ? 'Ringkasan mingguan' : 'Ringkasan bulanan'} · hingga ${monthLabel(period)}`} />
+        <SectionHeading title="Pergerakan Arus Kas" subtitle={`${cashflowLabel} · ${periodLabel}`} />
         <div className="report-area">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={reportTrend}>
               <defs><linearGradient id="incomeFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--chart-income)" stopOpacity={.28} /><stop offset="100%" stopColor="var(--chart-income)" stopOpacity={0} /></linearGradient></defs>
               <CartesianGrid vertical={false} stroke="var(--grid)" strokeDasharray="3 4" />
-              <XAxis dataKey="name" interval={range === 1 ? 2 : 'preserveStartEnd'} axisLine={false} tickLine={false} tick={{ fill: 'var(--muted)', fontSize: 12 }} />
+              <XAxis dataKey="name" interval={days <= 31 ? 2 : 'preserveStartEnd'} axisLine={false} tickLine={false} tick={{ fill: 'var(--muted)', fontSize: 12 }} />
               <YAxis axisLine={false} tickLine={false} width="auto" tickFormatter={rupiahAxisTick} tick={{ fill: 'var(--muted)', fontSize: 11 }} />
               <Tooltip content={<ChartTip />} />
               <Area isAnimationActive={false} dataKey="pemasukan" name="Pemasukan" type="monotone" stroke="var(--chart-income)" fill="url(#incomeFill)" strokeWidth={3} />
@@ -850,11 +890,11 @@ function Reports({ data, current, period, onExportError }: { data: FinanceData; 
       </div>
       <div className="report-bottom">
         <div className="card padded-card">
-          <SectionHeading title="Pengeluaran per Kategori" subtitle={`${periodLabel} terakhir dibanding ${periodLabel} sebelumnya`} />
+          <SectionHeading title="Pengeluaran per Kategori" subtitle={`${periodLabel} dibanding periode sebelumnya dengan durasi yang sama`} />
           <div className="category-report-list">
             {categoryRows.length ? categoryRows : <Empty title="Belum ada data" detail="Catat pengeluaran untuk melihat analitik." />}
           </div>
-          <p className="small-note">Total {periodLabel} sebelumnya: {rupiah(previousExpense)}</p>
+          <p className="small-note">Total pengeluaran periode sebelumnya: {rupiah(previousExpense)}</p>
         </div>
         <div className="card padded-card">
           <SectionHeading title="Pengeluaran Terbesar" subtitle={`Lima transaksi teratas · ${periodLabel}`} />
@@ -866,6 +906,7 @@ function Reports({ data, current, period, onExportError }: { data: FinanceData; 
                 <strong>{rupiah(entry.amount)}</strong>
               </div>
             ))}
+            {!top.length && <Empty title="Belum ada pengeluaran" detail="Tidak ada transaksi pengeluaran pada periode ini." />}
           </div>
         </div>
       </div>

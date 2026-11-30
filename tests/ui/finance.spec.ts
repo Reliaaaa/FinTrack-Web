@@ -295,19 +295,29 @@ test('header tetap terlihat saat dasbor digulir di desktop dan ponsel', async ({
   }
 });
 
-test('Laporan mengunduh CSV dan Excel serta menyiapkan template PDF', async ({ page }) => {
+test('Laporan mengekspor periode tanggal yang sama ke CSV, Excel, dan PDF', async ({ page }) => {
   await page.goto('/reports');
   const actions = page.getByRole('main');
+  const selectedMonth = await page.getByLabel('Pilih bulan').inputValue();
+  const [year, month] = selectedMonth.split('-').map(Number);
+  const startDate = selectedMonth + '-01';
+  const endDate = selectedMonth + '-' + String(new Date(year, month, 0).getDate()).padStart(2, '0');
+  const expectedRange = startDate + '-sampai-' + endDate;
+  await actions.getByLabel('Tanggal mulai laporan').fill(startDate);
+  await actions.getByLabel('Tanggal akhir laporan').fill(endDate);
+
   for (const [label, extension] of [['CSV', 'csv'], ['Excel', 'xlsx']]) {
     const download = page.waitForEvent('download');
     await actions.getByRole('button', { name: label, exact: true }).click();
-    expect((await download).suggestedFilename()).toMatch(new RegExp(`^fintrack-transaksi-\\d{4}-\\d{2}\\.${extension}$`));
+    expect((await download).suggestedFilename()).toBe('fintrack-transaksi-' + expectedRange + '.' + extension);
   }
 
+  const label = (value: string) => new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(value + 'T12:00:00'));
   await page.emulateMedia({ media: 'print' });
   await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
   const report = page.locator('.print-report');
-  await expect(report.getByRole('heading', { name: 'Laporan Keuangan Bulanan' })).toBeVisible();
+  await expect(report.getByRole('heading', { name: 'Laporan Keuangan' })).toBeVisible();
+  await expect(report.getByText(label(startDate) + ' – ' + label(endDate))).toBeVisible();
   await expect(report.getByRole('table')).toBeVisible();
   await expect(report.getByText('Pemasukan', { exact: true }).first()).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Navigasi utama' })).toBeHidden();
@@ -317,6 +327,18 @@ test('Laporan mengunduh CSV dan Excel serta menyiapkan template PDF', async ({ p
   const pdf = await page.pdf({ preferCSSPageSize: true });
   expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
   expect(pdf.length).toBeGreaterThan(3000);
+});
+
+test('Laporan menonaktifkan ekspor ketika rentang tanggal terbalik', async ({ page }) => {
+  await page.goto('/reports');
+  const start = await page.getByLabel('Tanggal mulai laporan').inputValue();
+  const end = await page.getByLabel('Tanggal akhir laporan').inputValue();
+  await page.getByLabel('Tanggal mulai laporan').fill(end);
+  await page.getByLabel('Tanggal akhir laporan').fill(start);
+  await expect(page.getByRole('alert')).toHaveText('Tanggal mulai harus lebih awal atau sama dengan tanggal akhir.');
+  for (const label of ['CSV', 'Excel', 'Simpan PDF']) {
+    await expect(page.getByRole('button', { name: label, exact: true })).toBeDisabled();
+  }
 });
 
 test('anggaran tidak bercampur antarbulan', async ({ page }) => {

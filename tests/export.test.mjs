@@ -37,6 +37,10 @@ test('XLSX has a styled summary and a filterable ledger with typed dates and amo
   assert.match(detail, /<c r="F2" s="5"><v>20000<\/v><\/c>/);
   assert.match(detail, /<c r="C2" s="4" t="inlineStr"><is><t xml:space="preserve">=literal<\/t>/);
   assert.match(detail, /Bank &amp; Rekening/);
+  const customRange = await JSZip.loadAsync(await exportWorkbook(data, entries, { startDate: '2026-11-01', endDate: '2026-11-30' }));
+  const customSummary = await customRange.file('xl/worksheets/sheet1.xml').async('string');
+  assert.match(customSummary, /1 Nov 2026 – 30 Nov 2026/);
+
   const empty = await JSZip.loadAsync(await exportWorkbook(data, []));
   assert.match(await empty.file('xl/worksheets/sheet2.xml').async('string'), /<autoFilter ref="A1:H1"/);
 });

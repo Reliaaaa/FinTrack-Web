@@ -28,7 +28,7 @@ Sumber: [PRD](reference/PRD.md) dan kode pada `src/` per 25 November 2026. Setia
 | --- | --- | --- | --- | --- |
 | P1-01 | Buat, ubah, jeda, dan hapus jadwal transaksi rutin. | P0-06, P0-08 | Jadwal menyimpan dompet, nominal, kategori, frekuensi, tanggal berikutnya, status aktif. | Ada di kode dan demo. |
 | P1-02 | Bukukan jadwal aktif secara otomatis dan idempoten. | P1-01, P0-15, `CRON_SECRET` | Cron terotentikasi membuat tepat satu transaksi per tanggal, memajukan jadwal, aman saat dijalankan ulang. | Lulus uji idempotensi pada PostgreSQL 16 lokal. |
-| P1-03 | Ekspor transaksi ke CSV, XLSX, dan PDF. | P0-08 | Berkas CSV/XLSX terbuka benar; PDF melalui cetak berisi periode yang dipilih. | Ada di kode; validasi berkas XLSX/PDF akhir belum dicatat. |
+| P1-03 | Ekspor laporan ke CSV, XLSX, dan PDF berdasarkan tanggal mulai dan akhir. | P0-08 | Filter tanggal inklusif; ketiga format memuat transaksi yang sama dan ringkasan periode; berkas CSV/XLSX valid dan PDF A4 dapat dicetak. | Implementasi ada; CI perlu membuktikan validasi regresi rentang tanggal dan hasil ekspor. |
 | P1-04 | Impor transaksi dari CSV/XLSX. | P0-08 | Pratinjau kolom, validasi baris, penanganan duplikat, dan hasil impor jelas. | Belum. |
 | P1-05 | Unggah, lihat, dan hapus struk transaksi. | P0-08 | Pratinjau aman, batas ukuran/format, penyimpanan object storage, dan akses terbatas pemilik. | Parsial: input gambar ≤1 MB disimpan dalam data; pratinjau dan object storage belum ada. |
 | P1-06 | Buat aplikasi web dapat dipasang dan mengakses shell terakhir secara offline. | P0-14 | Manifest, ikon, service worker, dan pengujian instalasi/offline lulus. | Parsial: manifest, ikon, cache shell ada; uji instalasi/offline belum ada. |

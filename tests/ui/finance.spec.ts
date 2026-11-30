@@ -335,7 +335,7 @@ test('Laporan menonaktifkan ekspor ketika rentang tanggal terbalik', async ({ pa
   const end = await page.getByLabel('Tanggal akhir laporan').inputValue();
   await page.getByLabel('Tanggal mulai laporan').fill(end);
   await page.getByLabel('Tanggal akhir laporan').fill(start);
-  await expect(page.getByRole('alert')).toHaveText('Tanggal mulai harus lebih awal atau sama dengan tanggal akhir.');
+  await expect(page.locator('.report-range-error')).toHaveText('Tanggal mulai harus lebih awal atau sama dengan tanggal akhir.');
   for (const label of ['CSV', 'Excel', 'Simpan PDF']) {
     await expect(page.getByRole('button', { name: label, exact: true })).toBeDisabled();
   }

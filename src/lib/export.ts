@@ -1,5 +1,5 @@
 import { monthKey, nextOccurrence, type Entry, type FinanceData, type Recurring } from './finance';
-import { monthLabel, rupiah } from './format';
+import { dateLabel, monthLabel, rupiah } from './format';
 
 const entryLabels = { income: 'Pemasukan', expense: 'Pengeluaran', transfer: 'Transfer' } as const;
 const columns = ['Tanggal', 'Tipe', 'Judul', 'Kategori', 'Dompet asal', 'Nominal (IDR)', 'Catatan', 'Dompet tujuan'];
@@ -39,11 +39,22 @@ export function csvText(data: FinanceData, entries: readonly Entry[]) {
   return '\uFEFF' + [columns, ...rows].map(row => row.map(escapeCsv).join(',')).join('\r\n') + '\r\n';
 }
 
-function exportName(extension: string, period?: Date) {
-  return `fintrack-transaksi${period ? '-' + monthKey(period) : ''}.${extension}`;
+export type ExportPeriod = Date | { startDate: string; endDate: string };
+
+function exportPeriodLabel(period?: ExportPeriod) {
+  if (!period) return 'Semua transaksi yang diekspor';
+  if (period instanceof Date) return monthLabel(period);
+  return dateLabel(period.startDate) + ' – ' + dateLabel(period.endDate);
 }
 
-export function downloadCsv(data: FinanceData, entries: readonly Entry[], period?: Date) {
+function exportName(extension: string, period?: ExportPeriod) {
+  const suffix = !period ? '' : period instanceof Date
+    ? '-' + monthKey(period)
+    : '-' + period.startDate + '-sampai-' + period.endDate;
+  return 'fintrack-transaksi' + suffix + '.' + extension;
+}
+
+export function downloadCsv(data: FinanceData, entries: readonly Entry[], period?: ExportPeriod) {
   download(new Blob([csvText(data, entries)], { type: 'text/csv;charset=utf-8' }), exportName('csv', period));
 }
 
@@ -113,11 +124,11 @@ const styles = `${xmlHeader}<styleSheet xmlns="${spreadsheetNs}">
   <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
 
-function summarySheet(entries: readonly Entry[], period?: Date) {
+function summarySheet(entries: readonly Entry[], period?: ExportPeriod) {
   const totals = transactionTotals(entries);
   const rows: Cell[][] = [
     [['FinTrack · Ringkasan Keuangan', cellStyle.title], ['', cellStyle.title]],
-    [[period ? monthLabel(period) : 'Semua transaksi yang diekspor', cellStyle.subtitle]],
+    [[exportPeriodLabel(period), cellStyle.subtitle]],
     [['Indikator', cellStyle.header], ['Nilai', cellStyle.header]],
     [['Jumlah transaksi', cellStyle.metric], [entries.length, cellStyle.count]],
     [['Pemasukan', cellStyle.metric], [totals.income, cellStyle.currency]],
@@ -146,7 +157,7 @@ function detailSheet(data: FinanceData, entries: readonly Entry[]) {
   return `${xmlHeader}<worksheet xmlns="${spreadsheetNs}"><sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews>${columnWidths([14, 16, 34, 23, 24, 23, 46, 24])}<sheetData>${header}${details}</sheetData><autoFilter ref="A1:H${rows.length + 1}"/></worksheet>`;
 }
 
-export async function exportWorkbook(data: FinanceData, entries: readonly Entry[], period?: Date) {
+export async function exportWorkbook(data: FinanceData, entries: readonly Entry[], period?: ExportPeriod) {
   const JSZip = (await import('jszip')).default;
   const zip = new JSZip();
   zip.file('[Content_Types].xml', `${xmlHeader}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="${worksheetType}"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="${worksheetType}"/></Types>`);
@@ -159,7 +170,7 @@ export async function exportWorkbook(data: FinanceData, entries: readonly Entry[
   return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
 }
 
-export async function downloadXlsx(data: FinanceData, entries: readonly Entry[], period?: Date) {
+export async function downloadXlsx(data: FinanceData, entries: readonly Entry[], period?: ExportPeriod) {
   const workbook = await exportWorkbook(data, entries, period);
   download(new Blob([new Uint8Array(workbook)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), exportName('xlsx', period));
 }

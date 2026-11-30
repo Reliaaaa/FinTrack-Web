@@ -3,8 +3,9 @@ import { flushSync } from 'react-dom';
 import { transactionRows, transactionTotals } from '@/lib/export';
 import { dateLabel, monthLabel, rupiah } from '@/lib/format';
 import type { Entry, FinanceData } from '@/lib/finance';
+import type { ReportDateRange } from '@/lib/metrics';
 
-export function PrintReport({ data, entries, period }: { data: FinanceData; entries: readonly Entry[]; period: Date }) {
+export function PrintReport({ data, entries, period, range }: { data: FinanceData; entries: readonly Entry[]; period: Date; range?: ReportDateRange }) {
   const [printing, setPrinting] = useState(false);
   useEffect(() => {
     const prepare = () => flushSync(() => setPrinting(true));
@@ -21,12 +22,15 @@ export function PrintReport({ data, entries, period }: { data: FinanceData; entr
 
   const rows = transactionRows(data, entries);
   const totals = transactionTotals(entries);
+  const reportPeriod = range
+    ? dateLabel(range.startDate) + ' – ' + dateLabel(range.endDate)
+    : monthLabel(period);
   return (
     <article className="print-report">
       <header className="print-report-header">
         <span className="print-report-brand">FinTrack</span>
-        <h1>Laporan Keuangan Bulanan</h1>
-        <p>{monthLabel(period)} · {rows.length} transaksi · IDR</p>
+        <h1>{range ? 'Laporan Keuangan' : 'Laporan Keuangan Bulanan'}</h1>
+        <p>{reportPeriod} · {rows.length} transaksi · IDR</p>
       </header>
       <dl className="print-report-totals">
         <div><dt>Pemasukan</dt><dd>{rupiah(totals.income)}</dd></div>

@@ -60,6 +60,6 @@ test('file backup rusak ditolak tanpa mengubah data', async ({ page }) => {
   await page.getByLabel('File backup FinTrack').setInputFiles({
     name: 'rusak.json', mimeType: 'application/json', buffer: Buffer.from('{not-json'),
   });
-  await expect(page.getByRole('alert')).toContainText('File tidak dapat dibaca');
+  await expect(page.locator('.backup-error')).toContainText('File tidak dapat dibaca');
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('fintrack-demo-v1') || '{}').name)).toBe('Pengguna awal');
 });

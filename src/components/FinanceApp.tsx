@@ -16,6 +16,7 @@ import { FloatingDock, type DockItem } from './FloatingDock';
 import { EditorModal } from './EditorModal';
 import { LogoutDialog } from './LogoutDialog';
 import { GoalBar, InvestmentTransferDialog, SavingsCards } from './Investments';
+import { BackupPanel } from './BackupPanel';
 
 type Tab = 'dashboard' | 'transactions' | 'wallets' | 'investments' | 'budgets' | 'recurring' | 'reports' | 'settings';
 type Editor = { kind: 'transaction'; item?: Entry } | { kind: 'wallet'; item?: Wallet; investment?: boolean } | ({ kind: 'investment-transfer'; item?: Entry } & InvestmentMovement) | { kind: 'budget'; item?: Budget } | { kind: 'recurring'; item?: Recurring } | null;
@@ -266,7 +267,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
     setEditor(next);
   };
   const closeEditor = () => { setEditor(null); requestAnimationFrame(() => editorOpener.current?.focus()); };
-  const commit = async (next: FinanceData, message: string, transactionSaved = false) => {
+  const commit = async (next: FinanceData, message: string, transactionSaved = false, pendingConflictIsSuccess = true) => {
     if (serverMode && conflict) { showToast('Selesaikan konflik data sebelum menyimpan lagi.'); return false; }
     if (savingRef.current) { showToast('Tunggu hingga perubahan sebelumnya selesai disimpan.'); return false; }
     const previous = data;
@@ -286,7 +287,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
           if (accountId !== accountRef.current) return false;
           setConflict(true);
           showToast('Perubahan di perangkat lain terdeteksi. Draf lokal tetap tersimpan.');
-          return true;
+          return pendingConflictIsSuccess;
         }
         if (accountId !== accountRef.current) return false;
         if (!response.ok) throw new Error((await response.json()).error || 'Gagal menyimpan');
@@ -307,6 +308,11 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
     }
     showToast(message, transactionSaved);
     return true;
+  };
+  const restoreBackup = async (next: FinanceData, theme: 'light' | 'dark') => {
+    const restored = await commit(next, 'Backup berhasil dipulihkan', false, false);
+    if (restored) setDark(theme === 'dark');
+    return restored;
   };
   const saveConflictDraft = () => download(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), 'fintrack-draf-konflik.json');
   const loadLatest = async () => {
@@ -449,7 +455,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
           {tab === 'budgets' && <Budgets data={data} current={current} period={period} open={openEditor} commit={commit} />}
           {tab === 'recurring' && <RecurringPage data={data} open={openEditor} commit={commit} serverMode={serverMode} />}
           {tab === 'reports' && <Reports data={data} period={period} range={reportRange} entries={reportEntries} onRangeChange={setReportRange} onExportError={() => showToast('Gagal menyiapkan file Excel. Coba lagi.')} />}
-          {tab === 'settings' && <SettingsPage data={data} dark={dark} setDark={setDark} commit={commit} serverMode={serverMode} onLogout={() => setConfirmLogout(true)} />}
+          {tab === 'settings' && <SettingsPage data={data} dark={dark} setDark={setDark} commit={commit} serverMode={serverMode} saving={saving} conflict={conflict} onRestore={restoreBackup} onLogout={() => setConfirmLogout(true)} />}
         </div>
       </main>
     </div>
@@ -913,10 +919,11 @@ function Reports({ data, period, range, entries, onRangeChange, onExportError }:
     </>
   );
 }
-function SettingsPage({ data, dark, setDark, commit, serverMode, onLogout }: { data: FinanceData; dark: boolean; setDark: (next: boolean) => void; commit: (next: FinanceData, message: string) => void; serverMode: boolean; onLogout: () => void }) {
+function SettingsPage({ data, dark, setDark, commit, serverMode, saving, conflict, onRestore, onLogout }: { data: FinanceData; dark: boolean; setDark: (next: boolean) => void; commit: (next: FinanceData, message: string) => void; serverMode: boolean; saving: boolean; conflict: boolean; onRestore: (data: FinanceData, theme: 'light' | 'dark') => Promise<boolean>; onLogout: () => void }) {
   const [name, setName] = useState(data.name);
   const [categoryName, setCategoryName] = useState('');
-  return <><PageHeading eyebrow="PREFERENSI" title="Pengaturan" description="Sesuaikan pengalaman FinTrack untuk kebutuhan Anda." /><div className="settings-grid"><div className="card padded-card"><SectionHeading title="Profil" subtitle="Nama yang ditampilkan pada dasbor" /><form className="settings-form" onSubmit={e => { e.preventDefault(); if (name.trim()) commit({ ...data, name: name.trim() }, 'Profil diperbarui'); }}><label>Nama tampilan<input value={name} onChange={e => setName(e.target.value)} required maxLength={60} /></label><MotionButton className="button button-dark" type="submit">Simpan perubahan</MotionButton></form></div><div className="card padded-card"><SectionHeading title="Tampilan" subtitle="Pilih tema yang nyaman untuk Anda" /><div className="setting-toggle"><div><Moon size={19} /><span><strong>Mode gelap</strong><small>Warna lebih redup untuk malam hari</small></span></div><label className="switch" aria-label="Mode gelap"><input type="checkbox" checked={dark} onChange={e => setDark(e.target.checked)} /><span /></label></div></div><div className="card padded-card"><SectionHeading title="Data & Privasi" subtitle={serverMode ? 'Data tersimpan di akun Anda' : 'Mode demo menyimpan data hanya di browser ini'} /><p className="setting-description">{serverMode ? 'Sesi terlindungi cookie HTTP-only. Data disimpan dalam PostgreSQL.' : 'Data demo dapat hilang jika penyimpanan browser dibersihkan. Ekspor CSV sebelum berpindah perangkat.'}</p><MotionButton className="button button-outline" onClick={() => downloadCsv(data, data.entries)}><Download size={17} /> Ekspor semua transaksi</MotionButton>{serverMode && <MotionButton className="button button-outline logout-button" onClick={onLogout}><Power size={17} aria-hidden="true" /> Keluar</MotionButton>}</div><div className="card padded-card"><SectionHeading title="Kategori" subtitle="Kategori khusus untuk pencatatan Anda" /><div className="setting-categories">{[...new Set([...expenseCategories, ...incomeCategories, ...data.entries.map(e => e.category)])].map(category => <span key={category}><i style={{ background: categoryColors[category] || '#94a3b8' }} />{category}</span>)}</div><form className="settings-form inline" onSubmit={e => { e.preventDefault(); if (categoryName.trim()) { commit({ ...data, budgets: [...data.budgets, { id: id(), category: categoryName.trim(), limit: 1_000_000, period: monthKey(new Date()) }] }, 'Kategori dan anggaran dibuat'); setCategoryName(''); } }}><label>Kategori baru<input value={categoryName} onChange={e => setCategoryName(e.target.value)} placeholder="Nama kategori" maxLength={40} /></label><MotionButton className="button button-outline" type="submit">Tambah</MotionButton></form></div></div></>;
+  useEffect(() => setName(data.name), [data.name]);
+  return <><PageHeading eyebrow="PREFERENSI" title="Pengaturan" description="Sesuaikan pengalaman FinTrack untuk kebutuhan Anda." /><div className="settings-grid"><div className="card padded-card"><SectionHeading title="Profil" subtitle="Nama yang ditampilkan pada dasbor" /><form className="settings-form" onSubmit={e => { e.preventDefault(); if (name.trim()) commit({ ...data, name: name.trim() }, 'Profil diperbarui'); }}><label>Nama tampilan<input value={name} onChange={e => setName(e.target.value)} required maxLength={60} /></label><MotionButton className="button button-dark" type="submit">Simpan perubahan</MotionButton></form></div><div className="card padded-card"><SectionHeading title="Tampilan" subtitle="Pilih tema yang nyaman untuk Anda" /><div className="setting-toggle"><div><Moon size={19} /><span><strong>Mode gelap</strong><small>Warna lebih redup untuk malam hari</small></span></div><label className="switch" aria-label="Mode gelap"><input type="checkbox" checked={dark} onChange={e => setDark(e.target.checked)} /><span /></label></div></div><div className="card padded-card"><SectionHeading title="Data & Privasi" subtitle={serverMode ? 'Data tersimpan di akun Anda' : 'Mode demo menyimpan data hanya di browser ini'} /><p className="setting-description">{serverMode ? 'Sesi terlindungi cookie HTTP-only. Data disimpan dalam PostgreSQL.' : 'Data demo dapat hilang jika penyimpanan browser dibersihkan. Ekspor CSV sebelum berpindah perangkat.'}</p><MotionButton className="button button-outline" onClick={() => downloadCsv(data, data.entries)}><Download size={17} /> Ekspor semua transaksi</MotionButton>{serverMode && <MotionButton className="button button-outline logout-button" onClick={onLogout}><Power size={17} aria-hidden="true" /> Keluar</MotionButton>}</div><div className="card padded-card"><SectionHeading title="Backup & Pemulihan" subtitle="Cadangkan atau pulihkan seluruh data keuangan" /><BackupPanel data={data} theme={dark ? 'dark' : 'light'} disabled={saving || conflict} onRestore={onRestore} /></div><div className="card padded-card"><SectionHeading title="Kategori" subtitle="Kategori khusus untuk pencatatan Anda" /><div className="setting-categories">{[...new Set([...expenseCategories, ...incomeCategories, ...data.entries.map(e => e.category)])].map(category => <span key={category}><i style={{ background: categoryColors[category] || '#94a3b8' }} />{category}</span>)}</div><form className="settings-form inline" onSubmit={e => { e.preventDefault(); if (categoryName.trim()) { commit({ ...data, budgets: [...data.budgets, { id: id(), category: categoryName.trim(), limit: 1_000_000, period: monthKey(new Date()) }] }, 'Kategori dan anggaran dibuat'); setCategoryName(''); } }}><label>Kategori baru<input value={categoryName} onChange={e => setCategoryName(e.target.value)} placeholder="Nama kategori" maxLength={40} /></label><MotionButton className="button button-outline" type="submit">Tambah</MotionButton></form></div></div></>;
 }
 
 function EditorDialog({ editor, data, period, saving, opener, onClose, onSave }: { editor: Exclude<NonNullable<Editor>, { kind: 'investment-transfer' }>; data: FinanceData; period: Date; saving: boolean; opener: HTMLElement | null; onClose: () => void; onSave: (item: Entry | Wallet | Budget | Recurring, initialEntry?: Omit<Entry, 'id'>) => void }) {

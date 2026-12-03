@@ -1,7 +1,9 @@
 export type EntryType = 'income' | 'expense' | 'transfer';
 export type Wallet = { id: string; name: string; type: 'bank' | 'ewallet' | 'cash' | 'credit' | 'investment'; openingBalance: number; color: string; archived?: boolean; goal?: number; investmentAsset?: 'money' | 'gold'; preferredWalletId?: string };
 export type Entry = { id: string; type: EntryType; amount: number; walletId: string; targetWalletId?: string; category: string; title: string; note?: string; date: string; receipt?: string; investmentGrams?: number; investmentCostBasis?: number };
-export type Budget = { id: string; category: string; limit: number; title?: string; period?: string; startDate?: string; endDate?: string };
+export type Budget = { id: string; category: string; limit: number; title?: string; period?: string; startDate?: string; endDate?: string; repeatEveryDays?: 30 };
+type DateRange = { start: string; end: string };
+export const BUDGET_CYCLE_DAYS = 30;
 export type Recurring = { id: string; title: string; type: 'income' | 'expense'; amount: number; walletId: string; category: string; frequency: 'weekly' | 'monthly' | 'yearly'; nextDate: string; anchorDay?: number; active: boolean };
 export type FinanceData = { wallets: Wallet[]; entries: Entry[]; budgets: Budget[]; recurring: Recurring[]; name: string };
 export type InvestmentMovement = { investmentId: string; direction: 'deposit' | 'withdrawal' };
@@ -60,19 +62,45 @@ export function monthRange(key: string) {
 }
 
 // Anggaran lama tanpa tanggal tetap mengikuti bulan kalender.
-export const budgetRange = (budget: Budget) => budget.startDate && budget.endDate
-  ? { start: budget.startDate, end: budget.endDate }
-  : monthRange(budget.period || monthKey(new Date()));
+export function budgetRange(budget: Budget): DateRange {
+  if (budget.startDate && budget.repeatEveryDays) {
+    return { start: budget.startDate, end: addDays(budget.startDate, budget.repeatEveryDays - 1) };
+  }
+  if (budget.startDate && budget.endDate) return { start: budget.startDate, end: budget.endDate };
+  return monthRange(budget.period || monthKey(new Date()));
+}
 
-export const rangesOverlap = (a: { start: string; end: string }, b: { start: string; end: string }) => a.start <= b.end && b.start <= a.end;
+const rangesOverlap = (a: DateRange, b: DateRange) => a.start <= b.end && b.start <= a.end;
+
+export function budgetsOverlap(a: Budget, b: Budget) {
+  const first = budgetRange(a);
+  const second = budgetRange(b);
+  return (Boolean(a.repeatEveryDays) || first.end >= second.start) && (Boolean(b.repeatEveryDays) || second.end >= first.start);
+}
 
 export const budgetsForMonth = (data: FinanceData, date: Date) => {
   const month = monthRange(monthKey(date));
-  return data.budgets.filter(budget => rangesOverlap(budgetRange(budget), month));
+  return data.budgets.flatMap(budget => {
+    const range = budgetRange(budget);
+    const days = budget.repeatEveryDays;
+    if (!days) return rangesOverlap(range, month) ? [{ budget, range }] : [];
+
+    const firstCycle = Math.max(0, Math.floor((countDays(range.start, month.start) - 1) / days));
+    const cycles: { budget: Budget; range: DateRange }[] = [];
+    for (let start = addDays(range.start, firstCycle * days); start <= month.end; start = addDays(start, days)) {
+      cycles.push({ budget, range: { start, end: addDays(start, days - 1) } });
+    }
+    return cycles;
+  });
 };
 
-export function budgetSpent(data: FinanceData, budget: Budget): number {
-  const { start, end } = budgetRange(budget);
+export function budgetSnapshot(data: FinanceData, date: Date, now = new Date()) {
+  const key = monthKey(date);
+  const reference = key === monthKey(now) ? `${key}-${String(now.getDate()).padStart(2, '0')}` : monthRange(key).end;
+  return budgetsForMonth(data, date).filter(({ budget, range }) => !budget.repeatEveryDays || (range.start <= reference && range.end >= reference));
+}
+
+export function budgetSpent(data: FinanceData, budget: Budget, { start, end } = budgetRange(budget)): number {
   return data.entries.reduce((sum, entry) => entry.type === 'expense' && entry.category === budget.category && entry.date >= start && entry.date <= end ? sum + entry.amount : sum, 0);
 }
 export const categoryColors: Record<string, string> = {

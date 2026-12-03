@@ -1,4 +1,10 @@
-import { FinanceData, monthEntries, walletMarketValue, budgetsForMonth, budgetSpent, digitalWalletBalances } from './finance';
+import { FinanceData, monthEntries, walletMarketValue, budgetsForMonth, budgetSnapshot, budgetSpent, digitalWalletBalances } from './finance';
+
+export function budgetTotals(data: FinanceData, cycles: ReturnType<typeof budgetsForMonth>) {
+  const budgetLimit = cycles.reduce((sum, { budget }) => sum + budget.limit, 0);
+  const spending = cycles.reduce((sum, { budget, range }) => sum + budgetSpent(data, budget, range), 0);
+  return { budgetLimit, spending, budgetRemaining: budgetLimit - spending };
+}
 
 export function metrics(data: FinanceData, date: Date, goldPricePerGramIdr?: number) {
   const entries = monthEntries(data, date);
@@ -13,10 +19,8 @@ export function metrics(data: FinanceData, date: Date, goldPricePerGramIdr?: num
     if (wallet.type === 'cash') cashBalance += amount;
   }
   digitalBalance = digitalWalletBalances(data).reduce((sum, item) => sum + item.balance, 0);
-  const monthlyBudgets = budgetsForMonth(data, date);
-  const budgetLimit = monthlyBudgets.reduce((a, b) => a + b.limit, 0);
-  const spending = monthlyBudgets.reduce((a, b) => a + budgetSpent(data, b), 0);
-  return { entries, income, expense, balance, digitalBalance, cashBalance, budgetLimit, spending, budgetRemaining: budgetLimit - spending, savingsRate: income ? Math.round((income - expense) / income * 100) : 0 };
+  const budget = budgetTotals(data, budgetSnapshot(data, date));
+  return { entries, income, expense, balance, digitalBalance, cashBalance, ...budget, savingsRate: income ? Math.round((income - expense) / income * 100) : 0 };
 }
 
 export function byCategory(data: FinanceData, date: Date) {

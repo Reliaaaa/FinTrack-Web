@@ -35,6 +35,26 @@ test('route login langsung tidak melebar pada empat lebar layar', async ({ page 
   }
 });
 
+test('grafik sambutan bergerak singkat dan mengikuti preferensi kurangi gerakan', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.route('**/api/v1/bootstrap', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ configured: false }) }));
+  await page.goto('/login');
+  await expect(page.getByText('Contoh saldo gabungan')).toBeVisible();
+  const bars = page.locator('[data-welcome-bar]');
+  await expect(bars).toHaveCount(8);
+  const timing = await bars.evaluateAll(nodes => nodes.map(node => {
+    const { animationName, animationDelay, animationDuration } = getComputedStyle(node);
+    return { animationName, seconds: parseFloat(animationDelay) + parseFloat(animationDuration) };
+  }));
+  expect(timing.every(bar => bar.animationName !== 'none' && bar.seconds > 0 && bar.seconds < 0.3)).toBe(true);
+  expect(timing.at(-1)!.seconds).toBeGreaterThan(timing[0].seconds);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(bars.first()).toHaveCSS('animation-name', 'none');
+  await expect(bars.last()).toBeVisible();
+});
+
 test('login dan daftar akun ditawarkan saat layanan akun tersedia', async ({ page }) => {
   const accountId = '11111111-1111-4111-8111-111111111111';
   const data = { name: 'UI Akun', wallets: [], entries: [], budgets: [], recurring: [] };
@@ -88,7 +108,7 @@ test('kata sandi salah membuat kolom bergetar dan merah sampai diketik ulang', a
     await password.fill(`SalahSandi12${attempt}!`);
     await expect(password).not.toHaveAttribute('aria-invalid', 'true');
     await page.getByRole('button', { name: 'Masuk ke Dasbor' }).click();
-    await expect.poll(shake, { intervals: [20, 20, 20] }).toEqual([360]);
+    await expect.poll(shake, { intervals: [20, 20, 20] }).toEqual([260]);
     await expect(password).toHaveAttribute('aria-invalid', 'true');
   }
 });

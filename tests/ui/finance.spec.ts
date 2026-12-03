@@ -61,9 +61,9 @@ test('pemilih bulan dan tanggal memakai popover FinTrack', async ({ page }) => {
 
   await page.locator('.month-picker > button').click();
   await expect(page.getByRole('dialog', { name: 'Pilih bulan' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Bulan ini' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Kembali ke / })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Bulan ini' }).click();
+  await page.getByRole('button', { name: /^Kembali ke / }).click();
   await page.getByRole('button', { name: 'Dari tanggal' }).click();
   await expect(page.getByRole('dialog', { name: 'Pilih Dari tanggal' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Hari ini' })).toBeVisible();
@@ -350,6 +350,8 @@ test('anggaran tidak bercampur antarbulan', async ({ page }) => {
   await page.getByLabel('Pilih bulan').fill(previousMonth);
   await expect(page.getByText('Mulai dari satu kategori')).toBeVisible();
   await page.getByRole('button', { name: 'Buat anggaran' }).click();
+  await expect(page.getByLabel('Periode')).toHaveValue('cycle');
+  await page.getByLabel('Periode').selectOption('month');
   await page.getByLabel('Nominal rupiah').fill('300000');
   await page.getByRole('button', { name: 'Simpan Anggaran' }).click();
   await expect(page.locator('.budget-card')).toHaveCount(1);
@@ -439,7 +441,7 @@ test('simpanan dapat diisi dari bank dan ditarik ke e-wallet tanpa menghitungnya
   await expect(wealth.locator('.kpi-value')).toHaveText(originalWealth);
 });
 
-test('anggaran 30 hari berlaku lintas bulan', async ({ page }) => {
+test('anggaran 30 hari berlaku lintas bulan dan bisa diubah agar berulang', async ({ page }) => {
   await page.goto('/budgets');
   await page.getByLabel('Pilih bulan').fill('2027-01');
   await page.getByRole('button', { name: 'Buat anggaran' }).click();
@@ -458,4 +460,17 @@ test('anggaran 30 hari berlaku lintas bulan', async ({ page }) => {
   await expect(page.locator('.budget-card').getByRole('heading', { name: 'Uang makan 30 hari' })).toBeVisible();
   await page.getByLabel('Pilih bulan').fill('2027-03');
   await expect(page.locator('.budget-card')).toHaveCount(0);
+
+  await page.getByLabel('Pilih bulan').fill('2027-02');
+  await page.locator('.budget-card').getByRole('button', { name: 'Ubah' }).click();
+  await page.getByLabel('Periode').selectOption('cycle');
+  await expect(page.getByLabel('Tanggal mulai')).toHaveValue('2027-01-20');
+  await page.getByRole('button', { name: 'Simpan Anggaran' }).click();
+  await expect(page.locator('.budget-card')).toHaveCount(2);
+
+  await page.reload();
+  await page.getByLabel('Pilih bulan').fill('2027-03');
+  await expect(page.locator('.budget-card')).toHaveCount(2);
+  await expect(page.locator('.budget-card').first()).toContainText('Berulang setiap 30 hari');
+  await expect(page.locator('.budget-summary')).toContainText('600.000');
 });

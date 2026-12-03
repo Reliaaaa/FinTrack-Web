@@ -64,6 +64,7 @@
 
   .print-report h2 { margin: 0 0 4pt; font-size: 13pt; break-after: avoid; }
   .print-report-note { margin-bottom: 10pt; break-after: avoid; }
+  .print-report p { orphans: 2; widows: 2; }
   .print-report table { width: 100%; min-width: 0; table-layout: fixed; }
   .print-report .print-date { width: 16%; }
   .print-report .print-wallet { width: 20%; }

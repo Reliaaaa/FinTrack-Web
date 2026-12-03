@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BUDGET_CYCLE_DAYS, countDays, isFundingWallet } from '../lib/finance';
+import { MONTHLY_BUDGET_REPEAT_MARKER, countDays, isBudgetMonth, isFundingWallet } from '../lib/finance';
 const name = z.string().trim().min(1).max(100);
 const amount = z.number().finite().nonnegative().max(1_000_000_000_000);
 const id = z.string().min(1).max(100);
@@ -14,10 +14,10 @@ const budget = z.object({
   title: name.optional(),
   category: name,
   limit: amount.positive(),
-  period: z.string().regex(/^(19|20|21)\d{2}-(0[1-9]|1[0-2])$/).optional(),
+  period: z.string().refine(isBudgetMonth).optional(),
   startDate: date.optional(),
   endDate: date.optional(),
-  repeatEveryDays: z.literal(BUDGET_CYCLE_DAYS).optional(),
+  repeatEveryDays: z.literal(MONTHLY_BUDGET_REPEAT_MARKER).optional(),
 }).refine(value => {
   if (value.repeatEveryDays) return Boolean(value.startDate && !value.endDate && !value.period);
   return Boolean(value.startDate) === Boolean(value.endDate)

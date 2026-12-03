@@ -441,7 +441,8 @@ test('simpanan dapat diisi dari bank dan ditarik ke e-wallet tanpa menghitungnya
   await expect(wealth.locator('.kpi-value')).toHaveText(originalWealth);
 });
 
-test('anggaran 30 hari berlaku lintas bulan dan bisa diubah agar berulang', async ({ page }) => {
+test('rentang anggaran 30 hari bisa diubah menjadi anggaran bulanan berulang', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 15, 12));
   await page.goto('/budgets');
   await page.getByLabel('Pilih bulan').fill('2027-01');
   await page.getByRole('button', { name: 'Buat anggaran' }).click();
@@ -464,13 +465,66 @@ test('anggaran 30 hari berlaku lintas bulan dan bisa diubah agar berulang', asyn
   await page.getByLabel('Pilih bulan').fill('2027-02');
   await page.locator('.budget-card').getByRole('button', { name: 'Ubah' }).click();
   await page.getByLabel('Periode').selectOption('cycle');
-  await expect(page.getByLabel('Tanggal mulai')).toHaveValue('2027-01-20');
+  await expect(page.getByLabel('Bulan mulai')).toHaveValue('2027-01');
   await page.getByRole('button', { name: 'Simpan Anggaran' }).click();
-  await expect(page.locator('.budget-card')).toHaveCount(2);
+  await expect(page.locator('.budget-card')).toHaveCount(1);
 
   await page.reload();
   await page.getByLabel('Pilih bulan').fill('2027-03');
-  await expect(page.locator('.budget-card')).toHaveCount(2);
-  await expect(page.locator('.budget-card').first()).toContainText('Berulang setiap 30 hari');
-  await expect(page.locator('.budget-summary')).toContainText('600.000');
+  await expect(page.locator('.budget-card')).toHaveCount(1);
+  await expect(page.locator('.budget-card')).toContainText('Berulang setiap bulan');
+  await expect(page.locator('.budget-summary')).toContainText('300.000');
+});
+
+test('anggaran berulang mencakup seluruh bulan dengan satu kartu dan satu limit', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 844 });
+  await page.clock.setFixedTime(new Date(2026, 11, 15, 12));
+  const budget = { id: 'food', category: 'Makanan & Minuman', title: 'Uang makan', limit: 300000, startDate: '2026-12-01', repeatEveryDays: 30 };
+  const base = { type: 'expense', walletId: 'cash', category: budget.category, title: 'Makan' };
+  const entries = [
+    { date: '2026-11-30', amount: 100000 },
+    { date: '2026-12-01', amount: 20000 },
+    { date: '2026-12-31', amount: 40000 },
+    { date: '2027-01-01', amount: 50000 },
+    { date: '2027-01-31', amount: 80000 },
+    { date: '2027-02-01', amount: 90000 },
+    { date: '2027-02-28', amount: 120000 },
+    { date: '2027-03-01', amount: 110000 },
+  ].map((entry, index) => ({ ...base, ...entry, id: `meal-${index}` }));
+  const data = {
+    name: 'Tester',
+    wallets: [{ id: 'cash', name: 'Tunai', type: 'cash', openingBalance: 500000, color: '#10b981' }],
+    entries,
+    budgets: [budget],
+    recurring: [],
+  };
+  await page.route('**/api/v1/bootstrap', route => route.fulfill({
+    json: { configured: true, user: { id: 'qa-user', name: 'Tester' }, version: '1', data },
+  }));
+  await page.goto('/budgets');
+
+  const month = page.getByLabel('Pilih bulan');
+  const card = page.locator('.budget-card');
+  const summary = page.locator('.budget-summary');
+  const summaryProgress = summary.getByRole('progressbar');
+  async function expectMonth(range: string, spent: number, remaining: string) {
+    await expect(card).toHaveCount(1);
+    await expect(card.getByRole('heading', { name: budget.title })).toBeVisible();
+    await expect(card.getByRole('combobox')).toHaveCount(0);
+    await expect(card.locator('.budget-range')).toHaveText(`${range} · Berulang setiap bulan`);
+    await expect(card.getByRole('progressbar')).toHaveAttribute('aria-valuenow', String(spent));
+    await expect(summaryProgress).toHaveAttribute('aria-valuenow', String(spent));
+    await expect(summaryProgress).toHaveAttribute('aria-valuemax', String(budget.limit));
+    await expect(summary.getByText('Sisa tersedia', { exact: true }).locator('..')).toContainText(remaining);
+  }
+
+  await expect(month).toHaveValue('2026-12');
+  await expectMonth('1 Des 2026 sampai 31 Des 2026', 60000, '240.000');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await month.fill('2027-01');
+  await expectMonth('1 Jan 2027 sampai 31 Jan 2027', 130000, '170.000');
+  await month.fill('2027-02');
+  await expectMonth('1 Feb 2027 sampai 28 Feb 2027', 210000, '90.000');
+  await month.fill('2026-11');
+  await expect(card).toHaveCount(0);
 });

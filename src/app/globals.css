@@ -602,6 +602,22 @@ button:not(:disabled):active, summary:active { scale: .97; }
 }
 
 .budget-range { display: block; margin: 4px 0 8px; color: var(--muted); font-size: 12px; }
+.budget-cycle-picker {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.budget-cycle-picker select {
+  min-height: 44px;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+}
 .budget-duration { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .budget-duration .button { min-height: 44px; }
 .budget-name { overflow-wrap: anywhere; }

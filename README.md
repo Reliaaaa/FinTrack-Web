@@ -48,7 +48,7 @@ Pisahkan saldo rekening bank, e-wallet, tunai, dan kartu kredit. Arsipkan dompet
 <td width="50%" valign="top">
 
 ### 🎯 Anggaran
-Atur batas yang berulang otomatis setiap 30 hari dari tanggal mulai, atau pilih satu bulan kalender maupun rentang tanggal sekali pakai. Sisa anggaran dimulai ulang pada setiap siklus. Pemilih bulan menampilkan siklus yang bersinggungan dengan bulan tersebut. Status berubah saat pemakaian mencapai 80% dan 100%.
+Atur batas yang berulang otomatis setiap 30 hari dari tanggal mulai, atau pilih satu bulan kalender maupun rentang tanggal sekali pakai. Sisa anggaran dimulai ulang pada setiap siklus. Setiap anggaran berulang tampil dalam satu kartu. Jika beberapa siklus bersinggungan dengan bulan terpilih, pilih rentangnya di kartu untuk melihat pemakaian dan sisa pagu pada siklus itu. Status berubah saat pemakaian mencapai 80% dan 100%.
 
 </td>
 </tr>

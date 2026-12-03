@@ -466,11 +466,62 @@ test('anggaran 30 hari berlaku lintas bulan dan bisa diubah agar berulang', asyn
   await page.getByLabel('Periode').selectOption('cycle');
   await expect(page.getByLabel('Tanggal mulai')).toHaveValue('2027-01-20');
   await page.getByRole('button', { name: 'Simpan Anggaran' }).click();
-  await expect(page.locator('.budget-card')).toHaveCount(2);
+  await expect(page.locator('.budget-card')).toHaveCount(1);
 
   await page.reload();
   await page.getByLabel('Pilih bulan').fill('2027-03');
-  await expect(page.locator('.budget-card')).toHaveCount(2);
-  await expect(page.locator('.budget-card').first()).toContainText('Berulang setiap 30 hari');
-  await expect(page.locator('.budget-summary')).toContainText('600.000');
+  await expect(page.locator('.budget-card')).toHaveCount(1);
+  await expect(page.locator('.budget-card')).toContainText('Berulang setiap 30 hari');
+  await expect(page.locator('.budget-summary')).toContainText('300.000');
+});
+
+test('anggaran berulang tampil satu kali saat dua siklus bersinggungan dengan satu bulan', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 844 });
+  await page.clock.setFixedTime(new Date(2026, 11, 15, 12));
+  const budget = { id: 'food', category: 'Makanan & Minuman', title: 'Uang makan', limit: 300000, startDate: '2026-12-01', repeatEveryDays: 30 };
+  const base = { type: 'expense', walletId: 'cash', category: budget.category, title: 'Makan' };
+  const entries = [
+    { date: '2026-12-30', amount: 20000 },
+    { date: '2026-12-31', amount: 40000 },
+    { date: '2027-01-29', amount: 50000 },
+    { date: '2027-01-30', amount: 80000 },
+  ].map((entry, index) => ({ ...base, ...entry, id: `meal-${index}` }));
+  const data = {
+    name: 'Tester',
+    wallets: [{ id: 'cash', name: 'Tunai', type: 'cash', openingBalance: 500000, color: '#10b981' }],
+    entries,
+    budgets: [budget],
+    recurring: [],
+  };
+  await page.route('**/api/v1/bootstrap', route => route.fulfill({
+    json: { configured: true, user: { id: 'qa-user', name: 'Tester' }, version: '1', data },
+  }));
+  await page.goto('/budgets');
+
+  const month = page.getByLabel('Pilih bulan');
+  const card = page.locator('.budget-card');
+  const cycle = card.getByLabel('Siklus anggaran Uang makan');
+  const summaryProgress = page.locator('.budget-summary').getByRole('progressbar');
+  async function expectCycle(start: string, range: string, spent: number) {
+    await expect(card).toHaveCount(1);
+    await expect(card.getByRole('heading', { name: budget.title })).toBeVisible();
+    await expect(cycle).toHaveValue(start);
+    await expect(card.locator('.budget-range')).toHaveText(`${range} · Berulang setiap 30 hari`);
+    await expect(card.getByRole('progressbar')).toHaveAttribute('aria-valuenow', String(spent));
+    await expect(summaryProgress).toHaveAttribute('aria-valuenow', String(spent));
+    await expect(summaryProgress).toHaveAttribute('aria-valuemax', String(budget.limit));
+  }
+
+  await expect(month).toHaveValue('2026-12');
+  await expectCycle('2026-12-01', '1 Des 2026 sampai 30 Des 2026', 20000);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await cycle.selectOption('2026-12-31');
+  await expectCycle('2026-12-31', '31 Des 2026 sampai 29 Jan 2027', 90000);
+  await cycle.selectOption('2026-12-01');
+  await expectCycle('2026-12-01', '1 Des 2026 sampai 30 Des 2026', 20000);
+  await month.fill('2027-01');
+  await expectCycle('2026-12-31', '31 Des 2026 sampai 29 Jan 2027', 90000);
+  await page.clock.setFixedTime(new Date(2026, 11, 31, 12));
+  await month.fill('2026-12');
+  await expectCycle('2026-12-31', '31 Des 2026 sampai 29 Jan 2027', 90000);
 });

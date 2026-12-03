@@ -78,26 +78,23 @@ export function budgetsOverlap(a: Budget, b: Budget) {
   return (Boolean(a.repeatEveryDays) || first.end >= second.start) && (Boolean(b.repeatEveryDays) || second.end >= first.start);
 }
 
-export const budgetsForMonth = (data: FinanceData, date: Date) => {
-  const month = monthRange(monthKey(date));
-  return data.budgets.flatMap(budget => {
-    const range = budgetRange(budget);
-    const days = budget.repeatEveryDays;
-    if (!days) return rangesOverlap(range, month) ? [{ budget, range }] : [];
-
-    const firstCycle = Math.max(0, Math.floor((countDays(range.start, month.start) - 1) / days));
-    const cycles: { budget: Budget; range: DateRange }[] = [];
-    for (let start = addDays(range.start, firstCycle * days); start <= month.end; start = addDays(start, days)) {
-      cycles.push({ budget, range: { start, end: addDays(start, days - 1) } });
-    }
-    return cycles;
-  });
-};
-
-export function budgetSnapshot(data: FinanceData, date: Date, now = new Date()) {
+export function budgetsForMonth(data: FinanceData, date: Date, now = new Date()) {
   const key = monthKey(date);
-  const reference = key === monthKey(now) ? `${key}-${String(now.getDate()).padStart(2, '0')}` : monthRange(key).end;
-  return budgetsForMonth(data, date).filter(({ budget, range }) => !budget.repeatEveryDays || (range.start <= reference && range.end >= reference));
+  const month = monthRange(key);
+  const reference = key === monthKey(now) ? `${key}-${String(now.getDate()).padStart(2, '0')}` : month.start;
+  return data.budgets.flatMap(budget => {
+    const initial = budgetRange(budget);
+    const days = budget.repeatEveryDays;
+    if (!days) return rangesOverlap(initial, month) ? [{ budget, range: initial, ranges: [initial] }] : [];
+
+    const firstCycle = Math.max(0, Math.floor((countDays(initial.start, month.start) - 1) / days));
+    const ranges: DateRange[] = [];
+    for (let start = addDays(initial.start, firstCycle * days); start <= month.end; start = addDays(start, days)) {
+      ranges.push({ start, end: addDays(start, days - 1) });
+    }
+    const range = ranges.find(range => range.start <= reference && range.end >= reference) ?? ranges[0];
+    return range ? [{ budget, range, ranges }] : [];
+  });
 }
 
 export function budgetSpent(data: FinanceData, budget: Budget, { start, end } = budgetRange(budget)): number {

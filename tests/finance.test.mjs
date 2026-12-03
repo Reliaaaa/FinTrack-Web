@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { seedData, addDays, budgetSnapshot, budgetSpent, budgetsForMonth, budgetsOverlap, countDays, digitalWalletBalances, goldHoldingGrams, walletBalance, walletMarketValue, nextOccurrence } from '../src/lib/finance.ts';
+import { seedData, addDays, budgetSpent, budgetsForMonth, budgetsOverlap, countDays, digitalWalletBalances, goldHoldingGrams, walletBalance, walletMarketValue, nextOccurrence } from '../src/lib/finance.ts';
 import { createFinanceBackup, parseFinanceBackup } from '../src/lib/backup.ts';
 import { byCategoryForMonths, cashflow, entriesForMonths, metrics } from '../src/lib/metrics.ts';
 import { financeSchema } from '../src/server/validation.ts';
@@ -206,14 +206,17 @@ test('anggaran berulang mengatur ulang belanja setiap 30 hari kalender sejak tan
 
   assert.equal(budgetsForMonth(data, new Date(2028, 0, 1)).length, 0);
   const march = new Date(2028, 2, 1);
-  const cycles = budgetsForMonth(data, march);
-  assert.deepEqual(cycles.map(({ range }) => range), [
-    { start: '2028-02-15', end: '2028-03-15' },
-    { start: '2028-03-16', end: '2028-04-14' },
+  const first = { start: '2028-02-15', end: '2028-03-15' };
+  const second = { start: '2028-03-16', end: '2028-04-14' };
+  assert.deepEqual(budgetsForMonth(data, march, new Date(2028, 2, 15)), [
+    { budget, range: first, ranges: [first, second] },
   ]);
-  assert.deepEqual(cycles.map(({ range }) => budgetSpent(data, budget, range)), [6, 24]);
-  assert.equal(budgetSnapshot(data, march, new Date(2028, 2, 15))[0].range.start, '2028-02-15');
-  assert.equal(budgetSnapshot(data, march, new Date(2028, 2, 16))[0].range.start, '2028-03-16');
+  assert.deepEqual(budgetsForMonth(data, march, new Date(2028, 2, 16)), [
+    { budget, range: second, ranges: [first, second] },
+  ]);
+  assert.deepEqual([first, second].map(range => budgetSpent(data, budget, range)), [6, 24]);
+  assert.deepEqual(budgetsForMonth(data, march, new Date(2028, 3, 15))[0].range, first);
+  assert.deepEqual(budgetsForMonth(data, new Date(2028, 1, 1), new Date(2028, 1, 3))[0].range, first);
   assert.equal(metrics(data, march).budgetLimit, 90);
   assert.equal(budgetsOverlap(budget, { ...budget, repeatEveryDays: undefined, startDate: undefined, period: '2028-01' }), false);
   assert.equal(budgetsOverlap(budget, { ...budget, repeatEveryDays: undefined, startDate: undefined, period: '2028-06' }), true);

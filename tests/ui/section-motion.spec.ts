@@ -32,6 +32,34 @@ test('navigasi ponsel dan indikator anggaran langsung tampil pada reduced motion
   await expect.poll(() => fill.evaluate(element => parseFloat(getComputedStyle(element).transitionDuration))).toBeLessThan(.001);
 });
 
+test('grafik dasbor bergerak singkat saat periode berganti dan mengikuti preferensi gerak', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 15, 12));
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+
+  const charts = page.locator('.dashboard-chart-grid');
+  const bar = charts.locator('.recharts-bar-rectangle .recharts-rectangle').first();
+  const ring = charts.locator('.donut-ring');
+  await expect(bar).toHaveCSS('animation-name', 'dashboard-bar-rise');
+  await expect(bar).toHaveCSS('animation-duration', '0.24s');
+  await expect(ring).toHaveCSS('animation-name', 'dashboard-donut-enter');
+  await ring.evaluate(element => element.setAttribute('data-initial-ring', ''));
+
+  await page.locator('.month-picker > button').click();
+  await page.getByRole('dialog', { name: 'Pilih bulan' }).getByRole('button', { name: 'Nov', exact: true }).click();
+  await expect(charts.getByText('November 2026', { exact: true })).toBeVisible();
+  await expect(charts.locator('[data-initial-ring]')).toHaveCount(0);
+  await expect(bar).toHaveCSS('animation-name', 'dashboard-bar-rise');
+  await expect(ring).toHaveCSS('animation-duration', '0.18s');
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(bar).toHaveCSS('animation-name', 'none');
+  await expect(ring).toHaveCSS('animation-name', 'none');
+  await page.emulateMedia({ media: 'print', reducedMotion: 'no-preference' });
+  await expect(bar).toHaveCSS('animation-name', 'none');
+  await expect(ring).toHaveCSS('animation-name', 'none');
+});
+
 test('transisi mati selama tema berganti lalu aktif lagi', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.dashboard-overview')).toBeVisible();

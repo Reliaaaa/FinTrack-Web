@@ -512,6 +512,7 @@ function Dashboard({ data, current, categories, trend, period, open, go, goldPri
   goldPricePerGramIdr?: number;
 }) {
   const budgets = budgetSnapshot(data, period);
+  const periodKey = monthKey(period);
   const recent = [...data.entries].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 2);
   const upcoming = data.recurring
     .filter(item => item.active && item.type === 'expense')
@@ -604,7 +605,7 @@ function Dashboard({ data, current, categories, trend, period, open, go, goldPri
         <SectionHeading title="Pengeluaran per Kategori" subtitle={monthLabel(period)} />
         {visibleCategories.length ? <div className="donut-layout">
           <div className="donut-wrap">
-            <div className="donut-ring" aria-hidden="true" style={{ background: 'conic-gradient(' + segments.join(',') + ')' }} />
+            <div key={periodKey} className="donut-ring" aria-hidden="true" style={{ background: 'conic-gradient(' + segments.join(',') + ')' }} />
             <div className="donut-center"><span>Total belanja</span><strong>{compact(current.expense)}</strong></div>
           </div>
           <div className="category-legend">
@@ -625,8 +626,8 @@ function Dashboard({ data, current, categories, trend, period, open, go, goldPri
               <XAxis dataKey="name" tickLine={false} axisLine={false} tick={{ fill: 'var(--muted)', fontSize: 11 }} />
               <YAxis tickLine={false} axisLine={false} tickFormatter={rupiahAxisTick} width="auto" tick={{ fill: 'var(--muted)', fontSize: 10 }} />
               <Tooltip content={<ChartTip />} cursor={{ fill: 'var(--hover)' }} />
-              <Bar isAnimationActive={false} dataKey="pemasukan" name="Pemasukan" fill="var(--chart-income)" radius={[5, 5, 0, 0]} maxBarSize={24} />
-              <Bar isAnimationActive={false} dataKey="pengeluaran" name="Pengeluaran" fill="var(--chart-expense)" radius={[5, 5, 0, 0]} maxBarSize={24} />
+              <Bar key={`income-${periodKey}`} isAnimationActive={false} dataKey="pemasukan" name="Pemasukan" fill="var(--chart-income)" radius={[5, 5, 0, 0]} maxBarSize={24} />
+              <Bar key={`expense-${periodKey}`} isAnimationActive={false} dataKey="pengeluaran" name="Pengeluaran" fill="var(--chart-expense)" radius={[5, 5, 0, 0]} maxBarSize={24} />
             </BarChart>
           </ResponsiveContainer>
         </div>

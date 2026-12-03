@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Activity, ArrowDownLeft, ArrowDownRight, ArrowLeftRight, ArrowRight, ArrowUpRight, Banknote, BarChart3, Bell, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, CreditCard, Download, FileText, Filter, LayoutDashboard, Moon, Plus, Power, PiggyBank, Repeat2, Search, Settings, ShieldCheck, Smartphone, Sun, Target, Trash2, TrendingUp, Wallet as WalletIcon, X, type LucideIcon } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Budget, categoryColors, digitalWalletBalances, Entry, EntryType, expenseCategories, FinanceData, incomeCategories, investmentMovement, InvestmentMovement, monthKey, budgetsForMonth, addDays, budgetRange, budgetSpent, countDays, monthRange, rangesOverlap, newFinanceData, Recurring, seedData, Wallet, walletBalance, walletMarketValue, isDigitalWallet } from '@/lib/finance';
+import { Budget, BUDGET_CYCLE_DAYS, budgetsOverlap, categoryColors, digitalWalletBalances, Entry, EntryType, expenseCategories, FinanceData, incomeCategories, investmentMovement, InvestmentMovement, monthKey, budgetsForMonth, budgetSnapshot, addDays, budgetRange, budgetSpent, countDays, monthRange, newFinanceData, Recurring, seedData, Wallet, walletBalance, walletMarketValue, isDigitalWallet } from '@/lib/finance';
 import { fetchGoldQuote, GoldQuoteError, type GoldQuote } from '@/lib/gold';
-import { byCategory, cashflow, byCategoryForDateRange, cashflowForDateRange, dateRangeDayCount, dateRangeMonthCount, entriesForDateRange, metrics, previousDateRange, type ReportDateRange } from '@/lib/metrics';
+import { byCategory, cashflow, byCategoryForDateRange, cashflowForDateRange, dateRangeDayCount, dateRangeMonthCount, entriesForDateRange, metrics, previousDateRange, type ReportDateRange, budgetTotals } from '@/lib/metrics';
 import { compact, dateLabel, monthLabel, rupiah, rupiahAxisTick } from '@/lib/format';
 import { download, downloadCsv, downloadIcs, downloadXlsx, transactionTotals } from '@/lib/export';
 import { MotionButton, RollingLabel } from './MotionButton';
@@ -17,6 +17,8 @@ import { EditorModal } from './EditorModal';
 import { LogoutDialog } from './LogoutDialog';
 import { GoalBar, InvestmentTransferDialog, SavingsCards } from './Investments';
 import { BackupPanel } from './BackupPanel';
+import { AuthWelcome } from './AuthWelcome';
+import authStyles from './AuthWelcome.module.css';
 
 type Tab = 'dashboard' | 'transactions' | 'wallets' | 'investments' | 'budgets' | 'recurring' | 'reports' | 'settings';
 type Editor = { kind: 'transaction'; item?: Entry } | { kind: 'wallet'; item?: Wallet; investment?: boolean } | ({ kind: 'investment-transfer'; item?: Entry } & InvestmentMovement) | { kind: 'budget'; item?: Budget } | { kind: 'recurring'; item?: Recurring } | null;
@@ -426,7 +428,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
   {checkingSession && <div className="loading-screen" role="status">Memeriksa sesi akun…</div>}
   <div className="app-shell" style={checkingSession ? { display: 'none' } : undefined}>
     <div className="main-column">
-      <header className="topbar"><div className="topbar-left"><MotionButton className="topbar-brand" onClick={() => setTab('dashboard')} aria-label="FinTrack, buka dasbor"><span className="logo-mark"><TrendingUp size={20} strokeWidth={2.4} aria-hidden="true" /></span>FinTrack</MotionButton><span className="topbar-divider" aria-hidden="true" /><span className="topbar-title">{nav.find(n => n.id === tab)?.label}</span>{saving && <span className="status-pill blue" role="status">Menyimpan…</span>}</div><div className="topbar-actions"><MonthPicker period={period} onChange={setPeriod} /><MotionButton className="icon-button" aria-label={dark ? 'Aktifkan tema terang' : 'Aktifkan tema gelap'} onClick={() => setDark(!dark)}>{dark ? <Sun size={19} /> : <Moon size={19} />}</MotionButton><MotionButton className="icon-button notification" aria-label="Lihat anggaran" onClick={() => setTab('budgets')}><Bell size={19} />{budgetsForMonth(data, period).some(b => budgetSpent(data, b) >= b.limit * .8) && <i />}</MotionButton><a className="icon-button topbar-help" href="https://github.com/Reliaaaa/FinTrack-Web#readme" target="_blank" rel="noreferrer" aria-label="Lihat panduan"><CircleHelp size={19} aria-hidden="true" /></a><MotionButton className="avatar header-avatar" type="button" onClick={() => setTab('settings')} aria-label="Buka pengaturan">{data.name.charAt(0).toUpperCase()}</MotionButton>{serverMode && <MotionButton type="button" className="button header-logout" aria-label="Keluar" onClick={() => setConfirmLogout(true)}><Power size={18} aria-hidden="true" /> Keluar</MotionButton>}</div></header>
+      <header className="topbar"><div className="topbar-left"><MotionButton className="topbar-brand" onClick={() => setTab('dashboard')} aria-label="FinTrack, buka dasbor"><span className="logo-mark"><TrendingUp size={20} strokeWidth={2.4} aria-hidden="true" /></span>FinTrack</MotionButton><span className="topbar-divider" aria-hidden="true" /><span className="topbar-title">{nav.find(n => n.id === tab)?.label}</span>{saving && <span className="status-pill blue" role="status">Menyimpan…</span>}</div><div className="topbar-actions"><MonthPicker period={period} onChange={setPeriod} /><MotionButton className="icon-button" aria-label={dark ? 'Aktifkan tema terang' : 'Aktifkan tema gelap'} onClick={() => setDark(!dark)}>{dark ? <Sun size={19} /> : <Moon size={19} />}</MotionButton><MotionButton className="icon-button notification" aria-label="Lihat anggaran" onClick={() => setTab('budgets')}><Bell size={19} />{budgetSnapshot(data, period).some(({ budget, range }) => budgetSpent(data, budget, range) >= budget.limit * .8) && <i />}</MotionButton><a className="icon-button topbar-help" href="https://github.com/Reliaaaa/FinTrack-Web#readme" target="_blank" rel="noreferrer" aria-label="Lihat panduan"><CircleHelp size={19} aria-hidden="true" /></a><MotionButton className="avatar header-avatar" type="button" onClick={() => setTab('settings')} aria-label="Buka pengaturan">{data.name.charAt(0).toUpperCase()}</MotionButton>{serverMode && <MotionButton type="button" className="button header-logout" aria-label="Keluar" onClick={() => setConfirmLogout(true)}><Power size={18} aria-hidden="true" /> Keluar</MotionButton>}</div></header>
       <main className="content">
         {!serverMode && <div className="demo-banner" role={serviceIssue ? 'alert' : undefined}>
           <ShieldCheck size={17} />
@@ -452,7 +454,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
               goldQuoteError={goldQuoteError}
             />
           </>}
-          {tab === 'budgets' && <Budgets data={data} current={current} period={period} open={openEditor} commit={commit} />}
+          {tab === 'budgets' && <Budgets data={data} period={period} open={openEditor} commit={commit} />}
           {tab === 'recurring' && <RecurringPage data={data} open={openEditor} commit={commit} serverMode={serverMode} />}
           {tab === 'reports' && <Reports data={data} period={period} range={reportRange} entries={reportEntries} onRangeChange={setReportRange} onExportError={() => showToast('Gagal menyiapkan file Excel. Coba lagi.')} />}
           {tab === 'settings' && <SettingsPage data={data} dark={dark} setDark={setDark} commit={commit} serverMode={serverMode} saving={saving} conflict={conflict} onRestore={restoreBackup} onLogout={() => setConfirmLogout(true)} />}
@@ -494,9 +496,9 @@ function DashboardCard({ label, value, icon: Icon, detail, primary, tone }: {
   </div>;
 }
 
-function budgetRangeLabel(budget: Budget) {
-  const { start, end } = budgetRange(budget);
-  return `${dateLabel(start)} sampai ${dateLabel(end)} · ${countDays(start, end)} hari`;
+function budgetRangeLabel(budget: Budget, { start, end } = budgetRange(budget)) {
+  const duration = budget.repeatEveryDays ? 'Berulang setiap 30 hari' : `${countDays(start, end)} hari`;
+  return `${dateLabel(start)} sampai ${dateLabel(end)} · ${duration}`;
 }
 
 function Dashboard({ data, current, categories, trend, period, open, go, goldPricePerGramIdr }: {
@@ -509,7 +511,7 @@ function Dashboard({ data, current, categories, trend, period, open, go, goldPri
   go: (tab: Tab) => void;
   goldPricePerGramIdr?: number;
 }) {
-  const budgets = budgetsForMonth(data, period);
+  const budgets = budgetSnapshot(data, period);
   const recent = [...data.entries].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 2);
   const upcoming = data.recurring
     .filter(item => item.active && item.type === 'expense')
@@ -645,13 +647,13 @@ function Dashboard({ data, current, categories, trend, period, open, go, goldPri
       <div className="card padded-card">
         <SectionHeading title="Status Anggaran" action={<MotionButton className="text-link" onClick={() => go('budgets')}>Kelola <ArrowRight size={14} /></MotionButton>} />
         {budgets.length ? <div className="budget-mini-list">
-          {budgets.slice(0, 3).map(budget => {
-            const spent = budgetSpent(data, budget);
+          {budgets.slice(0, 3).map(({ budget, range }) => {
+            const spent = budgetSpent(data, budget, range);
             const percent = Math.round(spent / budget.limit * 100);
-            return <div className="budget-mini" key={budget.id}>
+            return <div className="budget-mini" key={`${budget.id}-${range.start}`}>
               <div className="budget-title"><span>{budget.title || budget.category}</span><strong className={percent >= 80 ? 'warning-text' : ''}>{percent}%</strong></div>
               <BudgetBar spent={spent} limit={budget.limit} />
-              {budget.startDate && <small className="budget-range">{budgetRangeLabel(budget)}</small>}
+              {budget.startDate && <small className="budget-range">{budgetRangeLabel(budget, range)}</small>}
             </div>;
           })}
         </div> : <Empty title="Belum ada anggaran" detail="Tetapkan batas belanja untuk mulai memantau." action={<MotionButton className="button button-dark" onClick={() => open({ kind: 'budget' })}>Atur anggaran</MotionButton>} />}
@@ -679,7 +681,7 @@ function MonthPicker({ period, onChange }: { period: Date; onChange: (period: Da
   const [open, setOpen] = useState(false);
   const [year, setYear] = useState(period.getFullYear());
   const value = `${period.getFullYear()}-${String(period.getMonth() + 1).padStart(2, '0')}`;
-  return <div className="month-picker"><input className="period-native-input" type="month" aria-label="Pilih bulan" value={value} onChange={event => { if (!event.target.value) return; const [nextYear, nextMonth] = event.target.value.split('-').map(Number); onChange(new Date(nextYear, nextMonth - 1, 1)); setYear(nextYear); }} /><button type="button" className="period-select" aria-expanded={open} onClick={() => setOpen(!open)}><CalendarDays size={16} aria-hidden="true" /><span>{monthLabel(period)}</span><ChevronDown size={14} /></button>{open && <div className="month-popover" role="dialog" aria-label="Pilih bulan"><div className="calendar-head"><MotionButton type="button" aria-label="Tahun sebelumnya" onClick={() => setYear(year - 1)}><ChevronLeft size={16} /></MotionButton><strong>{year}</strong><MotionButton type="button" aria-label="Tahun berikutnya" onClick={() => setYear(year + 1)}><ChevronRight size={16} /></MotionButton></div><div className="month-grid">{monthNames.map((month, index) => <MotionButton type="button" className={period.getFullYear() === year && period.getMonth() === index ? 'selected' : ''} key={month} onClick={() => { onChange(new Date(year, index, 1)); setOpen(false); }}>{month.slice(0, 3)}</MotionButton>)}</div><div className="calendar-actions"><MotionButton type="button" onClick={() => { const today = new Date(); onChange(new Date(today.getFullYear(), today.getMonth(), 1)); setYear(today.getFullYear()); setOpen(false); }}>Bulan ini</MotionButton></div></div>}</div>;
+  return <div className="month-picker"><input className="period-native-input" type="month" aria-label="Pilih bulan" value={value} onChange={event => { if (!event.target.value) return; const [nextYear, nextMonth] = event.target.value.split('-').map(Number); onChange(new Date(nextYear, nextMonth - 1, 1)); setYear(nextYear); }} /><button type="button" className="period-select" aria-expanded={open} onClick={() => setOpen(!open)}><CalendarDays size={16} aria-hidden="true" /><span>{monthLabel(period)}</span><ChevronDown size={14} /></button>{open && <div className="month-popover" role="dialog" aria-label="Pilih bulan"><div className="calendar-head"><MotionButton type="button" aria-label="Tahun sebelumnya" onClick={() => setYear(year - 1)}><ChevronLeft size={16} /></MotionButton><strong>{year}</strong><MotionButton type="button" aria-label="Tahun berikutnya" onClick={() => setYear(year + 1)}><ChevronRight size={16} /></MotionButton></div><div className="month-grid">{monthNames.map((month, index) => <MotionButton type="button" className={period.getFullYear() === year && period.getMonth() === index ? 'selected' : ''} key={month} onClick={() => { onChange(new Date(year, index, 1)); setOpen(false); }}>{month.slice(0, 3)}</MotionButton>)}</div><div className="calendar-actions"><MotionButton type="button" onClick={() => { const today = new Date(); onChange(new Date(today.getFullYear(), today.getMonth(), 1)); setYear(today.getFullYear()); setOpen(false); }}>Kembali ke {monthLabel(new Date())}</MotionButton></div></div>}</div>;
 }
 
 function TransactionFilterPanel({ data, wallet, setWallet, type, setType, categoryFilter, setCategoryFilter, startDate, setStartDate, endDate, setEndDate, entries }: {
@@ -735,10 +737,53 @@ function Wallets({ data, open, remove, commit }: { data: FinanceData; open: (edi
   return <><PageHeading eyebrow="SUMBER DANA" title="Dompet & Akun" description="Semua saldo Anda, tersusun dalam satu tempat." action={<MotionButton className="button button-dark" onClick={() => open({ kind: 'wallet' })}><Plus size={18} /> Tambah Dompet</MotionButton>} /><div className="wallet-summary card"><div><span>Total saldo gabungan</span><strong>{rupiah(active.reduce((a, w) => a + walletBalance(data, w.id), 0))}</strong><small>Dari {active.length} dompet aktif</small></div><div className="wallet-summary-icon"><WalletIcon size={29} /></div></div><div className="wallet-grid">{active.map((wallet, index) => <div className={`wallet-card card ${index === 0 ? 'featured' : ''}`} key={wallet.id}><div className="wallet-card-top"><span className="wallet-card-icon" style={{ color: wallet.color }}><CreditCard size={21} /></span><span className="wallet-type">{wallet.type === 'bank' ? 'REKENING BANK' : wallet.type === 'ewallet' ? 'E-WALLET' : wallet.type === 'credit' ? 'KARTU KREDIT' : 'TUNAI'}</span></div><div><h2>{wallet.name}</h2><span>Saldo saat ini</span><strong>{rupiah(walletBalance(data, wallet.id))}</strong></div><div className="wallet-card-actions"><MotionButton onClick={() => open({ kind: 'wallet', item: wallet })}>Ubah</MotionButton><MotionButton onClick={() => commit({ ...data, wallets: data.wallets.map(w => w.id === wallet.id ? { ...w, archived: true } : w) }, 'Dompet diarsipkan')}>Arsipkan</MotionButton><MotionButton className="delete" onClick={() => remove(wallet)}>Hapus</MotionButton></div></div>)}<MotionButton className="add-wallet-card" onClick={() => open({ kind: 'wallet' })}><span><Plus size={24} /></span><strong><RollingLabel>Tambah Dompet Baru</RollingLabel></strong><small>Pisahkan dana sesuai kebutuhan</small></MotionButton></div>{wallets.some(w => w.archived) && <div className="archived-section"><h2>Dompet diarsipkan</h2>{wallets.filter(w => w.archived).map(w => <div className="archived-row" key={w.id}><span>{w.name}</span><MotionButton onClick={() => commit({ ...data, wallets: data.wallets.map(x => x.id === w.id ? { ...x, archived: false } : x) }, 'Dompet diaktifkan')}>Aktifkan kembali</MotionButton></div>)}</div>}</>;
 }
 
-function Budgets({ data, current, period, open, commit }: { data: FinanceData; current: ReturnType<typeof metrics>; period: Date; open: (editor: Editor) => void; commit: (next: FinanceData, message: string) => void }) {
-  const monthlyBudgets = budgetsForMonth(data, period);
-  const used = current.spending;
-  return <><PageHeading eyebrow="RENCANA KEUANGAN" title="Anggaran" description={`Anggaran yang berlaku pada ${monthLabel(period)}.`} action={<MotionButton className="button button-dark" onClick={() => open({ kind: 'budget' })}><Plus size={18} /> Atur Anggaran</MotionButton>} /><div className="budget-summary card"><div><span>Total dianggarkan</span><strong>{rupiah(current.budgetLimit)}</strong></div><div><span>Total terpakai</span><strong>{rupiah(used)}</strong></div><div><span>Sisa tersedia</span><strong className={current.budgetRemaining < 0 ? 'danger-text' : 'green-text'}>{rupiah(current.budgetRemaining)}</strong></div><div className="budget-summary-progress"><BudgetBar spent={used} limit={current.budgetLimit} /></div></div>{monthlyBudgets.length ? <div className="budget-grid">{monthlyBudgets.map(b => { const spent = budgetSpent(data, b); const percent = Math.round(spent / b.limit * 100); return <div className="card budget-card" key={b.id}><div className="budget-card-head"><span className="budget-icon" style={{ color: categoryColors[b.category] || '#64748b', background: `${categoryColors[b.category] || '#64748b'}18` }}><BarChart3 size={20} /></span><span className={`status-pill ${percent >= 100 ? 'rose' : percent >= 80 ? 'amber' : 'green'}`}>{percent >= 100 ? 'Melebihi batas' : percent >= 80 ? 'Mendekati batas' : 'Terkendali'}</span></div><h2 className="budget-name">{b.title || b.category}</h2>{b.title && <small className="budget-category">{b.category}</small>}<small className="budget-range">{budgetRangeLabel(b)}</small><div className="budget-figures"><strong>{rupiah(spent)}</strong><span> / {rupiah(b.limit)}</span></div><BudgetBar spent={spent} limit={b.limit} /><div className="budget-card-footer"><span>{percent}% digunakan</span><div><MotionButton onClick={() => open({ kind: 'budget', item: b })}>Ubah</MotionButton><MotionButton className="delete" onClick={() => { if (confirm(`Hapus anggaran ${b.title || b.category}?`)) commit({ ...data, budgets: data.budgets.filter(x => x.id !== b.id) }, 'Anggaran dihapus'); }}>Hapus</MotionButton></div></div></div>; })}</div> : <div className="card"><Empty title="Mulai dari satu kategori" detail="Buat batas belanja per bulan atau per rentang tanggal." action={<MotionButton className="button button-dark" onClick={() => open({ kind: 'budget' })}>Buat anggaran</MotionButton>} /></div>}</>;
+function Budgets({ data, period, open, commit }: { data: FinanceData; period: Date; open: (editor: Editor) => void; commit: (next: FinanceData, message: string) => void }) {
+  const cycles = budgetsForMonth(data, period);
+  const { budgetLimit, spending, budgetRemaining } = budgetTotals(data, cycles);
+  const hasRecurring = cycles.some(({ budget }) => budget.repeatEveryDays);
+  return <>
+    <PageHeading
+      eyebrow="RENCANA KEUANGAN"
+      title="Anggaran"
+      description={`Tampilan ${monthLabel(period)}. ${hasRecurring ? 'Ringkasan menghitung seluruh hari dalam setiap siklus yang ditampilkan.' : 'Buat anggaran berulang setiap 30 hari atau pilih periode sekali pakai.'}`}
+      action={<MotionButton className="button button-dark" onClick={() => open({ kind: 'budget' })}><Plus size={18} /> Atur Anggaran</MotionButton>}
+    />
+    <div className="budget-summary card">
+      <div><span>Total dianggarkan</span><strong>{rupiah(budgetLimit)}</strong></div>
+      <div><span>Total terpakai</span><strong>{rupiah(spending)}</strong></div>
+      <div><span>Sisa tersedia</span><strong className={budgetRemaining < 0 ? 'danger-text' : 'green-text'}>{rupiah(budgetRemaining)}</strong></div>
+      <div className="budget-summary-progress"><BudgetBar spent={spending} limit={budgetLimit} /></div>
+    </div>
+    {cycles.length ? <div className="budget-grid">{cycles.map(({ budget, range }) => {
+      const spent = budgetSpent(data, budget, range);
+      const percent = Math.round(spent / budget.limit * 100);
+      const color = categoryColors[budget.category] || '#64748b';
+      const name = budget.title || budget.category;
+      return <div className="card budget-card" key={`${budget.id}-${range.start}`}>
+        <div className="budget-card-head">
+          <span className="budget-icon" style={{ color, background: `${color}18` }}><BarChart3 size={20} /></span>
+          <span className={`status-pill ${percent >= 100 ? 'rose' : percent >= 80 ? 'amber' : 'green'}`}>{percent >= 100 ? 'Melebihi batas' : percent >= 80 ? 'Mendekati batas' : 'Terkendali'}</span>
+        </div>
+        <h2 className="budget-name">{name}</h2>
+        {budget.title && <small className="budget-category">{budget.category}</small>}
+        <small className="budget-range">{budgetRangeLabel(budget, range)}</small>
+        <div className="budget-figures"><strong>{rupiah(spent)}</strong><span> / {rupiah(budget.limit)}</span></div>
+        <BudgetBar spent={spent} limit={budget.limit} />
+        <div className="budget-card-footer">
+          <span>{percent}% digunakan</span>
+          <div>
+            <MotionButton onClick={() => open({ kind: 'budget', item: budget })}>Ubah</MotionButton>
+            <MotionButton className="delete" onClick={() => {
+              const prompt = budget.repeatEveryDays ? `Hapus anggaran ${name} beserta semua siklusnya?` : `Hapus anggaran ${name}?`;
+              if (confirm(prompt)) commit({ ...data, budgets: data.budgets.filter(item => item.id !== budget.id) }, 'Anggaran dihapus');
+            }}>Hapus</MotionButton>
+          </div>
+        </div>
+      </div>;
+    })}</div> : <div className="card">
+      <Empty title="Mulai dari satu kategori" detail="Tetapkan batas belanja yang berulang setiap 30 hari." action={<MotionButton className="button button-dark" onClick={() => open({ kind: 'budget' })}>Buat anggaran</MotionButton>} />
+    </div>}
+  </>;
 }
 
 function RecurringPage({ data, open, commit, serverMode }: { data: FinanceData; open: (editor: Editor) => void; commit: (next: FinanceData, message: string) => void; serverMode: boolean }) {
@@ -950,11 +995,14 @@ function EditorDialog({ editor, data, period, saving, opener, onClose, onSave }:
   const [frequency, setFrequency] = useState<Recurring['frequency']>(editor.kind === 'recurring' ? editor.item?.frequency || 'monthly' : 'monthly');
   const editedBudget = editor.kind === 'budget' ? editor.item : undefined;
   const [budgetTitle, setBudgetTitle] = useState(editedBudget?.title || '');
-  const [budgetMode, setBudgetMode] = useState<'month' | 'range'>(editedBudget?.startDate ? 'range' : 'month');
-  const budgetMonth = editedBudget ? editedBudget.period || monthKey(new Date()) : monthKey(period);
+  const [budgetMode, setBudgetMode] = useState<'cycle' | 'month' | 'range'>(() => {
+    if (!editedBudget || editedBudget.repeatEveryDays) return 'cycle';
+    return editedBudget.startDate ? 'range' : 'month';
+  });
+  const budgetMonth = editedBudget?.period || (editedBudget && !editedBudget.startDate ? monthKey(new Date()) : monthKey(period));
   const defaultStart = today().startsWith(monthKey(period)) ? today() : monthRange(monthKey(period)).start;
   const [startDate, setStartDate] = useState(editedBudget?.startDate || defaultStart);
-  const [endDate, setEndDate] = useState(editedBudget?.endDate || addDays(defaultStart, 29));
+  const [endDate, setEndDate] = useState(editedBudget?.endDate || addDays(editedBudget?.startDate || defaultStart, BUDGET_CYCLE_DAYS - 1));
   const [error, setError] = useState('');
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -971,11 +1019,15 @@ function EditorDialog({ editor, data, period, saving, opener, onClose, onSave }:
       const initialEntry = !current && !investment && value > 0 ? { type: 'income' as const, amount: value, walletId: newWalletId, category: 'Lainnya', title: 'Saldo Awal', note: '', date: today() } : undefined;
       onSave({ id: newWalletId, name: title.trim(), type: investment ? 'investment' : walletType, openingBalance: 0, color, archived: editor.item?.archived || false, goal: investment && hasGoal ? goalValue : undefined, investmentAsset: investment ? investmentAsset : undefined, preferredWalletId: investment ? preferredWalletId || undefined : undefined }, initialEntry);
     } else if (editor.kind === 'budget') {
+      if (budgetMode === 'cycle' && !startDate) { setError('Isi tanggal mulai siklus.'); return; }
       if (budgetMode === 'range' && (!startDate || !endDate || endDate < startDate)) { setError('Tanggal selesai harus sama dengan atau setelah tanggal mulai.'); return; }
       if (budgetMode === 'range' && countDays(startDate, endDate) > 366) { setError('Rentang anggaran maksimal 366 hari.'); return; }
-      const next: Budget = { id: editor.item?.id || id(), title: budgetTitle.trim() || undefined, category, limit: value, ...(budgetMode === 'range' ? { startDate, endDate } : { period: budgetMonth }) };
-      const clash = data.budgets.find(b => b.category === category && b.id !== next.id && rangesOverlap(budgetRange(b), budgetRange(next)));
-      if (clash) { setError(`Kategori ini sudah memiliki anggaran pada ${budgetRangeLabel(clash)}.`); return; }
+      const dates: Pick<Budget, 'period' | 'startDate' | 'endDate' | 'repeatEveryDays'> = budgetMode === 'cycle' ? { startDate, repeatEveryDays: BUDGET_CYCLE_DAYS }
+        : budgetMode === 'range' ? { startDate, endDate }
+          : { period: budgetMonth };
+      const next: Budget = { id: editor.item?.id || id(), title: budgetTitle.trim() || undefined, category, limit: value, ...dates };
+      const clash = data.budgets.find(b => b.category === category && b.id !== next.id && budgetsOverlap(b, next));
+      if (clash) { setError(clash.repeatEveryDays ? `Kategori ini sudah memiliki anggaran berulang sejak ${dateLabel(budgetRange(clash).start)}.` : `Kategori ini sudah memiliki anggaran pada ${budgetRangeLabel(clash)}.`); return; }
       onSave(next);
     } else {
       if (!title.trim() || !walletId) { setError('Isi nama dan dompet jadwal.'); return; }
@@ -1002,14 +1054,23 @@ function EditorDialog({ editor, data, period, saving, opener, onClose, onSave }:
     {editor.kind === 'wallet' && !investment && !current && <label>Saldo awal (opsional)<div className="amount-input"><span>Rp</span><MoneyInput value={amount} onValueChange={setAmount} label="Saldo awal dompet" /></div><p className="small-note">Akan otomatis dicatat sebagai transaksi pemasukan "Saldo Awal".</p></label>}
     {!investment && editor.kind !== 'wallet' && <label>{editor.kind === 'budget' ? 'Batas anggaran' : 'Nominal'}<div className="amount-input"><span>Rp</span><MoneyInput value={amount} onValueChange={setAmount} label="Nominal rupiah" /></div></label>}
     {editor.kind === 'budget' && <>
-      <label>Periode<select value={budgetMode} onChange={e => { setBudgetMode(e.target.value as 'month' | 'range'); setError(''); }}><option value="month">Bulanan ({monthLabel(new Date(`${budgetMonth}-01T12:00:00`))})</option><option value="range">Atur tanggal</option></select></label>
+      <label>Periode<select value={budgetMode} onChange={e => { setBudgetMode(e.target.value as typeof budgetMode); setError(''); }}>
+        <option value="cycle">Berulang setiap 30 hari</option>
+        <option value="month">Satu bulan kalender ({monthLabel(new Date(`${budgetMonth}-01T12:00:00`))})</option>
+        <option value="range">Rentang tanggal sekali pakai</option>
+      </select></label>
+      {budgetMode === 'cycle' && <>
+        <label>Tanggal mulai<input type="date" value={startDate} required onChange={e => setStartDate(e.target.value)} /></label>
+        {startDate && <p className="small-note">Siklus pertama berakhir {dateLabel(addDays(startDate, BUDGET_CYCLE_DAYS - 1))}. Sisa anggaran diatur ulang pada awal setiap siklus.</p>}
+        {editedBudget?.repeatEveryDays && <p className="small-note">Perubahan berlaku untuk semua siklus anggaran ini.</p>}
+      </>}
       {budgetMode === 'range' && <>
         <div className="form-row">
           <label>Tanggal mulai<input type="date" value={startDate} required onChange={e => { const next = e.target.value; if (next && startDate && endDate >= startDate) setEndDate(addDays(next, countDays(startDate, endDate) - 1)); setStartDate(next); }} /></label>
           <label>Tanggal selesai<input type="date" value={endDate} min={startDate || undefined} required onChange={e => setEndDate(e.target.value)} /></label>
         </div>
         <div className="budget-duration">
-          <MotionButton type="button" className="button button-outline" disabled={!startDate} onClick={() => setEndDate(addDays(startDate, 29))}>30 hari</MotionButton>
+          <MotionButton type="button" className="button button-outline" disabled={!startDate} onClick={() => setEndDate(addDays(startDate, BUDGET_CYCLE_DAYS - 1))}>30 hari</MotionButton>
           {startDate && endDate >= startDate && <span role="status">Durasi {countDays(startDate, endDate)} hari</span>}
         </div>
       </>}
@@ -1091,7 +1152,7 @@ function AuthScreen({ available, connectionIssue, options, sessionNotice, onSucc
     setNotice('');
   };
   return (
-    <main className="auth-page">
+    <main className={`auth-page ${authStyles.page}`}>
       <div className="auth-form-side">
         <div className="auth-brand"><span className="logo-mark"><TrendingUp size={21} /></span><strong>FinTrack</strong></div>
         <div className="auth-form-wrap">
@@ -1123,18 +1184,7 @@ function AuthScreen({ available, connectionIssue, options, sessionNotice, onSucc
         </div>
         <small className="auth-copyright">© {new Date().getFullYear()} FinTrack Web</small>
       </div>
-      <div className="auth-visual">
-        <div className="auth-glow" />
-        <span className="auth-visual-eyebrow">KENDALI DI TANGAN ANDA</span>
-        <h2>Satu tempat untuk setiap keputusan keuangan.</h2>
-        <p>Lihat yang masuk, pahami yang keluar, dan rencanakan langkah berikutnya dengan tenang.</p>
-        <div className="auth-preview">
-          <span>Total saldo gabungan</span>
-          <strong>Rp 48.750.000</strong>
-          <div className="auth-preview-bars">{[35, 47, 43, 62, 56, 68, 85, 76, 96, 90, 100].map((height, i) => <i key={i} style={{ height: height + '%' }} />)}</div>
-          <div className="auth-preview-foot"><span><TrendingUp size={16} /> +8,4% bulan ini</span><span>Keuangan bertumbuh</span></div>
-        </div>
-      </div>
+      <AuthWelcome />
     </main>
   );
 }

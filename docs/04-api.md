@@ -66,7 +66,7 @@ components:
         period: { type: string, description: 'YYYY-MM untuk satu bulan kalender' }
         startDate: { type: string, format: date, description: 'Awal rentang tetap atau siklus pertama' }
         endDate: { type: string, format: date, description: 'Akhir rentang sekali pakai, inklusif' }
-        repeatEveryDays: { type: integer, enum: [30], description: 'Siklus berulang memerlukan startDate dan tidak memakai endDate atau period' }
+        repeatEveryDays: { type: integer, enum: [30], description: 'Penanda format lama untuk anggaran berulang per bulan kalender. Memerlukan startDate sebagai penentu bulan pertama dan tidak memakai endDate atau period.' }
     Recurring:
       type: object
       required: [id, title, type, amount, walletId, category, frequency, nextDate, active]

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { seedData, addDays, budgetSpent, budgetsForMonth, countDays, digitalWalletBalances, goldHoldingGrams, walletBalance, walletMarketValue, nextOccurrence } from '../src/lib/finance.ts';
+import { seedData, addDays, budgetSnapshot, budgetSpent, budgetsForMonth, budgetsOverlap, countDays, digitalWalletBalances, goldHoldingGrams, walletBalance, walletMarketValue, nextOccurrence } from '../src/lib/finance.ts';
+import { createFinanceBackup, parseFinanceBackup } from '../src/lib/backup.ts';
 import { byCategoryForMonths, cashflow, entriesForMonths, metrics } from '../src/lib/metrics.ts';
 import { financeSchema } from '../src/server/validation.ts';
 import { icsText } from '../src/lib/export.ts';
@@ -193,4 +194,33 @@ test('judul anggaran disimpan dan tetap opsional', () => {
   assert.equal(parsed.budgets[0].title, 'Uang makan');
   assert.equal(parsed.budgets[1].title, undefined);
   assert.equal(financeSchema.safeParse({ ...data, budgets: [{ ...data.budgets[0], title: 'x'.repeat(101) }] }).success, false);
+});
+
+test('anggaran berulang mengatur ulang belanja setiap 30 hari kalender sejak tanggal mulai', () => {
+  const budget = { id: 'food', category: 'Transportasi', limit: 90, startDate: '2028-02-15', repeatEveryDays: 30 };
+  const data = seedData(new Date(2028, 1, 1));
+  const base = { type: 'expense', walletId: 'cash', category: budget.category, title: 'Ongkos' };
+  data.budgets = [budget];
+  data.entries = ['2028-02-14', '2028-02-15', '2028-03-15', '2028-03-16', '2028-04-14', '2028-04-15']
+    .map((date, index) => ({ ...base, id: `entry-${index}`, date, amount: 2 ** index }));
+
+  assert.equal(budgetsForMonth(data, new Date(2028, 0, 1)).length, 0);
+  const march = new Date(2028, 2, 1);
+  const cycles = budgetsForMonth(data, march);
+  assert.deepEqual(cycles.map(({ range }) => range), [
+    { start: '2028-02-15', end: '2028-03-15' },
+    { start: '2028-03-16', end: '2028-04-14' },
+  ]);
+  assert.deepEqual(cycles.map(({ range }) => budgetSpent(data, budget, range)), [6, 24]);
+  assert.equal(budgetSnapshot(data, march, new Date(2028, 2, 15))[0].range.start, '2028-02-15');
+  assert.equal(budgetSnapshot(data, march, new Date(2028, 2, 16))[0].range.start, '2028-03-16');
+  assert.equal(metrics(data, march).budgetLimit, 90);
+  assert.equal(budgetsOverlap(budget, { ...budget, repeatEveryDays: undefined, startDate: undefined, period: '2028-01' }), false);
+  assert.equal(budgetsOverlap(budget, { ...budget, repeatEveryDays: undefined, startDate: undefined, period: '2028-06' }), true);
+
+  assert.deepEqual(financeSchema.parse(data).budgets, [budget]);
+  assert.deepEqual(parseFinanceBackup(createFinanceBackup(data, 'light')).data.data.budgets, [budget]);
+  for (const invalid of [{ startDate: undefined }, { endDate: '2028-03-15' }, { repeatEveryDays: 29 }]) {
+    assert.equal(financeSchema.safeParse({ ...data, budgets: [{ ...budget, ...invalid }] }).success, false);
+  }
 });

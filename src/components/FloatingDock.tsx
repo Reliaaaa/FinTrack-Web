@@ -25,6 +25,7 @@ export function FloatingDock<T extends string>({ items, active, onSelect, onCrea
   const summary = useRef<HTMLElement>(null);
   const indicatorElement = useRef<HTMLSpanElement>(null);
   const previousActive = useRef<T | null>(null);
+  const previousPosition = useRef<IndicatorPosition | null>(null);
   const indicatorAnimation = useRef<Animation | null>(null);
   const extraItems = items.filter(item => !item.compact);
   const [indicator, setIndicator] = useState<IndicatorPosition | null>(null);
@@ -45,38 +46,51 @@ export function FloatingDock<T extends string>({ items, active, onSelect, onCrea
       const height = control.offsetHeight;
       const marker = indicatorElement.current;
       const shouldAnimate = previousActive.current !== null && previousActive.current !== active;
+      const before = previousPosition.current;
+      const moved = before?.left !== left || before?.top !== top;
 
-      if (marker && shouldAnimate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (marker && moved && shouldAnimate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
         const navBounds = dock.getBoundingClientRect();
         const markerBounds = marker.getBoundingClientRect();
-        const fromX = markerBounds.left - navBounds.left;
-        const fromY = markerBounds.top - navBounds.top;
-        const arcHeight = Math.min(16, 5 + Math.abs(left - fromX) * 0.045);
+        const fromX = markerBounds.left - navBounds.left - dock.clientLeft;
+        const fromY = markerBounds.top - navBounds.top - dock.clientTop;
+        const arcHeight = Math.min(12, Math.abs(left - fromX) * 0.045);
+        const frames = [0, .25, .5, .75, 1].map(point => {
+          const x = fromX + (left - fromX) * point;
+          const y = fromY + (top - fromY) * point - 4 * arcHeight * point * (1 - point);
+          return { transform: `translate(${x}px, ${y}px)` };
+        });
         indicatorAnimation.current?.cancel();
-        indicatorAnimation.current = marker.animate([
-          { transform: `translate(${fromX}px, ${fromY}px)` },
-          { transform: `translate(${(fromX + left) / 2}px, ${(fromY + top) / 2 - arcHeight}px)` },
-          { transform: `translate(${left}px, ${top}px)` },
-        ], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
+        indicatorAnimation.current = marker.animate(frames, { duration: 240, easing: 'cubic-bezier(.22,.8,.28,1)' });
+      } else if (moved) {
+        indicatorAnimation.current?.cancel();
       }
 
       previousActive.current = active;
-      setIndicator(previous => (
-        previous?.left === left && previous.top === top && previous.width === width && previous.height === height
-          ? previous
-          : { left, top, width, height }
-      ));
+      if (!moved && before?.width === width && before?.height === height) return;
+      const position = { left, top, width, height };
+      previousPosition.current = position;
+      setIndicator(position);
     };
 
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(dock);
     controls.forEach(control => observer.observe(control));
+    return () => observer.disconnect();
+  }, [active, items]);
+
+  useEffect(() => {
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    function handleMotionPreference(event: MediaQueryListEvent) {
+      if (event.matches) indicatorAnimation.current?.cancel();
+    }
+    preference.addEventListener('change', handleMotionPreference);
     return () => {
-      observer.disconnect();
+      preference.removeEventListener('change', handleMotionPreference);
       indicatorAnimation.current?.cancel();
     };
-  }, [active, items]);
+  }, []);
 
   useEffect(() => {
     const closeOutside = (event: PointerEvent) => {

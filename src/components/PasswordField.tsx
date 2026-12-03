@@ -9,7 +9,7 @@ export function PasswordField({ label, invalid, ...input }: Omit<InputHTMLAttrib
   const id = useId();
   const control = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (invalid && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) control.current?.animate(shake, { duration: 360 });
+    if (invalid && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) control.current?.animate(shake, { duration: 260, easing: 'ease-out' });
   }, [invalid]);
   const [visible, setVisible] = useState(false);
 

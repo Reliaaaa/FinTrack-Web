@@ -79,6 +79,37 @@ test('penanda dock mengikuti Lainnya saat layar mengecil', async ({ page }) => {
   await expectIndicatorAt(indicator, more);
 });
 
+test('penanda dock melanjutkan dari posisi saat tujuan diganti sebelum animasi selesai', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  const dock = page.getByRole('navigation', { name: 'Navigasi utama' });
+  const reports = dock.getByRole('button', { name: 'Laporan & Analitik' });
+  const wallets = dock.getByRole('button', { name: 'Dompet & Akun' });
+  const indicator = dock.locator('.dock-indicator');
+  await reports.click();
+
+  const interruptedPosition = await indicator.evaluate(element => {
+    const movement = element.getAnimations().find(animation => animation.constructor === Animation);
+    if (!movement) throw new Error('Animasi perpindahan dock tidak ditemukan');
+    movement.pause();
+    movement.currentTime = 65;
+    const { m41: x, m42: y } = new DOMMatrixReadOnly(getComputedStyle(element).transform);
+    return { x, y };
+  });
+  await wallets.click();
+  const nextStart = await indicator.evaluate(element => {
+    const movement = element.getAnimations().find(animation => animation.constructor === Animation);
+    if (!(movement?.effect instanceof KeyframeEffect)) throw new Error('Animasi dock berikutnya tidak ditemukan');
+    const transform = movement.effect.getKeyframes()[0].transform;
+    if (typeof transform !== 'string') throw new Error('Posisi awal dock tidak ditemukan');
+    const [x, y] = transform.slice('translate('.length, -1).split(',').map(Number.parseFloat);
+    return { x, y };
+  });
+
+  expect(nextStart.x).toBeCloseTo(interruptedPosition.x, 1);
+  expect(nextStart.y).toBeCloseTo(interruptedPosition.y, 1);
+  await expectIndicatorAt(indicator, wallets);
+});
 
 test('dialog tumbuh dari titik tekan dan isi form masuk bertahap', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });

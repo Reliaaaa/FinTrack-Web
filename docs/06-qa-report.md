@@ -29,7 +29,7 @@ Uji manual pada 15 November mencakup tujuh route di lebar 375, 768, 1024, dan 14
 | QA-03 | Cookie sesi akun B dipakai tab dengan snapshot A lalu `PUT /data`. | P1 | Ditutup di API; `accountId` tidak cocok menghasilkan `412`, snapshot B tidak berubah pada DB nyata. |
 | QA-04 | Keluar dari akun saat belum ada data demo, lalu pilih “Jelajahi mode demo”. | P1 | Ditutup; tes Chromium membuktikan data A hilang dari UI dan tidak disalin ke `localStorage` demo. |
 | QA-05 | Ganti sesi ke B di tab lain ketika tab A masih menampilkan data pribadi. | P1 | Ditutup; tes Chromium membuktikan data A langsung tersembunyi selama verifikasi sesi dan layar masuk tampil bila ID berbeda. |
-| QA-06 | Buka Desember untuk anggaran 30 hari yang mulai 1 Desember. Dua siklus menyentuh bulan yang sama sehingga kartu dan pagu tampil dua kali. | P1 | Ditutup. Tes Chromium pada 375 px memeriksa satu kartu dan satu pagu, perpindahan siklus, serta pengeluaran pada batas Desember–Januari. |
+| QA-06 | Buka Desember untuk anggaran 30 hari yang mulai 1 Desember. Dua siklus menyentuh bulan yang sama sehingga kartu dan pagu tampil dua kali. | P1 | Ditutup. Tes Chromium pada 375 px memeriksa satu kartu dan satu pagu pada 1–31 Desember, 1–31 Januari, dan 1–28 Februari. Tes unit juga mencakup 29 Februari pada tahun kabisat. |
 
 ## Batas pengujian
 

@@ -1,9 +1,12 @@
 export type EntryType = 'income' | 'expense' | 'transfer';
 export type Wallet = { id: string; name: string; type: 'bank' | 'ewallet' | 'cash' | 'credit' | 'investment'; openingBalance: number; color: string; archived?: boolean; goal?: number; investmentAsset?: 'money' | 'gold'; preferredWalletId?: string };
 export type Entry = { id: string; type: EntryType; amount: number; walletId: string; targetWalletId?: string; category: string; title: string; note?: string; date: string; receipt?: string; investmentGrams?: number; investmentCostBasis?: number };
-export type Budget = { id: string; category: string; limit: number; title?: string; period?: string; startDate?: string; endDate?: string; repeatEveryDays?: 30 };
+// Keep the stored value compatible with existing snapshots and backups.
+export const MONTHLY_BUDGET_REPEAT_MARKER = 30;
+export const BUDGET_MONTH_MIN = '1900-01';
+export const BUDGET_MONTH_MAX = '2199-12';
+export type Budget = { id: string; category: string; limit: number; title?: string; period?: string; startDate?: string; endDate?: string; repeatEveryDays?: typeof MONTHLY_BUDGET_REPEAT_MARKER };
 type DateRange = { start: string; end: string };
-export const BUDGET_CYCLE_DAYS = 30;
 export type Recurring = { id: string; title: string; type: 'income' | 'expense'; amount: number; walletId: string; category: string; frequency: 'weekly' | 'monthly' | 'yearly'; nextDate: string; anchorDay?: number; active: boolean };
 export type FinanceData = { wallets: Wallet[]; entries: Entry[]; budgets: Budget[]; recurring: Recurring[]; name: string };
 export type InvestmentMovement = { investmentId: string; direction: 'deposit' | 'withdrawal' };
@@ -56,6 +59,10 @@ export function addDays(date: string, days: number): string {
 
 export const countDays = (start: string, end: string) => Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000) + 1;
 
+export function isBudgetMonth(value: string) {
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(value) && value >= BUDGET_MONTH_MIN && value <= BUDGET_MONTH_MAX;
+}
+
 export function monthRange(key: string) {
   const [year, month] = key.split('-').map(Number);
   return { start: `${key}-01`, end: `${key}-${new Date(Date.UTC(year, month, 0)).getUTCDate()}` };
@@ -64,7 +71,7 @@ export function monthRange(key: string) {
 // Anggaran lama tanpa tanggal tetap mengikuti bulan kalender.
 export function budgetRange(budget: Budget): DateRange {
   if (budget.startDate && budget.repeatEveryDays) {
-    return { start: budget.startDate, end: addDays(budget.startDate, budget.repeatEveryDays - 1) };
+    return monthRange(budget.startDate.slice(0, 7));
   }
   if (budget.startDate && budget.endDate) return { start: budget.startDate, end: budget.endDate };
   return monthRange(budget.period || monthKey(new Date()));
@@ -78,22 +85,12 @@ export function budgetsOverlap(a: Budget, b: Budget) {
   return (Boolean(a.repeatEveryDays) || first.end >= second.start) && (Boolean(b.repeatEveryDays) || second.end >= first.start);
 }
 
-export function budgetsForMonth(data: FinanceData, date: Date, now = new Date()) {
-  const key = monthKey(date);
-  const month = monthRange(key);
-  const reference = key === monthKey(now) ? `${key}-${String(now.getDate()).padStart(2, '0')}` : month.start;
+export function budgetsForMonth(data: FinanceData, date: Date) {
+  const month = monthRange(monthKey(date));
   return data.budgets.flatMap(budget => {
     const initial = budgetRange(budget);
-    const days = budget.repeatEveryDays;
-    if (!days) return rangesOverlap(initial, month) ? [{ budget, range: initial, ranges: [initial] }] : [];
-
-    const firstCycle = Math.max(0, Math.floor((countDays(initial.start, month.start) - 1) / days));
-    const ranges: DateRange[] = [];
-    for (let start = addDays(initial.start, firstCycle * days); start <= month.end; start = addDays(start, days)) {
-      ranges.push({ start, end: addDays(start, days - 1) });
-    }
-    const range = ranges.find(range => range.start <= reference && range.end >= reference) ?? ranges[0];
-    return range ? [{ budget, range, ranges }] : [];
+    if (budget.repeatEveryDays) return month.start >= initial.start ? [{ budget, range: month }] : [];
+    return rangesOverlap(initial, month) ? [{ budget, range: initial }] : [];
   });
 }
 

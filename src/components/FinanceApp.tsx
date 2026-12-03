@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Activity, ArrowDownLeft, ArrowDownRight, ArrowLeftRight, ArrowRight, ArrowUpRight, Banknote, BarChart3, Bell, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, CreditCard, Download, FileText, Filter, LayoutDashboard, Moon, Plus, Power, PiggyBank, Repeat2, Search, Settings, ShieldCheck, Smartphone, Sun, Target, Trash2, TrendingUp, Wallet as WalletIcon, X, type LucideIcon } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Budget, BUDGET_CYCLE_DAYS, budgetsOverlap, categoryColors, digitalWalletBalances, Entry, EntryType, expenseCategories, FinanceData, incomeCategories, investmentMovement, InvestmentMovement, monthKey, budgetsForMonth, addDays, budgetRange, budgetSpent, countDays, monthRange, newFinanceData, Recurring, seedData, Wallet, walletBalance, walletMarketValue, isDigitalWallet } from '@/lib/finance';
+import { Budget, BUDGET_MONTH_MIN, BUDGET_MONTH_MAX, MONTHLY_BUDGET_REPEAT_MARKER, budgetsOverlap, categoryColors, digitalWalletBalances, Entry, EntryType, expenseCategories, FinanceData, incomeCategories, investmentMovement, InvestmentMovement, monthKey, budgetsForMonth, addDays, budgetRange, budgetSpent, countDays, monthRange, newFinanceData, Recurring, seedData, Wallet, walletBalance, walletMarketValue, isBudgetMonth, isDigitalWallet } from '@/lib/finance';
 import { fetchGoldQuote, GoldQuoteError, type GoldQuote } from '@/lib/gold';
 import { byCategory, cashflow, byCategoryForDateRange, cashflowForDateRange, dateRangeDayCount, dateRangeMonthCount, entriesForDateRange, metrics, previousDateRange, type ReportDateRange, budgetTotals } from '@/lib/metrics';
 import { compact, dateLabel, monthLabel, rupiah, rupiahAxisTick } from '@/lib/format';
@@ -454,7 +454,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
               goldQuoteError={goldQuoteError}
             />
           </>}
-          {tab === 'budgets' && <Budgets key={monthKey(period)} data={data} period={period} open={openEditor} commit={commit} />}
+          {tab === 'budgets' && <Budgets data={data} period={period} open={openEditor} commit={commit} />}
           {tab === 'recurring' && <RecurringPage data={data} open={openEditor} commit={commit} serverMode={serverMode} />}
           {tab === 'reports' && <Reports data={data} period={period} range={reportRange} entries={reportEntries} onRangeChange={setReportRange} onExportError={() => showToast('Gagal menyiapkan file Excel. Coba lagi.')} />}
           {tab === 'settings' && <SettingsPage data={data} dark={dark} setDark={setDark} commit={commit} serverMode={serverMode} saving={saving} conflict={conflict} onRestore={restoreBackup} onLogout={() => setConfirmLogout(true)} />}
@@ -497,7 +497,7 @@ function DashboardCard({ label, value, icon: Icon, detail, primary, tone }: {
 }
 
 function budgetRangeLabel(budget: Budget, { start, end } = budgetRange(budget)) {
-  const duration = budget.repeatEveryDays ? 'Berulang setiap 30 hari' : `${countDays(start, end)} hari`;
+  const duration = budget.repeatEveryDays ? 'Berulang setiap bulan' : `${countDays(start, end)} hari`;
   return `${dateLabel(start)} sampai ${dateLabel(end)} · ${duration}`;
 }
 
@@ -739,19 +739,14 @@ function Wallets({ data, open, remove, commit }: { data: FinanceData; open: (edi
 }
 
 function Budgets({ data, period, open, commit }: { data: FinanceData; period: Date; open: (editor: Editor) => void; commit: (next: FinanceData, message: string) => void }) {
-  const [cycleStarts, setCycleStarts] = useState<Record<string, string>>({});
-  const cycles = budgetsForMonth(data, period).map(({ budget, range, ranges }) => ({
-    budget,
-    range: ranges.find(candidate => candidate.start === cycleStarts[budget.id]) ?? range,
-    ranges,
-  }));
-  const { budgetLimit, spending, budgetRemaining } = budgetTotals(data, cycles);
-  const hasRecurring = cycles.some(({ budget }) => budget.repeatEveryDays);
+  const budgets = budgetsForMonth(data, period);
+  const { budgetLimit, spending, budgetRemaining } = budgetTotals(data, budgets);
+  const hasRecurring = budgets.some(({ budget }) => budget.repeatEveryDays);
   return <>
     <PageHeading
       eyebrow="RENCANA KEUANGAN"
       title="Anggaran"
-      description={`Tampilan ${monthLabel(period)}. ${hasRecurring ? 'Ringkasan menghitung satu siklus per anggaran. Lihat tanggal siklus di setiap kartu.' : 'Buat anggaran berulang setiap 30 hari atau pilih periode sekali pakai.'}`}
+      description={`Tampilan ${monthLabel(period)}. ${hasRecurring ? 'Anggaran bulanan dihitung dari tanggal 1 hingga akhir bulan.' : 'Buat anggaran bulanan berulang atau pilih periode sekali pakai.'}`}
       action={<MotionButton className="button button-dark" onClick={() => open({ kind: 'budget' })}><Plus size={18} /> Atur Anggaran</MotionButton>}
     />
     <div className="budget-summary card">
@@ -760,7 +755,7 @@ function Budgets({ data, period, open, commit }: { data: FinanceData; period: Da
       <div><span>Sisa tersedia</span><strong className={budgetRemaining < 0 ? 'danger-text' : 'green-text'}>{rupiah(budgetRemaining)}</strong></div>
       <div className="budget-summary-progress"><BudgetBar spent={spending} limit={budgetLimit} /></div>
     </div>
-    {cycles.length ? <div className="budget-grid">{cycles.map(({ budget, range, ranges }) => {
+    {budgets.length ? <div className="budget-grid">{budgets.map(({ budget, range }) => {
       const spent = budgetSpent(data, budget, range);
       const percent = Math.round(spent / budget.limit * 100);
       const color = categoryColors[budget.category] || '#64748b';
@@ -773,19 +768,6 @@ function Budgets({ data, period, open, commit }: { data: FinanceData; period: Da
         <h2 className="budget-name">{name}</h2>
         {budget.title && <small className="budget-category">{budget.category}</small>}
         <small className="budget-range">{budgetRangeLabel(budget, range)}</small>
-        {ranges.length > 1 && <label className="budget-cycle-picker">
-          Siklus anggaran
-          <select
-            aria-label={`Siklus anggaran ${name}`}
-            value={range.start}
-            onChange={event => {
-              const start = event.target.value;
-              setCycleStarts(previous => ({ ...previous, [budget.id]: start }));
-            }}
-          >
-            {ranges.map(option => <option key={option.start} value={option.start}>Mulai {dateLabel(option.start)}</option>)}
-          </select>
-        </label>}
         <div className="budget-figures"><strong>{rupiah(spent)}</strong><span> / {rupiah(budget.limit)}</span></div>
         <BudgetBar spent={spent} limit={budget.limit} />
         <div className="budget-card-footer">
@@ -793,14 +775,14 @@ function Budgets({ data, period, open, commit }: { data: FinanceData; period: Da
           <div>
             <MotionButton onClick={() => open({ kind: 'budget', item: budget })}>Ubah</MotionButton>
             <MotionButton className="delete" onClick={() => {
-              const prompt = budget.repeatEveryDays ? `Hapus anggaran ${name} beserta semua siklusnya?` : `Hapus anggaran ${name}?`;
+              const prompt = budget.repeatEveryDays ? `Hapus anggaran ${name} untuk semua bulan?` : `Hapus anggaran ${name}?`;
               if (confirm(prompt)) commit({ ...data, budgets: data.budgets.filter(item => item.id !== budget.id) }, 'Anggaran dihapus');
             }}>Hapus</MotionButton>
           </div>
         </div>
       </div>;
     })}</div> : <div className="card">
-      <Empty title="Mulai dari satu kategori" detail="Tetapkan batas belanja yang berulang setiap 30 hari." action={<MotionButton className="button button-dark" onClick={() => open({ kind: 'budget' })}>Buat anggaran</MotionButton>} />
+      <Empty title="Mulai dari satu kategori" detail="Tetapkan batas belanja yang berulang setiap bulan." action={<MotionButton className="button button-dark" onClick={() => open({ kind: 'budget' })}>Buat anggaran</MotionButton>} />
     </div>}
   </>;
 }
@@ -1021,7 +1003,8 @@ function EditorDialog({ editor, data, period, saving, opener, onClose, onSave }:
   const budgetMonth = editedBudget?.period || (editedBudget && !editedBudget.startDate ? monthKey(new Date()) : monthKey(period));
   const defaultStart = today().startsWith(monthKey(period)) ? today() : monthRange(monthKey(period)).start;
   const [startDate, setStartDate] = useState(editedBudget?.startDate || defaultStart);
-  const [endDate, setEndDate] = useState(editedBudget?.endDate || addDays(editedBudget?.startDate || defaultStart, BUDGET_CYCLE_DAYS - 1));
+  const [startMonth, setStartMonth] = useState(editedBudget?.startDate?.slice(0, 7) || budgetMonth);
+  const [endDate, setEndDate] = useState(editedBudget?.endDate || addDays(editedBudget?.startDate || defaultStart, 29));
   const [error, setError] = useState('');
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -1038,10 +1021,13 @@ function EditorDialog({ editor, data, period, saving, opener, onClose, onSave }:
       const initialEntry = !current && !investment && value > 0 ? { type: 'income' as const, amount: value, walletId: newWalletId, category: 'Lainnya', title: 'Saldo Awal', note: '', date: today() } : undefined;
       onSave({ id: newWalletId, name: title.trim(), type: investment ? 'investment' : walletType, openingBalance: 0, color, archived: editor.item?.archived || false, goal: investment && hasGoal ? goalValue : undefined, investmentAsset: investment ? investmentAsset : undefined, preferredWalletId: investment ? preferredWalletId || undefined : undefined }, initialEntry);
     } else if (editor.kind === 'budget') {
-      if (budgetMode === 'cycle' && !startDate) { setError('Isi tanggal mulai siklus.'); return; }
+      if (budgetMode === 'cycle' && !isBudgetMonth(startMonth)) {
+        setError('Pilih bulan mulai antara Januari 1900 dan Desember 2199, misalnya 2026-12.');
+        return;
+      }
       if (budgetMode === 'range' && (!startDate || !endDate || endDate < startDate)) { setError('Tanggal selesai harus sama dengan atau setelah tanggal mulai.'); return; }
       if (budgetMode === 'range' && countDays(startDate, endDate) > 366) { setError('Rentang anggaran maksimal 366 hari.'); return; }
-      const dates: Pick<Budget, 'period' | 'startDate' | 'endDate' | 'repeatEveryDays'> = budgetMode === 'cycle' ? { startDate, repeatEveryDays: BUDGET_CYCLE_DAYS }
+      const dates: Pick<Budget, 'period' | 'startDate' | 'endDate' | 'repeatEveryDays'> = budgetMode === 'cycle' ? { startDate: `${startMonth}-01`, repeatEveryDays: MONTHLY_BUDGET_REPEAT_MARKER }
         : budgetMode === 'range' ? { startDate, endDate }
           : { period: budgetMonth };
       const next: Budget = { id: editor.item?.id || id(), title: budgetTitle.trim() || undefined, category, limit: value, ...dates };
@@ -1074,14 +1060,14 @@ function EditorDialog({ editor, data, period, saving, opener, onClose, onSave }:
     {!investment && editor.kind !== 'wallet' && <label>{editor.kind === 'budget' ? 'Batas anggaran' : 'Nominal'}<div className="amount-input"><span>Rp</span><MoneyInput value={amount} onValueChange={setAmount} label="Nominal rupiah" /></div></label>}
     {editor.kind === 'budget' && <>
       <label>Periode<select value={budgetMode} onChange={e => { setBudgetMode(e.target.value as typeof budgetMode); setError(''); }}>
-        <option value="cycle">Berulang setiap 30 hari</option>
+        <option value="cycle">Berulang setiap bulan</option>
         <option value="month">Satu bulan kalender ({monthLabel(new Date(`${budgetMonth}-01T12:00:00`))})</option>
         <option value="range">Rentang tanggal sekali pakai</option>
       </select></label>
       {budgetMode === 'cycle' && <>
-        <label>Tanggal mulai<input type="date" value={startDate} required onChange={e => setStartDate(e.target.value)} /></label>
-        {startDate && <p className="small-note">Siklus pertama berakhir {dateLabel(addDays(startDate, BUDGET_CYCLE_DAYS - 1))}. Sisa anggaran diatur ulang pada awal setiap siklus.</p>}
-        {editedBudget?.repeatEveryDays && <p className="small-note">Perubahan berlaku untuk semua siklus anggaran ini.</p>}
+        <label>Bulan mulai<input type="month" min={BUDGET_MONTH_MIN} max={BUDGET_MONTH_MAX} value={startMonth} required onChange={e => setStartMonth(e.target.value)} /></label>
+        <p className="small-note">Batas berlaku dari tanggal 1 hingga akhir bulan. Sisa anggaran dimulai ulang setiap tanggal 1.</p>
+        {editedBudget?.repeatEveryDays && <p className="small-note">Perubahan berlaku untuk semua bulan anggaran ini.</p>}
       </>}
       {budgetMode === 'range' && <>
         <div className="form-row">
@@ -1089,7 +1075,7 @@ function EditorDialog({ editor, data, period, saving, opener, onClose, onSave }:
           <label>Tanggal selesai<input type="date" value={endDate} min={startDate || undefined} required onChange={e => setEndDate(e.target.value)} /></label>
         </div>
         <div className="budget-duration">
-          <MotionButton type="button" className="button button-outline" disabled={!startDate} onClick={() => setEndDate(addDays(startDate, BUDGET_CYCLE_DAYS - 1))}>30 hari</MotionButton>
+          <MotionButton type="button" className="button button-outline" disabled={!startDate} onClick={() => setEndDate(addDays(startDate, 29))}>30 hari</MotionButton>
           {startDate && endDate >= startDate && <span role="status">Durasi {countDays(startDate, endDate)} hari</span>}
         </div>
       </>}

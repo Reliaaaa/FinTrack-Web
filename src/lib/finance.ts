@@ -1,6 +1,6 @@
 export type EntryType = 'income' | 'expense' | 'transfer';
 export type Wallet = { id: string; name: string; type: 'bank' | 'ewallet' | 'cash' | 'credit' | 'investment'; openingBalance: number; color: string; archived?: boolean; goal?: number; investmentAsset?: 'money' | 'gold'; preferredWalletId?: string };
-export type Entry = { id: string; type: EntryType; amount: number; walletId: string; targetWalletId?: string; category: string; title: string; note?: string; date: string; receipt?: string; investmentGrams?: number; investmentCostBasis?: number };
+export type Entry = { id: string; type: EntryType; amount: number; walletId: string; targetWalletId?: string; category: string; title: string; note?: string; date: string; receipt?: string; investmentGrams?: number; investmentCostBasis?: number; goldMovement?: InvestmentMovement['direction']; goldSourceWalletId?: string };
 // Keep the stored value compatible with existing snapshots and backups.
 export const MONTHLY_BUDGET_REPEAT_MARKER = 30;
 export const BUDGET_MONTH_MIN = '1900-01';
@@ -25,6 +25,7 @@ export function goalPercent(balance: number, goal: number): number {
 
 export function investmentMovement(wallets: Wallet[], entry: Entry): InvestmentMovement | undefined {
   if (entry.type !== 'transfer') return;
+  if (entry.goldMovement) return { investmentId: entry.walletId, direction: entry.goldMovement };
   const target = wallets.find(wallet => wallet.id === entry.targetWalletId);
   if (target?.type === 'investment') return { investmentId: target.id, direction: 'deposit' };
   const source = wallets.find(wallet => wallet.id === entry.walletId);
@@ -32,18 +33,24 @@ export function investmentMovement(wallets: Wallet[], entry: Entry): InvestmentM
 }
 
 export function goldHoldingGrams(data: FinanceData, walletId: string, excludeEntryId?: string): number {
-  return data.entries.reduce((grams, entry) => {
+  return Math.round(data.entries.reduce((grams, entry) => {
     if (entry.id === excludeEntryId || entry.type !== 'transfer') return grams;
+    if (entry.goldMovement) {
+      if (entry.walletId !== walletId) return grams;
+      const weight = entry.investmentGrams ?? 0;
+      return grams + (entry.goldMovement === 'deposit' ? weight : -weight);
+    }
     const incoming = entry.targetWalletId === walletId ? entry.investmentGrams ?? 0 : 0;
     const outgoing = entry.walletId === walletId ? entry.investmentGrams ?? 0 : 0;
     return grams + incoming - outgoing;
-  }, 0);
+  }, 0) * 1_000_000) / 1_000_000;
 }
 
 export function walletMarketValue(data: FinanceData, walletId: string, goldPricePerGramIdr?: number): number {
   const wallet = data.wallets.find(item => item.id === walletId);
-  if (wallet?.type === 'investment' && wallet.investmentAsset === 'gold' && goldPricePerGramIdr && goldPricePerGramIdr > 0) {
-    return goldHoldingGrams(data, walletId) * goldPricePerGramIdr;
+  if (wallet?.type === 'investment' && wallet.investmentAsset === 'gold') {
+    if (goldPricePerGramIdr && goldPricePerGramIdr > 0) return goldHoldingGrams(data, walletId) * goldPricePerGramIdr;
+    if (data.entries.some(entry => entry.walletId === walletId && entry.goldMovement)) return 0;
   }
   return walletBalance(data, walletId);
 }

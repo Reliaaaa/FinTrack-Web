@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Activity, ArrowDownLeft, ArrowDownRight, ArrowLeftRight, ArrowRight, ArrowUpRight, Banknote, BarChart3, Bell, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, CreditCard, Download, FileText, Filter, LayoutDashboard, Moon, Plus, Power, PiggyBank, Repeat2, Search, Settings, ShieldCheck, Smartphone, Sun, Target, Trash2, TrendingUp, Wallet as WalletIcon, X, type LucideIcon } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Budget, BUDGET_MONTH_MIN, BUDGET_MONTH_MAX, MONTHLY_BUDGET_REPEAT_MARKER, budgetsOverlap, categoryColors, digitalWalletBalances, Entry, EntryType, expenseCategories, FinanceData, incomeCategories, investmentMovement, InvestmentMovement, monthKey, budgetsForMonth, addDays, budgetRange, budgetSpent, countDays, monthRange, newFinanceData, Recurring, seedData, Wallet, walletBalance, walletMarketValue, isBudgetMonth, isDigitalWallet } from '@/lib/finance';
+import { Budget, BUDGET_MONTH_MIN, BUDGET_MONTH_MAX, MONTHLY_BUDGET_REPEAT_MARKER, budgetsOverlap, categoryColors, digitalWalletBalances, Entry, EntryType, expenseCategories, FinanceData, goldHoldingGrams, incomeCategories, investmentMovement, InvestmentMovement, monthKey, budgetsForMonth, addDays, budgetRange, budgetSpent, countDays, monthRange, newFinanceData, Recurring, seedData, Wallet, walletBalance, walletMarketValue, isBudgetMonth, isDigitalWallet } from '@/lib/finance';
 import { fetchGoldQuote, GoldQuoteError, type GoldQuote } from '@/lib/gold';
 import { byCategory, cashflow, byCategoryForDateRange, cashflowForDateRange, dateRangeDayCount, dateRangeMonthCount, entriesForDateRange, metrics, previousDateRange, type ReportDateRange, budgetTotals } from '@/lib/metrics';
-import { compact, dateLabel, monthLabel, rupiah, rupiahAxisTick } from '@/lib/format';
+import { compact, dateLabel, goldGrams, monthLabel, rupiah, rupiahAxisTick } from '@/lib/format';
 import { download, downloadCsv, downloadIcs, downloadXlsx, transactionTotals } from '@/lib/export';
 import { MotionButton, RollingLabel } from './MotionButton';
 import { MoneyInput } from './MoneyInput';
@@ -367,6 +367,10 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
   };
   const deleteEntry = (entry: Entry) => {
     const movement = investmentMovement(data.wallets, entry);
+    if (movement?.direction === 'deposit' && entry.investmentGrams !== undefined && goldHoldingGrams(data, movement.investmentId, entry.id) < 0) {
+      showToast('Setoran ini masih diperlukan untuk penarikan emas yang sudah dicatat.');
+      return;
+    }
     if (movement && entry.targetWalletId && walletBalance(data, entry.targetWalletId, entry.id) < 0) {
       showToast('Saldo tujuan tidak cukup untuk membatalkan transfer ini.');
       return;
@@ -377,7 +381,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
   };
   const deleteWallet = (wallet: Wallet) => {
     const label = wallet.type === 'investment' ? 'Simpanan' : 'Dompet';
-    if (data.entries.some(e => e.walletId === wallet.id || e.targetWalletId === wallet.id) || data.recurring.some(r => r.walletId === wallet.id)) {
+    if (data.entries.some(e => e.walletId === wallet.id || e.targetWalletId === wallet.id || e.goldSourceWalletId === wallet.id) || data.recurring.some(r => r.walletId === wallet.id)) {
       showToast(wallet.type === 'investment' ? 'Simpanan masih memiliki riwayat transfer.' : 'Dompet masih dipakai transaksi atau jadwal. Arsipkan saja.');
       return;
     }
@@ -580,7 +584,7 @@ function Dashboard({ data, current, categories, trend, period, open, go, goldPri
               {recent.map(entry => <div className="recent-row" key={entry.id}>
                 <EntrySymbol type={entry.type} />
                 <div className="recent-details"><strong>{entry.title}</strong><span>{entry.category} · {dateLabel(entry.date)}</span></div>
-                <strong className={`amount ${entry.type}`}>{entry.type === 'expense' ? '-' : entry.type === 'income' ? '+' : ''}{rupiah(entry.amount)}</strong>
+                <strong className={`amount ${entry.type}`}>{transactionAmount(entry)}</strong>
               </div>)}
             </div> : <Empty title="Belum ada transaksi" detail="Pilih Catat Transaksi untuk mulai." />}
           </div>
@@ -590,9 +594,11 @@ function Dashboard({ data, current, categories, trend, period, open, go, goldPri
               {savingsWallets.slice(0, 2).map(({ wallet, balance }) => <div className="budget-mini" key={wallet.id}>
                 <div className="budget-title">
                   <span>{wallet.name}</span>
-                  <strong className={wallet.goal && balance >= wallet.goal ? 'green-text' : undefined}>{wallet.goal ? `${Math.round(Math.min(balance, wallet.goal) / wallet.goal * 100)}%` : rupiah(balance)}</strong>
+                  <strong className={wallet.goal && balance >= wallet.goal ? 'green-text' : undefined}>{wallet.investmentAsset === 'gold' ? goldGrams(goldHoldingGrams(data, wallet.id)) : wallet.goal ? `${Math.round(Math.min(balance, wallet.goal) / wallet.goal * 100)}%` : rupiah(balance)}</strong>
                 </div>
-                {wallet.goal ? <GoalBar balance={balance} goal={wallet.goal} /> : <p className="small-note">Belum ada goal untuk simpanan ini.</p>}
+                {wallet.investmentAsset === 'gold' && !goldPricePerGramIdr
+                  ? <p className="small-note">Estimasi nilai belum tersedia</p>
+                  : wallet.goal ? <GoalBar balance={balance} goal={wallet.goal} /> : <p className="small-note">{wallet.investmentAsset === 'gold' ? `Estimasi ${rupiah(balance)}` : 'Belum ada goal untuk simpanan ini.'}</p>}
               </div>)}
             </div> : <Empty title="Belum ada simpanan" detail="Buat simpanan untuk dana darurat atau tujuan lain." action={<MotionButton className="button button-dark" onClick={() => open({ kind: 'wallet', investment: true })}>Buat simpanan</MotionButton>} />}
           </div>
@@ -774,6 +780,11 @@ function TransactionFilterPanel({ data, wallet, setWallet, type, setType, catego
   </div>;
 }
 
+function transactionAmount(entry: Entry) {
+  if (entry.goldMovement) return `${entry.goldMovement === 'deposit' ? '+' : '−'}${goldGrams(entry.investmentGrams ?? 0)}`;
+  return `${entry.type === 'expense' ? '-' : entry.type === 'income' ? '+' : ''}${rupiah(entry.amount)}`;
+}
+
 function Transactions({ data, entries, open, remove }: {
   data: FinanceData;
   entries: Entry[];
@@ -792,10 +803,10 @@ function Transactions({ data, entries, open, remove }: {
     const timer = window.setTimeout(() => setSearchTerm(query.trim().toLowerCase()), 250);
     return () => window.clearTimeout(timer);
   }, [query]);
-  const filtered = useMemo(() => entries.filter(e => (type === 'all' || e.type === type) && (wallet === 'all' || e.walletId === wallet || (e.type === 'transfer' && e.targetWalletId === wallet)) && (categoryFilter === 'all' || e.category === categoryFilter) && (!startDate || e.date >= startDate) && (!endDate || e.date <= endDate) && `${e.title} ${e.category} ${e.note || ''} ${e.amount}`.toLowerCase().includes(searchTerm)).sort((a, b) => b.date.localeCompare(a.date)), [entries, type, wallet, categoryFilter, startDate, endDate, searchTerm]);
+  const filtered = useMemo(() => entries.filter(e => (type === 'all' || e.type === type) && (wallet === 'all' || e.walletId === wallet || (e.type === 'transfer' && (e.targetWalletId === wallet || e.goldSourceWalletId === wallet))) && (categoryFilter === 'all' || e.category === categoryFilter) && (!startDate || e.date >= startDate) && (!endDate || e.date <= endDate) && `${e.title} ${e.category} ${e.note || ''} ${e.goldMovement ? goldGrams(e.investmentGrams ?? 0) : e.amount}`.toLowerCase().includes(searchTerm)).sort((a, b) => b.date.localeCompare(a.date)), [entries, type, wallet, categoryFilter, startDate, endDate, searchTerm]);
   const pages = Math.max(1, Math.ceil(filtered.length / 10));
   const visible = filtered.slice((Math.min(page, pages) - 1) * 10, Math.min(page, pages) * 10);
-  return <><PageHeading eyebrow="BUKU BESAR" title="Semua Transaksi" description="Cari, saring, dan kelola setiap pergerakan uang Anda." action={<MotionButton className="button button-dark transaction-action" onClick={() => open({ kind: 'transaction' })}><Plus size={18} /> Catat Transaksi</MotionButton>} /><div className="card filter-card"><div className="field-search"><Search size={18} /><input aria-label="Cari transaksi" placeholder="Cari transaksi, kategori, nominal..." value={query} onChange={e => { setQuery(e.target.value); setPage(1); }} /></div><MotionButton className="button button-outline filter-export" onClick={() => downloadCsv(data, filtered)}><Download size={16} /> CSV</MotionButton><TransactionFilterPanel data={data} wallet={wallet} setWallet={value => { setWallet(value); setPage(1); }} type={type} setType={value => { setType(value); setPage(1); }} categoryFilter={categoryFilter} setCategoryFilter={value => { setCategoryFilter(value); setPage(1); }} startDate={startDate} setStartDate={value => { setStartDate(value); setPage(1); }} endDate={endDate} setEndDate={value => { setEndDate(value); setPage(1); }} entries={entries} /></div><div className="card table-card"><div className="table-top"><div><h2>Riwayat Transaksi</h2><p>{filtered.length} transaksi ditemukan</p></div><span className="subtle-badge">Terbaru dulu</span></div>{visible.length ? <><div className="table-scroll"><table><thead><tr><th>TANGGAL</th><th>TRANSAKSI</th><th>KATEGORI</th><th>DOMPET</th><th className="align-right">NOMINAL</th><th className="align-right">AKSI</th></tr></thead><tbody>{visible.map(entry => <tr key={entry.id}><td className="muted-cell">{dateLabel(entry.date)}</td><td><div className="table-title"><EntrySymbol type={entry.type} /><span><strong>{entry.title}</strong><small>{entry.note || (entry.type === 'transfer' ? `Ke ${data.wallets.find(w => w.id === entry.targetWalletId)?.name || 'dompet lain'}` : entry.type === 'income' ? 'Pemasukan' : 'Pengeluaran')}</small></span></div></td><td><span className="category-badge"><i style={{ background: categoryColors[entry.category] || '#94a3b8' }} />{entry.category}</span></td><td className="muted-cell">{data.wallets.find(w => w.id === entry.walletId)?.name || 'Dompet dihapus'}</td><td className={`align-right amount ${entry.type}`}>{entry.type === 'expense' ? '-' : entry.type === 'income' ? '+' : ''}{rupiah(entry.amount)}</td><td className="align-right"><MotionButton className="row-action" onClick={() => open({ kind: 'transaction', item: entry })} aria-label={`Ubah ${entry.title}`}>Ubah</MotionButton><MotionButton className="row-action delete" onClick={() => remove(entry)} aria-label={`Hapus ${entry.title}`}><Trash2 size={16} /></MotionButton></td></tr>)}</tbody></table></div><div className="table-bottom"><span>Menampilkan {visible.length} dari {filtered.length} transaksi</span><div><MotionButton disabled={page <= 1} onClick={() => setPage(page - 1)}>Sebelumnya</MotionButton><span>{Math.min(page, pages)} / {pages}</span><MotionButton disabled={page >= pages} onClick={() => setPage(page + 1)}>Berikutnya</MotionButton></div></div></> : <Empty title="Tidak ada transaksi" detail="Coba ubah filter atau catat transaksi baru." action={<MotionButton className="button button-dark transaction-action" onClick={() => open({ kind: 'transaction' })}>Catat transaksi</MotionButton>} />}</div></>;
+  return <><PageHeading eyebrow="BUKU BESAR" title="Semua Transaksi" description="Cari, saring, dan kelola catatan transaksi Anda." action={<MotionButton className="button button-dark transaction-action" onClick={() => open({ kind: 'transaction' })}><Plus size={18} /> Catat Transaksi</MotionButton>} /><div className="card filter-card"><div className="field-search"><Search size={18} /><input aria-label="Cari transaksi" placeholder="Cari transaksi, kategori, nominal..." value={query} onChange={e => { setQuery(e.target.value); setPage(1); }} /></div><MotionButton className="button button-outline filter-export" onClick={() => downloadCsv(data, filtered)}><Download size={16} /> CSV</MotionButton><TransactionFilterPanel data={data} wallet={wallet} setWallet={value => { setWallet(value); setPage(1); }} type={type} setType={value => { setType(value); setPage(1); }} categoryFilter={categoryFilter} setCategoryFilter={value => { setCategoryFilter(value); setPage(1); }} startDate={startDate} setStartDate={value => { setStartDate(value); setPage(1); }} endDate={endDate} setEndDate={value => { setEndDate(value); setPage(1); }} entries={entries} /></div><div className="card table-card"><div className="table-top"><div><h2>Riwayat Transaksi</h2><p>{filtered.length} transaksi ditemukan</p></div><span className="subtle-badge">Terbaru dulu</span></div>{visible.length ? <><div className="table-scroll"><table><thead><tr><th>TANGGAL</th><th>TRANSAKSI</th><th>KATEGORI</th><th>DOMPET</th><th className="align-right">NOMINAL</th><th className="align-right">AKSI</th></tr></thead><tbody>{visible.map(entry => <tr key={entry.id}><td className="muted-cell">{dateLabel(entry.date)}</td><td><div className="table-title"><EntrySymbol type={entry.type} /><span><strong>{entry.title}</strong><small>{entry.note || (entry.goldMovement === 'deposit' ? `Sumber: ${data.wallets.find(w => w.id === entry.goldSourceWalletId)?.name || 'tanpa sumber'}` : entry.goldMovement ? 'Tabungan emas' : entry.type === 'transfer' ? `Ke ${data.wallets.find(w => w.id === entry.targetWalletId)?.name || 'dompet lain'}` : entry.type === 'income' ? 'Pemasukan' : 'Pengeluaran')}</small></span></div></td><td><span className="category-badge"><i style={{ background: categoryColors[entry.category] || '#94a3b8' }} />{entry.category}</span></td><td className="muted-cell">{data.wallets.find(w => w.id === entry.walletId)?.name || 'Dompet dihapus'}</td><td className={`align-right amount ${entry.type}`}>{transactionAmount(entry)}</td><td className="align-right"><MotionButton className="row-action" onClick={() => open({ kind: 'transaction', item: entry })} aria-label={`Ubah ${entry.title}`}>Ubah</MotionButton><MotionButton className="row-action delete" onClick={() => remove(entry)} aria-label={`Hapus ${entry.title}`}><Trash2 size={16} /></MotionButton></td></tr>)}</tbody></table></div><div className="table-bottom"><span>Menampilkan {visible.length} dari {filtered.length} transaksi</span><div><MotionButton disabled={page <= 1} onClick={() => setPage(page - 1)}>Sebelumnya</MotionButton><span>{Math.min(page, pages)} / {pages}</span><MotionButton disabled={page >= pages} onClick={() => setPage(page + 1)}>Berikutnya</MotionButton></div></div></> : <Empty title="Tidak ada transaksi" detail="Coba ubah filter atau catat transaksi baru." action={<MotionButton className="button button-dark transaction-action" onClick={() => open({ kind: 'transaction' })}>Catat transaksi</MotionButton>} />}</div></>;
 }
 
 function Wallets({ data, open, remove, commit }: { data: FinanceData; open: (editor: Editor) => void; remove: (wallet: Wallet) => void; commit: (next: FinanceData, message: string) => void }) {
@@ -1085,7 +1096,7 @@ function EditorDialog({ editor, data, period, saving, opener, onClose, onSave }:
       if (investment && hasGoal && goalValue <= 0) { setError('Isi target dana goal.'); return; }
       const newWalletId = editor.item?.id || id();
       const initialEntry = !current && !investment && value > 0 ? { type: 'income' as const, amount: value, walletId: newWalletId, category: 'Lainnya', title: 'Saldo Awal', note: '', date: today() } : undefined;
-      onSave({ id: newWalletId, name: title.trim(), type: investment ? 'investment' : walletType, openingBalance: 0, color, archived: editor.item?.archived || false, goal: investment && hasGoal ? goalValue : undefined, investmentAsset: investment ? investmentAsset : undefined, preferredWalletId: investment ? preferredWalletId || undefined : undefined }, initialEntry);
+      onSave({ id: newWalletId, name: title.trim(), type: investment ? 'investment' : walletType, openingBalance: 0, color, archived: editor.item?.archived || false, goal: investment && hasGoal ? goalValue : undefined, investmentAsset: investment ? investmentAsset : undefined, preferredWalletId: investment ? (investmentAsset === 'gold' ? currentWallet?.preferredWalletId : preferredWalletId || undefined) : undefined }, initialEntry);
     } else if (editor.kind === 'budget') {
       if (budgetMode === 'cycle' && !isBudgetMonth(startMonth)) {
         setError('Pilih bulan mulai antara Januari 1900 dan Desember 2199, misalnya 2026-12.');
@@ -1120,7 +1131,7 @@ function EditorDialog({ editor, data, period, saving, opener, onClose, onSave }:
       </label>
     </div>}
     {investment && !current && <label>Jenis simpanan<select value={investmentAsset} onChange={event => setInvestmentAsset(event.target.value as NonNullable<Wallet['investmentAsset']>)}><option value="money">Simpanan rupiah</option><option value="gold">Tabungan emas</option></select><small className="small-note">Jenis tidak bisa diubah setelah simpanan dibuat.</small></label>}
-    {investment && <label>Dompet digital untuk transfer<select value={preferredWalletId} onChange={event => setPreferredWalletId(event.target.value)}><option value="">Pilih dompet (opsional)</option>{digitalWallets.map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.name}{wallet.archived ? ' (diarsipkan)' : ''}</option>)}</select><small className="small-note">Setoran akan mengurangi saldo dompet ini. Pilihan ini menjadi dompet awal untuk transfer berikutnya.</small></label>}
+    {investment && investmentAsset !== 'gold' && <label>Dompet digital untuk transfer<select value={preferredWalletId} onChange={event => setPreferredWalletId(event.target.value)}><option value="">Pilih dompet (opsional)</option>{digitalWallets.map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.name}{wallet.archived ? ' (diarsipkan)' : ''}</option>)}</select><small className="small-note">Setoran akan mengurangi saldo dompet ini. Pilihan ini menjadi dompet awal untuk transfer berikutnya.</small></label>}
     {investment && hasGoal && <label>Target dana<div className="amount-input"><span>Rp</span><MoneyInput value={goalAmount} onValueChange={setGoalAmount} label="Target nominal goal" /></div></label>}
     {editor.kind === 'wallet' && !investment && !current && <label>Saldo awal (opsional)<div className="amount-input"><span>Rp</span><MoneyInput value={amount} onValueChange={setAmount} label="Saldo awal dompet" /></div><p className="small-note">Akan otomatis dicatat sebagai transaksi pemasukan "Saldo Awal".</p></label>}
     {!investment && editor.kind !== 'wallet' && <label>{editor.kind === 'budget' ? 'Batas anggaran' : 'Nominal'}<div className="amount-input"><span>Rp</span><MoneyInput value={amount} onValueChange={setAmount} label="Nominal rupiah" /></div></label>}

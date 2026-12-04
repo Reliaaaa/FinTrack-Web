@@ -8,7 +8,7 @@ const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 });
 const wallet = z.object({ id, name, type: z.enum(['bank', 'ewallet', 'cash', 'credit', 'investment']), openingBalance: amount, color: z.string().regex(/^#[0-9a-fA-F]{6}$/), archived: z.boolean().optional(), goal: amount.positive().optional(), investmentAsset: z.enum(['money', 'gold']).optional(), preferredWalletId: id.optional() });
-const entry = z.object({ id, type: z.enum(['income', 'expense', 'transfer']), amount: amount.positive(), walletId: id, targetWalletId: id.optional(), category: name, title: name, note: z.string().max(500).optional(), date, receipt: z.string().max(1_500_000).refine(v => !v || /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v)).optional(), investmentGrams: z.number().positive().max(1_000_000_000).refine(value => Number.isSafeInteger(Math.round(value * 1_000_000))).optional(), investmentCostBasis: amount.positive().int().optional() });
+const entry = z.object({ id, type: z.enum(['income', 'expense', 'transfer']), amount, walletId: id, targetWalletId: id.optional(), category: name, title: name, note: z.string().max(500).optional(), date, receipt: z.string().max(1_500_000).refine(v => !v || /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v)).optional(), investmentGrams: z.number().positive().max(1_000_000_000).refine(value => Number.isSafeInteger(Math.round(value * 1_000_000))).optional(), investmentCostBasis: amount.positive().int().optional(), goldMovement: z.enum(['deposit', 'withdrawal']).optional(), goldSourceWalletId: id.optional() });
 const budget = z.object({
   id,
   title: name.optional(),
@@ -33,6 +33,20 @@ export const financeSchema = z.object({ wallets: z.array(wallet).max(100), entri
     const target = item.targetWalletId ? wallets.get(item.targetWalletId) : undefined;
     const sourceIsGold = source?.type === 'investment' && source.investmentAsset === 'gold';
     const targetIsGold = target?.type === 'investment' && target.investmentAsset === 'gold';
+    if (item.goldMovement) {
+      const funding = item.goldSourceWalletId ? wallets.get(item.goldSourceWalletId) : undefined;
+      const weight = item.investmentGrams ?? 0;
+      if (item.type !== 'transfer' || !sourceIsGold || item.amount !== 0 || item.targetWalletId || item.investmentCostBasis !== undefined || weight < 0.000001 || Number(weight.toFixed(6)) !== weight ||
+          (item.goldSourceWalletId && (item.goldMovement !== 'deposit' || !funding || !isFundingWallet(funding)))) {
+        ctx.addIssue({ code: 'custom', message: 'Catatan emas dalam gram tidak valid', path: ['entries', index] });
+        continue;
+      }
+      goldHoldings.set(source.id, (goldHoldings.get(source.id) ?? 0) + (item.goldMovement === 'deposit' ? weight : -weight));
+      continue;
+    }
+    if (item.amount <= 0 || item.goldSourceWalletId !== undefined) {
+      ctx.addIssue({ code: 'custom', message: 'Nominal atau sumber transaksi tidak valid', path: ['entries', index] });
+    }
     if (!source || (item.type === 'transfer' && (!target || source.id === target.id))) {
       ctx.addIssue({ code: 'custom', message: 'Dompet transaksi tidak valid', path: ['entries', index] });
       continue;
@@ -71,7 +85,7 @@ export const financeSchema = z.object({ wallets: z.array(wallet).max(100), entri
     if (w.type === 'investment' && (w.openingBalance !== 0 || (investments.get(w.id) ?? 0) < 0)) {
       ctx.addIssue({ code: 'custom', message: 'Saldo simpanan tidak valid', path: ['wallets', index] });
     }
-    if (w.type === 'investment' && (goldHoldings.get(w.id) ?? 0) < -0.000001) {
+    if (w.type === 'investment' && Math.round((goldHoldings.get(w.id) ?? 0) * 1_000_000) < 0) {
       ctx.addIssue({ code: 'custom', message: 'Berat emas tidak boleh kurang dari nol', path: ['wallets', index] });
     }
     if (w.type !== 'investment' && (w.investmentAsset !== undefined || w.preferredWalletId !== undefined)) {

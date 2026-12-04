@@ -544,6 +544,49 @@ test('simpanan dapat diisi dari bank dan ditarik ke e-wallet tanpa menghitungnya
   await expect(wealth.locator('.kpi-value')).toHaveText(originalWealth);
 });
 
+test('setoran emas dalam gram tercatat bersama sumber tanpa mengubah saldo', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 844 });
+  await page.route('**/api/v1/gold/spot', route => route.fulfill({ status: 503, json: { error: 'Harga tidak tersedia' } }));
+  await page.goto('/investments');
+  await page.getByRole('button', { name: 'Buat simpanan pertama' }).click();
+  await page.getByLabel('Nama simpanan').fill('Emas saya');
+  await page.getByLabel('Jenis simpanan').selectOption('gold');
+  await page.getByRole('button', { name: 'Simpan Simpanan' }).click();
+
+  const savings = page.getByRole('article', { name: 'Emas saya' });
+  const dialog = page.getByRole('dialog');
+  const history = page.getByRole('region', { name: 'Riwayat simpanan' });
+  await expect(history).toContainText('Setoran dan penarikan akan muncul di sini.');
+  for (const [source, weight] of [['bca', '1,5'], ['cash', '0.5']]) {
+    await savings.getByRole('button', { name: 'Setor', exact: true }).click();
+    await expect(dialog.getByLabel('Nominal rupiah')).toHaveCount(0);
+    await dialog.getByLabel('Berat emas (gram)').fill(weight);
+    await dialog.getByLabel('Sumber setoran (opsional)').selectOption(source);
+    await dialog.getByRole('button', { name: 'Setor emas' }).click();
+    await expect(dialog).toBeHidden();
+  }
+  await page.unroute('**/api/v1/gold/spot');
+  await page.route('**/api/v1/gold/spot', route => route.fulfill({
+    json: { symbol: 'XAU', quote_currency: 'USD', unit: 'troy_ounce', contract_type: 'spot', price: '3110.35', is_stale: false, usd_idr: 15000, fx_updated_at: '2026-12-01' },
+  }));
+  await page.reload();
+  await expect(savings).toContainText('2 gram');
+  await expect(savings).toContainText(/Estimasi nilai Rp\s*3\.000\.000/);
+  await expect(savings.locator('dl div').filter({ hasText: 'BCA' })).toContainText('75%');
+  await expect(savings.locator('dl div').filter({ hasText: 'Tunai' })).toContainText('25%');
+  await expect(history.getByText(/Tunai → Emas saya/)).toBeVisible();
+
+  await history.getByRole('button', { name: 'Semua transaksi' }).click();
+  await page.getByRole('button', { name: 'Semua dompet' }).click();
+  await page.getByRole('option', { name: 'Emas saya' }).click();
+  const deposit = page.getByRole('row').filter({ hasText: 'Sumber: Bank BCA Utama' });
+  await expect(deposit).toContainText('+1,5 gram');
+  await expect(deposit).not.toContainText(/Rp/);
+  await deposit.getByRole('button', { name: 'Ubah Setoran emas' }).click();
+  await expect(dialog.getByLabel('Berat emas (gram)')).toHaveValue('1,5');
+  await expect(dialog.getByLabel('Sumber setoran (opsional)')).toHaveValue('bca');
+});
+
 test('rentang anggaran 30 hari bisa diubah menjadi anggaran bulanan berulang', async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 15, 12));
   await page.goto('/budgets');

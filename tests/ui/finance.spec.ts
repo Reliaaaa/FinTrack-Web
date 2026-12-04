@@ -508,11 +508,14 @@ test('simpanan dapat diisi dari bank dan ditarik ke e-wallet tanpa menghitungnya
   await expect(page).toHaveURL(/\/investments$/);
   await page.getByRole('button', { name: 'Buat simpanan pertama' }).click();
   await page.getByLabel('Nama simpanan').fill('Dana darurat');
+  await expect(page.getByRole('dialog').getByLabel(/dompet/i)).toHaveCount(0);
   await page.getByRole('button', { name: 'Simpan Simpanan' }).click();
   const savings = page.getByRole('article').filter({ hasText: 'Dana darurat' });
   await expect(savings.getByRole('button', { name: 'Tarik', exact: true })).toBeDisabled();
   await savings.getByRole('button', { name: 'Setor', exact: true }).click();
   let dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('Dompet sumber')).toHaveValue('');
+  await expect(dialog.getByText('Pilih dompet untuk melihat saldo tersedia.')).toBeVisible();
   await dialog.getByLabel('Dompet sumber').selectOption('bca');
   await dialog.getByLabel(/Nominal rupiah/).fill('1000000000');
   await dialog.getByRole('button', { name: 'Setor dana' }).click();
@@ -520,6 +523,9 @@ test('simpanan dapat diisi dari bank dan ditarik ke e-wallet tanpa menghitungnya
   await dialog.getByLabel(/Nominal rupiah/).fill('500000');
   await dialog.getByRole('button', { name: 'Setor dana' }).click();
   await expect(savings).toContainText(/Rp\s*500\.000/);
+  await savings.getByRole('button', { name: 'Setor', exact: true }).click();
+  await expect(dialog.getByLabel('Dompet sumber')).toHaveValue('');
+  await dialog.getByRole('button', { name: 'Batal' }).click();
   await savings.getByRole('button', { name: 'Tarik', exact: true }).click();
   dialog = page.getByRole('dialog');
   await dialog.getByLabel('Dompet tujuan').selectOption('gopay');

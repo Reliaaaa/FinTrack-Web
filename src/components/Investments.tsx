@@ -118,7 +118,6 @@ export function SavingsCards({ data, onCreate, onRename, onRemove, onTransfer, o
                 </div>)}
               </dl>
             </div>}
-            {!gold && wallet.preferredWalletId && <p className="small-note">Dompet pilihan: {names.get(wallet.preferredWalletId) ?? 'Tidak tersedia'}</p>}
             {wallet.goal ? (gold && !goldQuote ? <p className="small-note">Target {rupiah(wallet.goal)} · menunggu harga emas</p> : <GoalBar balance={marketValue} goal={wallet.goal} />) : <p className="small-note">Belum ada goal. Ubah simpanan untuk mengatur target.</p>}
             <div className="savings-actions">
               <MotionButton className="button button-dark" disabled={!gold && !canDeposit} onClick={() => onTransfer({ investmentId: wallet.id, direction: 'deposit' })}>
@@ -244,9 +243,7 @@ function LegacyInvestmentTransferDialog({ movement, entry, data, initialDate, sa
   const previousWalletId = deposit ? entry?.walletId : entry?.targetWalletId;
   const wallets = data.wallets.filter(wallet => isDigitalWallet(wallet) && (!wallet.archived || wallet.id === previousWalletId));
   const preferredWalletId = investment?.preferredWalletId && wallets.some(wallet => wallet.id === investment.preferredWalletId) ? investment.preferredWalletId : undefined;
-  const [walletId, setWalletId] = useState(() => previousWalletId ?? preferredWalletId ?? (
-    deposit ? wallets.find(wallet => walletBalance(data, wallet.id) > 0)?.id : wallets[0]?.id
-  ) ?? '');
+  const [walletId, setWalletId] = useState(() => previousWalletId ?? (deposit ? '' : preferredWalletId ?? wallets[0]?.id ?? ''));
   const [amount, setAmount] = useState(entry ? String(entry.amount) : '');
   const [grams, setGrams] = useState(entry?.investmentGrams ? formatGramInput(entry.investmentGrams) : '');
   const [date, setDate] = useState(entry?.date ?? initialDate);
@@ -356,7 +353,7 @@ function LegacyInvestmentTransferDialog({ movement, entry, data, initialDate, sa
     <span className="savings-available" id={balanceId}>{gold ? deposit
       ? `Saldo dompet tersedia ${rupiah(Math.max(available, 0))}`
       : `Emas tersedia ${goldHoldingGrams(data, movement.investmentId, entry?.id).toLocaleString('id-ID', { maximumFractionDigits: 6 })} gram · nilai spot ${rupiah(goldHoldingGrams(data, movement.investmentId, entry?.id) * (spot ?? 0))}`
-      : `Saldo tersedia ${rupiah(Math.max(available, 0))}`}</span>
+      : deposit && !walletId ? 'Pilih dompet untuk melihat saldo tersedia.' : `Saldo tersedia ${rupiah(Math.max(available, 0))}`}</span>
     <label>Tanggal<input type="date" value={date} onChange={event => setDate(event.target.value)} required /></label>
     <p className="savings-available">Untuk rekening bank dan e-wallet, lakukan transfer di aplikasi penyedia lalu catat di FinTrack.</p>
   </EditorModal>;

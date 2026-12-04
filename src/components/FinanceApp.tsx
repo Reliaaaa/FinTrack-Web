@@ -528,7 +528,7 @@ function Dashboard({ data, current, categories, trend, period, open, go, goldPri
     { label: 'Pengeluaran', value: current.expense, icon: ArrowUpRight, tone: 'expense' as const, detail: 'Total pada bulan terpilih' },
     { label: 'Sisa anggaran', value: current.budgetLimit ? current.budgetRemaining : null, icon: ShieldCheck, tone: 'budget' as const, detail: current.budgetLimit ? Math.round(current.spending / current.budgetLimit * 100) + '% terpakai' : 'Belum ada anggaran' },
   ];
-  const chartColors = ['#235347', '#8eb69b', '#467d6d', '#aecdb4', '#688f7c', '#163832'];
+  const chartColors = ['var(--moss)', 'var(--mist)', 'var(--sage)', 'var(--cream)', 'color-mix(in srgb, var(--moss), var(--mist))', 'var(--forest)'];
   const visibleCategories = categories.slice(0, 5);
   if (categories.length > 5) {
     visibleCategories.push({ name: 'Kategori lainnya', value: categories.slice(5).reduce((total, item) => total + item.value, 0) });

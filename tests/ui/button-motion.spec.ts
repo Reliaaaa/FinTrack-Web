@@ -21,7 +21,7 @@ test('penanda dock mengikuti halaman aktif dengan label dan ikon tetap diam', as
   const reports = dock.getByRole('button', { name: 'Laporan & Analitik' });
   await expect(dock).toHaveCSS('position', 'fixed');
   await expect(dock).toHaveCSS('backdrop-filter', /blur\(16px\)/);
-  await expect(dock).toHaveCSS('background-color', 'rgba(240, 252, 244, 0.58)');
+  await expect(dock).toHaveCSS('background-color', 'rgba(244, 248, 237, 0.63)');
   await expect(page.locator('.sidebar')).toHaveCount(0);
   await expect(dashboard).toHaveAttribute('aria-current', 'page');
   const indicator = dock.locator('.dock-indicator');

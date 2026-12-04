@@ -47,13 +47,13 @@ test('panel dan kontrol FinTrack berbagi pantulan kaca pada tema terang dan gela
   const input = page.locator('.field-search');
   const date = page.getByRole('button', { name: 'Dari tanggal' });
 
-  await expect(card).toHaveCSS('background-color', 'rgba(246, 253, 248, 0.78)');
+  await expect(card).toHaveCSS('background-color', 'rgba(244, 248, 237, 0.86)');
   for (const box of [card, input, date]) {
     await expect(box).toHaveCSS('background-size', '100% 1px, auto');
   }
 
   await page.getByRole('button', { name: 'Aktifkan tema gelap' }).click();
-  await expect(card).toHaveCSS('background-color', 'rgba(14, 48, 40, 0.81)');
+  await expect(card).toHaveCSS('background-color', 'rgba(36, 67, 49, 0.88)');
   await date.click();
   const calendar = page.getByRole('dialog', { name: 'Pilih Dari tanggal' });
   await expect(calendar).toHaveCSS('backdrop-filter', 'blur(14px) saturate(1.25)');

@@ -1,24 +1,24 @@
 :root {
-  --dock-solid: #f7fcf8;
-  --dock-glass: rgba(240, 252, 244, .58);
+  --dock-solid: var(--surface);
+  --dock-glass: rgb(244 248 237 / .63);
   --dock-specular: rgba(255, 255, 255, .72);
   --dock-sheen: rgba(255, 255, 255, .44);
   --dock-edge: rgba(255, 255, 255, .8);
-  --dock-active: #dbeee2;
-  --dock-active-glass: rgba(188, 227, 207, .75);
-  --dock-hover: rgba(125, 174, 144, .16);
+  --dock-active: var(--green-soft);
+  --dock-active-glass: rgb(174 195 176 / .65);
+  --dock-hover: rgb(107 144 113 / .16);
   --dock-shadow: 0 16px 44px #0b2b2629, 0 3px 10px #0b2b2614;
 }
 
 :root[data-theme='dark'] {
-  --dock-solid: #153a30;
-  --dock-glass: rgba(12, 43, 35, .66);
+  --dock-solid: var(--surface);
+  --dock-glass: rgb(36 67 49 / .74);
   --dock-specular: rgba(205, 255, 222, .22);
   --dock-sheen: rgba(209, 252, 226, .12);
   --dock-edge: rgba(171, 220, 190, .29);
-  --dock-active: #285848;
-  --dock-active-glass: rgba(59, 129, 103, .66);
-  --dock-hover: rgba(173, 219, 192, .13);
+  --dock-active: #426849;
+  --dock-active-glass: rgb(107 144 113 / .43);
+  --dock-hover: rgb(174 195 176 / .16);
   --dock-shadow: 0 16px 44px #0006, 0 3px 10px #0004;
 }
 
@@ -140,9 +140,9 @@
 
 .dock-create {
   min-width: 76px;
-  background: #235347;
-  background-image: linear-gradient(145deg, #467d6d60, transparent 64%);
-  color: #fff;
+  background: var(--action);
+  background-image: linear-gradient(145deg, #6b907160, transparent 64%);
+  color: var(--action-ink);
   box-shadow: inset 0 1px 0 #ffffff32, 0 4px 10px #0b2b2633;
 }
 .dock-create:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }

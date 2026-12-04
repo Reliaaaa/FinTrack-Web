@@ -1,7 +1,7 @@
 @media screen {
   :root {
     --glass-fill: var(--surface);
-    --glass-tint: rgb(246 253 248 / .78);
+    --glass-tint: rgb(244 248 237 / .86);
     --glass-edge: rgb(255 255 255 / .94);
     --glass-sheen: rgb(255 255 255 / .54);
     --glass-rim: linear-gradient(var(--glass-edge), var(--glass-edge));
@@ -9,14 +9,14 @@
   }
 
   :root[data-theme='dark'] {
-    --glass-tint: rgb(14 48 40 / .81);
-    --glass-edge: rgb(203 247 217 / .22);
-    --glass-sheen: rgb(169 228 192 / .10);
+    --glass-tint: rgb(36 67 49 / .88);
+    --glass-edge: rgb(227 238 212 / .25);
+    --glass-sheen: rgb(174 195 176 / .13);
   }
 
   .card:where(:not(.kpi-primary, .wallet-summary, .digital-money-card)),
   .boot-skeleton-card, .auth-form-wrap,
-  .topbar, .modal, .filter-select-menu, .month-popover, .calendar-popover {
+  .topbar, .modal, .filter-select-menu, .month-popover, .calendar-popover, .toast {
     background-color: var(--glass-fill);
   }
 
@@ -28,8 +28,8 @@
     padding: clamp(1rem, 2vw, 1.5rem);
   }
 
-  .card:where(:not(.kpi-primary, .wallet-summary)), .boot-skeleton-card, .auth-form-wrap,
-  .topbar, .modal, .filter-select-menu, .month-popover, .calendar-popover,
+  .card, .boot-skeleton-card, .auth-form-wrap,
+  .topbar, .modal, .filter-select-menu, .month-popover, .calendar-popover, .toast, .chart-tip,
   .demo-banner, .add-wallet-card,
   .button-outline, .icon-button, .period-select, .date-picker-trigger,
   .filter-select-trigger, .field-search, .amount-input, .segmented,
@@ -45,11 +45,9 @@
   :is(.field-search, .amount-input, .auth-form-wrap, .modal-form, .settings-form)
     :is(input, textarea)::placeholder { color: var(--muted); opacity: 1; }
 
-  .dashboard-overview .kpi-primary, .wallet-summary, .toast {
-    background-image: linear-gradient(rgb(218 255 232 / .28), rgb(218 255 232 / .28)), linear-gradient(145deg, #235347, #0b2b26 78%);
-    background-size: 100% 1px, auto;
-    background-repeat: no-repeat;
-  }
+  .toast { border: 1px solid var(--line); color: var(--ink); }
+  .toast button { color: var(--ink); }
+  .toast svg { color: var(--green); }
 
   .button-dark, .header-logout, .logout-confirm-button {
     background-image: linear-gradient(rgb(255 255 255 / .32), rgb(255 255 255 / .32)), linear-gradient(155deg, rgb(255 255 255 / .12), transparent 70%);
@@ -61,7 +59,7 @@
     @media not (prefers-reduced-transparency: reduce) {
       :root { --glass-fill: var(--glass-tint); }
 
-      .topbar, .modal, .filter-select-menu, .month-popover, .calendar-popover {
+      .topbar, .modal, .filter-select-menu, .month-popover, .calendar-popover, .toast {
         -webkit-backdrop-filter: blur(.875rem) saturate(125%);
         backdrop-filter: blur(.875rem) saturate(125%);
       }

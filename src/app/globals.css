@@ -32,8 +32,8 @@
   --space-4: 16px;
   --space-5: 20px;
   --space-6: 24px;
-  --page-gutter: clamp(16px, 2.35vw, 34px);
-  --page-content-max: 900px;
+  --page-gutter: clamp(4%, calc(40% - 20rem), 15%);
+  --page-content-max: 72rem;
   --panel-gap: clamp(12px, 1.5vw, 22px);
   --radius-control: 10px;
   --radius-panel: 16px;

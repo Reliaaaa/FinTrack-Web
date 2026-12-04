@@ -28,7 +28,7 @@ test('konten Anggaran dan header sejajar dengan ruang kiri kanan yang responsif'
   const summary = page.locator('.budget-summary');
   await expect(summary).toBeVisible();
 
-  for (const [width, inset] of [[1280, 190], [1440, 270], [375, 16]]) {
+  for (const [width, inset] of [[1280, 192], [1440, 216], [1920, 384], [375, 15]]) {
     await page.setViewportSize({ width, height: 844 });
     const bounds = await summary.boundingBox();
     const brand = await page.getByRole('button', { name: 'FinTrack, buka dasbor' }).boundingBox();

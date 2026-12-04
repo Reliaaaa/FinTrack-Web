@@ -76,7 +76,7 @@ Sisihkan dana dari dompet digital pilihan ke simpanan rupiah atau tabungan emas,
 
 ## 📱 Tampilan
 
-Konten aplikasi berada di tengah dengan lebar maksimal 900 px. Ruang di kiri dan kanan mengecil pada layar yang lebih sempit. Navigasi berada di dock kaca transparan yang mengambang di bawah. Dock mengikuti tema terang dan gelap serta menandai halaman aktif.
+Konten aplikasi berada di tengah dengan lebar sekitar 70% pada desktop, hingga batas 72 rem. Ruang di kiri dan kanan mengecil pada layar yang lebih sempit. Navigasi berada di dock kaca transparan yang mengambang di bawah. Dock mengikuti tema terang dan gelap serta menandai halaman aktif.
 
 | Layar | Akses dari dock |
 | --- | --- |

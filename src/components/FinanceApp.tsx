@@ -705,9 +705,47 @@ function DatePicker({ label, value, onChange, min, max, open, onOpenChange }: {
 function MonthPicker({ period, onChange }: { period: Date; onChange: (period: Date) => void }) {
   const [open, setOpen] = useState(false);
   const picker = useDismissPopover(open, () => setOpen(false));
+  const trigger = useRef<HTMLButtonElement>(null);
   const [year, setYear] = useState(period.getFullYear());
-  const value = `${period.getFullYear()}-${String(period.getMonth() + 1).padStart(2, '0')}`;
-  return <div className="month-picker" ref={picker}><input className="period-native-input" type="month" aria-label="Pilih bulan" value={value} onChange={event => { if (!event.target.value) return; const [nextYear, nextMonth] = event.target.value.split('-').map(Number); onChange(new Date(nextYear, nextMonth - 1, 1)); setYear(nextYear); }} /><button type="button" className="period-select" aria-expanded={open} onClick={() => setOpen(!open)}><CalendarDays size={16} aria-hidden="true" /><span>{monthLabel(period)}</span><ChevronDown size={14} /></button>{open && <div className="month-popover" role="dialog" aria-label="Pilih bulan"><div className="calendar-head"><MotionButton type="button" aria-label="Tahun sebelumnya" onClick={() => setYear(year - 1)}><ChevronLeft size={16} /></MotionButton><strong>{year}</strong><MotionButton type="button" aria-label="Tahun berikutnya" onClick={() => setYear(year + 1)}><ChevronRight size={16} /></MotionButton></div><div className="month-grid">{monthNames.map((month, index) => <MotionButton type="button" className={period.getFullYear() === year && period.getMonth() === index ? 'selected' : ''} key={month} onClick={() => { onChange(new Date(year, index, 1)); setOpen(false); }}>{month.slice(0, 3)}</MotionButton>)}</div><div className="calendar-actions"><MotionButton type="button" onClick={() => { const today = new Date(); onChange(new Date(today.getFullYear(), today.getMonth(), 1)); setYear(today.getFullYear()); setOpen(false); }}>Kembali ke {monthLabel(new Date())}</MotionButton></div></div>}</div>;
+  const label = monthLabel(period);
+  const currentMonth = new Date();
+
+  function selectMonth(date: Date) {
+    onChange(new Date(date.getFullYear(), date.getMonth(), 1));
+    setYear(date.getFullYear());
+    setOpen(false);
+    trigger.current?.focus();
+  }
+
+  return <div className="month-picker" ref={picker}>
+    <input className="period-native-input" type="month" aria-label="Pilih bulan" tabIndex={-1}
+      value={monthKey(period)}
+      onChange={event => {
+        if (event.target.value) selectMonth(parseDate(event.target.value + '-01'));
+      }}
+    />
+    <button ref={trigger} type="button" className="period-select" aria-label={`Ubah bulan tampilan, ${label}`}
+      aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <CalendarDays size={16} aria-hidden="true" />
+      <span className="period-label">{label}</span>
+      <ChevronDown className="period-chevron" size={14} aria-hidden="true" />
+    </button>
+    {open && <div className="month-popover" role="dialog" aria-label="Pilih bulan">
+      <div className="calendar-head">
+        <MotionButton type="button" aria-label="Tahun sebelumnya" onClick={() => setYear(year - 1)}><ChevronLeft size={16} /></MotionButton>
+        <strong>{year}</strong>
+        <MotionButton type="button" aria-label="Tahun berikutnya" onClick={() => setYear(year + 1)}><ChevronRight size={16} /></MotionButton>
+      </div>
+      <div className="month-grid">{monthNames.map((month, index) => {
+        const selected = period.getFullYear() === year && period.getMonth() === index;
+        return <MotionButton type="button" key={month} className={selected ? 'selected' : ''} aria-pressed={selected}
+          onClick={() => selectMonth(new Date(year, index, 1))}>{month.slice(0, 3)}</MotionButton>;
+      })}</div>
+      <div className="calendar-actions">
+        <MotionButton type="button" onClick={() => selectMonth(currentMonth)}>Kembali ke {monthLabel(currentMonth)}</MotionButton>
+      </div>
+    </div>}
+  </div>;
 }
 
 function TransactionFilterPanel({ data, wallet, setWallet, type, setType, categoryFilter, setCategoryFilter, startDate, setStartDate, endDate, setEndDate, entries }: {

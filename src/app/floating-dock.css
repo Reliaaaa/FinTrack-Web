@@ -1,19 +1,23 @@
 :root {
   --dock-solid: #f7fcf8;
-  --dock-glass: rgba(247, 255, 250, .78);
-  --dock-specular: rgba(255, 255, 255, .85);
-  --dock-edge: rgba(255, 255, 255, .95);
+  --dock-glass: rgba(240, 252, 244, .58);
+  --dock-specular: rgba(255, 255, 255, .72);
+  --dock-sheen: rgba(255, 255, 255, .44);
+  --dock-edge: rgba(255, 255, 255, .8);
   --dock-active: #dbeee2;
+  --dock-active-glass: rgba(188, 227, 207, .75);
   --dock-hover: rgba(125, 174, 144, .16);
   --dock-shadow: 0 16px 44px #0b2b2629, 0 3px 10px #0b2b2614;
 }
 
 :root[data-theme='dark'] {
   --dock-solid: #153a30;
-  --dock-glass: rgba(15, 48, 39, .82);
-  --dock-specular: rgba(185, 233, 202, .14);
+  --dock-glass: rgba(12, 43, 35, .66);
+  --dock-specular: rgba(205, 255, 222, .22);
+  --dock-sheen: rgba(209, 252, 226, .12);
   --dock-edge: rgba(171, 220, 190, .29);
   --dock-active: #285848;
+  --dock-active-glass: rgba(59, 129, 103, .66);
   --dock-hover: rgba(173, 219, 192, .13);
   --dock-shadow: 0 16px 44px #0006, 0 3px 10px #0004;
 }
@@ -39,14 +43,6 @@
   background: var(--dock-solid);
   border: 1px solid var(--dock-edge);
   box-shadow: inset 0 1px 0 var(--dock-specular), var(--dock-shadow);
-}
-
-@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .floating-dock, .dock-more-panel {
-    background: linear-gradient(125deg, var(--dock-specular), transparent 58%), var(--dock-glass);
-    -webkit-backdrop-filter: blur(22px) saturate(145%);
-    backdrop-filter: blur(22px) saturate(145%);
-  }
 }
 
 .floating-dock {
@@ -85,10 +81,36 @@
   left: 0;
   pointer-events: none;
   border-radius: 17px;
-  background: var(--dock-active);
-  box-shadow: inset 0 1px 0 var(--dock-specular);
-  transition: width 220ms cubic-bezier(.2, .8, .2, 1), height 220ms cubic-bezier(.2, .8, .2, 1);
-  will-change: transform, width, height;
+  background-color: var(--dock-active);
+  box-shadow: inset 0 1px 0 var(--dock-specular), 0 2px 6px #051f2015;
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .floating-dock, .dock-more-panel {
+    background: linear-gradient(160deg, var(--dock-sheen), transparent 64%), var(--dock-glass);
+    -webkit-backdrop-filter: blur(16px) saturate(135%);
+    backdrop-filter: blur(16px) saturate(135%);
+  }
+  .dock-indicator {
+    background: linear-gradient(155deg, var(--dock-sheen), transparent 72%), var(--dock-active-glass);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .floating-dock, .dock-more-panel {
+    background: var(--dock-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .dock-indicator { background: var(--dock-active); }
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  .dock-indicator[data-animate] {
+    transition-property: transform, width, height;
+    transition-duration: 260ms;
+    transition-timing-function: cubic-bezier(.24, .72, .28, 1);
+  }
 }
 
 .dock-item {

@@ -20,6 +20,8 @@ test('penanda dock mengikuti halaman aktif dengan label dan ikon tetap diam', as
   const dashboard = dock.getByRole('button', { name: 'Dasbor' });
   const reports = dock.getByRole('button', { name: 'Laporan & Analitik' });
   await expect(dock).toHaveCSS('position', 'fixed');
+  await expect(dock).toHaveCSS('backdrop-filter', /blur\(16px\)/);
+  await expect(dock).toHaveCSS('background-color', 'rgba(240, 252, 244, 0.58)');
   await expect(page.locator('.sidebar')).toHaveCount(0);
   await expect(dashboard).toHaveAttribute('aria-current', 'page');
   const indicator = dock.locator('.dock-indicator');
@@ -89,7 +91,8 @@ test('penanda dock melanjutkan dari posisi saat tujuan diganti sebelum animasi s
   await reports.click();
 
   const interruptedPosition = await indicator.evaluate(element => {
-    const movement = element.getAnimations().find(animation => animation.constructor === Animation);
+    const movement = element.getAnimations().find(animation =>
+      animation instanceof CSSTransition && animation.transitionProperty === 'transform');
     if (!movement) throw new Error('Animasi perpindahan dock tidak ditemukan');
     movement.pause();
     movement.currentTime = 65;
@@ -98,11 +101,12 @@ test('penanda dock melanjutkan dari posisi saat tujuan diganti sebelum animasi s
   });
   await wallets.click();
   const nextStart = await indicator.evaluate(element => {
-    const movement = element.getAnimations().find(animation => animation.constructor === Animation);
+    const movement = element.getAnimations().find(animation =>
+      animation instanceof CSSTransition && animation.transitionProperty === 'transform');
     if (!(movement?.effect instanceof KeyframeEffect)) throw new Error('Animasi dock berikutnya tidak ditemukan');
     const transform = movement.effect.getKeyframes()[0].transform;
     if (typeof transform !== 'string') throw new Error('Posisi awal dock tidak ditemukan');
-    const [x, y] = transform.slice('translate('.length, -1).split(',').map(Number.parseFloat);
+    const { m41: x, m42: y } = new DOMMatrixReadOnly(transform);
     return { x, y };
   });
 

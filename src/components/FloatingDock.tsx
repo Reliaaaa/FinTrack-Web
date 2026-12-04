@@ -12,7 +12,7 @@ export type DockItem<T extends string> = {
   compact?: boolean;
 };
 
-type IndicatorPosition = { left: number; top: number; width: number; height: number };
+type IndicatorPosition = { left: number; top: number; width: number; height: number; animate: boolean };
 
 export function FloatingDock<T extends string>({ items, active, onSelect, onCreate }: {
   items: readonly DockItem<T>[];
@@ -23,10 +23,8 @@ export function FloatingDock<T extends string>({ items, active, onSelect, onCrea
   const nav = useRef<HTMLElement>(null);
   const details = useRef<HTMLDetailsElement>(null);
   const summary = useRef<HTMLElement>(null);
-  const indicatorElement = useRef<HTMLSpanElement>(null);
   const previousActive = useRef<T | null>(null);
   const previousPosition = useRef<IndicatorPosition | null>(null);
-  const indicatorAnimation = useRef<Animation | null>(null);
   const extraItems = items.filter(item => !item.compact);
   const [indicator, setIndicator] = useState<IndicatorPosition | null>(null);
 
@@ -44,31 +42,11 @@ export function FloatingDock<T extends string>({ items, active, onSelect, onCrea
       const top = control.offsetTop;
       const width = control.offsetWidth;
       const height = control.offsetHeight;
-      const marker = indicatorElement.current;
-      const shouldAnimate = previousActive.current !== null && previousActive.current !== active;
-      const before = previousPosition.current;
-      const moved = before?.left !== left || before?.top !== top;
-
-      if (marker && moved && shouldAnimate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        const navBounds = dock.getBoundingClientRect();
-        const markerBounds = marker.getBoundingClientRect();
-        const fromX = markerBounds.left - navBounds.left - dock.clientLeft;
-        const fromY = markerBounds.top - navBounds.top - dock.clientTop;
-        const arcHeight = Math.min(12, Math.abs(left - fromX) * 0.045);
-        const frames = [0, .25, .5, .75, 1].map(point => {
-          const x = fromX + (left - fromX) * point;
-          const y = fromY + (top - fromY) * point - 4 * arcHeight * point * (1 - point);
-          return { transform: `translate(${x}px, ${y}px)` };
-        });
-        indicatorAnimation.current?.cancel();
-        indicatorAnimation.current = marker.animate(frames, { duration: 240, easing: 'cubic-bezier(.22,.8,.28,1)' });
-      } else if (moved) {
-        indicatorAnimation.current?.cancel();
-      }
-
+      const animate = previousActive.current !== null && previousActive.current !== active;
       previousActive.current = active;
-      if (!moved && before?.width === width && before?.height === height) return;
-      const position = { left, top, width, height };
+      const before = previousPosition.current;
+      if (before?.left === left && before.top === top && before.width === width && before.height === height) return;
+      const position = { left, top, width, height, animate };
       previousPosition.current = position;
       setIndicator(position);
     };
@@ -79,18 +57,6 @@ export function FloatingDock<T extends string>({ items, active, onSelect, onCrea
     controls.forEach(control => observer.observe(control));
     return () => observer.disconnect();
   }, [active, items]);
-
-  useEffect(() => {
-    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
-    function handleMotionPreference(event: MediaQueryListEvent) {
-      if (event.matches) indicatorAnimation.current?.cancel();
-    }
-    preference.addEventListener('change', handleMotionPreference);
-    return () => {
-      preference.removeEventListener('change', handleMotionPreference);
-      indicatorAnimation.current?.cancel();
-    };
-  }, []);
 
   useEffect(() => {
     const closeOutside = (event: PointerEvent) => {
@@ -110,7 +76,7 @@ export function FloatingDock<T extends string>({ items, active, onSelect, onCrea
   return (
     <nav ref={nav} className="floating-dock" aria-label="Navigasi utama"
       data-indicator-ready={indicator !== null || undefined}>
-      {indicator && <span ref={indicatorElement} className="dock-indicator" aria-hidden="true" style={{
+      {indicator && <span className="dock-indicator" data-animate={indicator.animate || undefined} aria-hidden="true" style={{
         width: indicator.width,
         height: indicator.height,
         transform: `translate(${indicator.left}px, ${indicator.top}px)`,

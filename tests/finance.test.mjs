@@ -152,6 +152,31 @@ test('investment transfers conserve net worth and reject unbacked savings withdr
   assert.equal(financeSchema.safeParse({ ...next, wallets: [...data.wallets, { ...account, openingBalance: 1 }] }).success, false);
 });
 
+test('gram-only gold movements preserve attributed wallet balances and validate stored holdings', () => {
+  const data = {
+    name: 'A', budgets: [], recurring: [],
+    wallets: [
+      { id: 'bank', name: 'BCA', type: 'bank', openingBalance: 1000000, color: '#000000' },
+      { id: 'cash', name: 'Tunai', type: 'cash', openingBalance: 0, color: '#000000' },
+      { id: 'gold', name: 'Emas', type: 'investment', openingBalance: 0, color: '#000000', investmentAsset: 'gold' },
+    ],
+  };
+  const deposit = { id: 'buy', type: 'transfer', goldMovement: 'deposit', goldSourceWalletId: 'bank', walletId: 'gold', amount: 0, investmentGrams: 1.25, category: 'Investasi', title: 'Setoran emas', date: '2026-11-01' };
+  const cashDeposit = { ...deposit, id: 'cash-buy', investmentGrams: 0.25, goldSourceWalletId: 'cash' };
+  const withdrawal = { ...deposit, id: 'withdraw', investmentGrams: 1, goldMovement: 'withdrawal', goldSourceWalletId: undefined };
+  const saved = financeSchema.parse({ ...data, entries: [deposit, cashDeposit, withdrawal] });
+  assert.equal(saved.entries[0].goldSourceWalletId, 'bank');
+  assert.deepEqual(parseFinanceBackup(createFinanceBackup(saved, 'light')).data?.data, saved);
+  assert.equal(walletBalance(saved, 'bank'), 1000000);
+  assert.equal(walletBalance(saved, 'cash'), 0);
+  assert.equal(goldHoldingGrams(saved, 'gold'), 0.5);
+  assert.equal(walletMarketValue(saved, 'gold', 600000), 300000);
+  assert.equal(financeSchema.safeParse({ ...data, entries: [cashDeposit, withdrawal] }).success, false);
+  assert.equal(financeSchema.safeParse({ ...data, entries: [{ ...deposit, goldSourceWalletId: 'gold' }] }).success, false);
+  assert.equal(financeSchema.safeParse({ ...data, entries: [{ ...deposit, amount: 1000 }] }).success, false);
+  assert.equal(financeSchema.safeParse({ ...data, entries: [{ ...deposit, goldMovement: undefined, goldSourceWalletId: undefined, walletId: 'bank', targetWalletId: 'gold' }] }).success, false);
+});
+
 test('gold savings transfer from digital wallets and value holdings at spot price', () => {
   const data = {
     name: 'A', wallets: [

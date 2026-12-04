@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Activity, ArrowDownLeft, ArrowDownRight, ArrowLeftRight, ArrowRight, ArrowUpRight, Banknote, BarChart3, Bell, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, CreditCard, Download, FileText, Filter, LayoutDashboard, Moon, Plus, Power, PiggyBank, Repeat2, Search, Settings, ShieldCheck, Smartphone, Sun, Target, Trash2, TrendingUp, Wallet as WalletIcon, X, type LucideIcon } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Budget, BUDGET_MONTH_MIN, BUDGET_MONTH_MAX, MONTHLY_BUDGET_REPEAT_MARKER, budgetsOverlap, categoryColors, digitalWalletBalances, Entry, EntryType, expenseCategories, FinanceData, goldHoldingGrams, incomeCategories, investmentMovement, InvestmentMovement, monthKey, budgetsForMonth, addDays, budgetRange, budgetSpent, countDays, monthRange, newFinanceData, Recurring, seedData, Wallet, walletBalance, walletMarketValue, isBudgetMonth, isDigitalWallet } from '@/lib/finance';
+import { Budget, BUDGET_MONTH_MIN, BUDGET_MONTH_MAX, MONTHLY_BUDGET_REPEAT_MARKER, budgetsOverlap, categoryColors, digitalWalletBalances, Entry, EntryType, expenseCategories, FinanceData, goldHoldingGrams, incomeCategories, investmentMovement, InvestmentMovement, monthKey, budgetsForMonth, addDays, budgetRange, budgetSpent, countDays, monthRange, newFinanceData, Recurring, seedData, Wallet, walletBalance, walletMarketValue, isBudgetMonth } from '@/lib/finance';
 import { fetchGoldQuote, GoldQuoteError, type GoldQuote } from '@/lib/gold';
 import { byCategory, cashflow, byCategoryForDateRange, cashflowForDateRange, dateRangeDayCount, dateRangeMonthCount, entriesForDateRange, metrics, previousDateRange, type ReportDateRange, budgetTotals } from '@/lib/metrics';
 import { compact, dateLabel, goldGrams, monthLabel, rupiah, rupiahAxisTick } from '@/lib/format';
@@ -1067,9 +1067,7 @@ function EditorDialog({ editor, data, period, saving, opener, onClose, onSave }:
   const [color, setColor] = useState(editor.kind === 'wallet' ? editor.item?.color || '#10b981' : '#10b981');
   const [hasGoal, setHasGoal] = useState(editor.kind === 'wallet' ? Boolean(editor.item?.goal) : false);
   const [goalAmount, setGoalAmount] = useState(editor.kind === 'wallet' && editor.item?.goal ? String(editor.item.goal) : '');
-  const digitalWallets = data.wallets.filter(wallet => isDigitalWallet(wallet) && (!wallet.archived || wallet.id === currentWallet?.preferredWalletId));
   const [investmentAsset, setInvestmentAsset] = useState<NonNullable<Wallet['investmentAsset']>>(editor.kind === 'wallet' ? editor.item?.investmentAsset ?? 'money' : 'money');
-  const [preferredWalletId, setPreferredWalletId] = useState(editor.kind === 'wallet' ? editor.item?.preferredWalletId ?? digitalWallets.find(wallet => !wallet.archived)?.id ?? '' : '');
   const [frequency, setFrequency] = useState<Recurring['frequency']>(editor.kind === 'recurring' ? editor.item?.frequency || 'monthly' : 'monthly');
   const editedBudget = editor.kind === 'budget' ? editor.item : undefined;
   const [budgetTitle, setBudgetTitle] = useState(editedBudget?.title || '');
@@ -1096,7 +1094,7 @@ function EditorDialog({ editor, data, period, saving, opener, onClose, onSave }:
       if (investment && hasGoal && goalValue <= 0) { setError('Isi target dana goal.'); return; }
       const newWalletId = editor.item?.id || id();
       const initialEntry = !current && !investment && value > 0 ? { type: 'income' as const, amount: value, walletId: newWalletId, category: 'Lainnya', title: 'Saldo Awal', note: '', date: today() } : undefined;
-      onSave({ id: newWalletId, name: title.trim(), type: investment ? 'investment' : walletType, openingBalance: 0, color, archived: editor.item?.archived || false, goal: investment && hasGoal ? goalValue : undefined, investmentAsset: investment ? investmentAsset : undefined, preferredWalletId: investment ? (investmentAsset === 'gold' ? currentWallet?.preferredWalletId : preferredWalletId || undefined) : undefined }, initialEntry);
+      onSave({ id: newWalletId, name: title.trim(), type: investment ? 'investment' : walletType, openingBalance: 0, color, archived: editor.item?.archived || false, goal: investment && hasGoal ? goalValue : undefined, investmentAsset: investment ? investmentAsset : undefined, preferredWalletId: investment ? currentWallet?.preferredWalletId : undefined }, initialEntry);
     } else if (editor.kind === 'budget') {
       if (budgetMode === 'cycle' && !isBudgetMonth(startMonth)) {
         setError('Pilih bulan mulai antara Januari 1900 dan Desember 2199, misalnya 2026-12.');
@@ -1131,7 +1129,6 @@ function EditorDialog({ editor, data, period, saving, opener, onClose, onSave }:
       </label>
     </div>}
     {investment && !current && <label>Jenis simpanan<select value={investmentAsset} onChange={event => setInvestmentAsset(event.target.value as NonNullable<Wallet['investmentAsset']>)}><option value="money">Simpanan rupiah</option><option value="gold">Tabungan emas</option></select><small className="small-note">Jenis tidak bisa diubah setelah simpanan dibuat.</small></label>}
-    {investment && investmentAsset !== 'gold' && <label>Dompet digital untuk transfer<select value={preferredWalletId} onChange={event => setPreferredWalletId(event.target.value)}><option value="">Pilih dompet (opsional)</option>{digitalWallets.map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.name}{wallet.archived ? ' (diarsipkan)' : ''}</option>)}</select><small className="small-note">Setoran akan mengurangi saldo dompet ini. Pilihan ini menjadi dompet awal untuk transfer berikutnya.</small></label>}
     {investment && hasGoal && <label>Target dana<div className="amount-input"><span>Rp</span><MoneyInput value={goalAmount} onValueChange={setGoalAmount} label="Target nominal goal" /></div></label>}
     {editor.kind === 'wallet' && !investment && !current && <label>Saldo awal (opsional)<div className="amount-input"><span>Rp</span><MoneyInput value={amount} onValueChange={setAmount} label="Saldo awal dompet" /></div><p className="small-note">Akan otomatis dicatat sebagai transaksi pemasukan "Saldo Awal".</p></label>}
     {!investment && editor.kind !== 'wallet' && <label>{editor.kind === 'budget' ? 'Batas anggaran' : 'Nominal'}<div className="amount-input"><span>Rp</span><MoneyInput value={amount} onValueChange={setAmount} label="Nominal rupiah" /></div></label>}

@@ -41,6 +41,28 @@ test('konten Anggaran dan header sejajar dengan ruang kiri kanan yang responsif'
   }
 });
 
+test('panel dan kontrol FinTrack berbagi pantulan kaca pada tema terang dan gelap', async ({ page }) => {
+  await page.goto('/transactions');
+  const card = page.locator('.filter-card');
+  const input = page.locator('.field-search');
+  const date = page.getByRole('button', { name: 'Dari tanggal' });
+
+  await expect(card).toHaveCSS('background-color', 'rgba(246, 253, 248, 0.78)');
+  for (const box of [card, input, date]) {
+    await expect(box).toHaveCSS('background-size', '100% 1px, auto');
+  }
+
+  await page.getByRole('button', { name: 'Aktifkan tema gelap' }).click();
+  await expect(card).toHaveCSS('background-color', 'rgba(14, 48, 40, 0.81)');
+  await date.click();
+  const calendar = page.getByRole('dialog', { name: 'Pilih Dari tanggal' });
+  await expect(calendar).toHaveCSS('backdrop-filter', 'blur(14px) saturate(1.25)');
+  await expect(calendar).toHaveCSS('background-size', '100% 1px, auto');
+
+  await page.emulateMedia({ media: 'print' });
+  await expect(card).toHaveCSS('background-image', 'none');
+});
+
 test('tata letak FinTrack terbaca di dua tema dan empat ukuran layar', async ({ page }) => {
   await page.goto('/');
   const dashboard = page.locator('.dashboard-overview');
@@ -194,7 +216,7 @@ test('animasi transaksi menyesuaikan layar dan pengaturan Kurangi Gerakan', asyn
   const submit = dialog.getByRole('button', { name: 'Simpan Transaksi' });
   const toast = page.getByRole('status').filter({ hasText: 'Transaksi tersimpan' });
 
-  await expect(indicator).toHaveCSS('transition-duration', '0.22s, 0.22s');
+  await expect(indicator).toHaveCSS('transition-duration', '0s');
   await create.hover();
   await page.mouse.down();
   await expect(create).toHaveCSS('scale', '0.94 0.92');

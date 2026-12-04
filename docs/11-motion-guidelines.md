@@ -15,7 +15,7 @@ Panduan ini menerapkan prinsip motion pada FinTrack tanpa menambah library UI. A
 | Fitts dan Hick | Target kontrol pada ponsel minimal 44 × 44 px. Lima tujuan utama tetap di dock, tujuan sekunder dikelompokkan di Lainnya. |
 | Slow in/out dan timing | Gunakan easing halus dan durasi interaksi maksimal 300 ms. Hindari transisi layout yang menggeser konten. |
 | Follow-through dan secondary action | Modal/toast sedikit overshoot lalu settle. Label tombol bergulir menjadi aksen sekunder, dengan nama aksesibel yang tetap stabil. |
-| Arcs dan interruptible motion | Indikator dock bergerak melalui kurva pendek menggunakan Web Animations API. Animasi sebelumnya dibatalkan saat target berubah lagi. |
+| Interruptible motion | Indikator dock menggeser posisi dan menyesuaikan ukuran dengan easing yang sama. Transisi CSS melanjutkan dari posisi yang terlihat ketika tujuan berubah sebelum gerakan selesai. |
 | Von Restorff | Penanda dock aktif memberi kontras yang jelas. Status aktif tidak bergantung pada gerakan saja. |
 | Solid drawing | Kartu yang memiliki aksi mendapat elevasi ringan saat hover. Permukaan lain tetap datar dan konsisten dengan token tema. |
 | Frequency of use | Dasbor tidak menjalankan animasi masuk berulang. Gerak dipusatkan pada perubahan state dan aksi yang membutuhkan umpan balik. |

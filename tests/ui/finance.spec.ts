@@ -22,6 +22,47 @@ test('dasbor menampilkan uang digital dan tunai di layar kecil', async ({ page }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
+test('konten Anggaran dan header sejajar dengan ruang kiri kanan yang responsif', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/budgets');
+  const summary = page.locator('.budget-summary');
+  await expect(summary).toBeVisible();
+
+  for (const [width, inset] of [[1280, 192], [1440, 216], [1920, 384], [375, 15]]) {
+    await page.setViewportSize({ width, height: 844 });
+    const bounds = await summary.boundingBox();
+    const brand = await page.getByRole('button', { name: 'FinTrack, buka dasbor' }).boundingBox();
+    const actions = await page.locator('.topbar-actions').boundingBox();
+    expect(bounds!.x).toBeCloseTo(inset, 0);
+    expect(bounds!.x + bounds!.width).toBeCloseTo(width - inset, 0);
+    expect(brand!.x).toBeCloseTo(inset, 0);
+    expect(actions!.x + actions!.width).toBeCloseTo(width - inset, 0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+});
+
+test('panel dan kontrol FinTrack berbagi pantulan kaca pada tema terang dan gelap', async ({ page }) => {
+  await page.goto('/transactions');
+  const card = page.locator('.filter-card');
+  const input = page.locator('.field-search');
+  const date = page.getByRole('button', { name: 'Dari tanggal' });
+
+  await expect(card).toHaveCSS('background-color', 'rgba(244, 248, 237, 0.86)');
+  for (const box of [card, input, date]) {
+    await expect(box).toHaveCSS('background-size', '100% 1px, auto');
+  }
+
+  await page.getByRole('button', { name: 'Aktifkan tema gelap' }).click();
+  await expect(card).toHaveCSS('background-color', 'rgba(36, 67, 49, 0.88)');
+  await date.click();
+  const calendar = page.getByRole('dialog', { name: 'Pilih Dari tanggal' });
+  await expect(calendar).toHaveCSS('backdrop-filter', 'blur(14px) saturate(1.25)');
+  await expect(calendar).toHaveCSS('background-size', '100% 1px, auto');
+
+  await page.emulateMedia({ media: 'print' });
+  await expect(card).toHaveCSS('background-image', 'none');
+});
+
 test('tata letak FinTrack terbaca di dua tema dan empat ukuran layar', async ({ page }) => {
   await page.goto('/');
   const dashboard = page.locator('.dashboard-overview');
@@ -61,12 +102,55 @@ test('pemilih bulan dan tanggal memakai popover FinTrack', async ({ page }) => {
 
   await page.locator('.month-picker > button').click();
   await expect(page.getByRole('dialog', { name: 'Pilih bulan' })).toBeVisible();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Kembali ke / })).toBeVisible();
 
   await page.getByRole('button', { name: /^Kembali ke / }).click();
   await page.getByRole('button', { name: 'Dari tanggal' }).click();
   await expect(page.getByRole('dialog', { name: 'Pilih Dari tanggal' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Hari ini' })).toBeVisible();
+  const endDate = page.getByRole('button', { name: 'Sampai tanggal' });
+  await endDate.click();
+  await expect(page.getByRole('dialog', { name: 'Pilih Dari tanggal' })).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'Pilih Sampai tanggal' })).toBeVisible();
+  await page.getByRole('button', { name: 'Bulan berikutnya' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(endDate).toBeFocused();
+
+  await endDate.click();
+  await page.getByRole('button', { name: 'Semua kategori' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('listbox')).toBeVisible();
+  await page.getByRole('textbox', { name: 'Cari transaksi' }).click();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+});
+
+test('filter Transaksi sejajar di layar desktop dan kalender tetap masuk layar ponsel', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/transactions');
+  const card = page.locator('.filter-card');
+  await expect(card).toBeVisible();
+  const filters = card.locator('.filter-controls > div > button');
+  await expect(filters).toHaveCount(5);
+  const boxes = await filters.evaluateAll(buttons => buttons.map(button => ({
+    top: button.getBoundingClientRect().top,
+    height: button.getBoundingClientRect().height,
+  })));
+  expect(new Set(boxes.map(box => box.top)).size).toBe(1);
+  expect(new Set(boxes.map(box => box.height)).size).toBe(1);
+
+  await page.setViewportSize({ width: 375, height: 844 });
+  for (const label of ['Dari tanggal', 'Sampai tanggal']) {
+    await page.getByRole('button', { name: label }).click();
+    const calendar = page.getByRole('dialog', { name: `Pilih ${label}` });
+    await expect(calendar).toBeVisible();
+    const bounds = await calendar.boundingBox();
+    expect(bounds!.x).toBeGreaterThanOrEqual(0);
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(375);
+    await expect(page.locator('.calendar-popover')).toHaveCount(1);
+  }
 });
 
 test('dock ponsel tetap mengambang dan menu Lainnya membuka halaman tambahan', async ({ page }) => {
@@ -132,7 +216,7 @@ test('animasi transaksi menyesuaikan layar dan pengaturan Kurangi Gerakan', asyn
   const submit = dialog.getByRole('button', { name: 'Simpan Transaksi' });
   const toast = page.getByRole('status').filter({ hasText: 'Transaksi tersimpan' });
 
-  await expect(indicator).toHaveCSS('transition-duration', '0.22s, 0.22s');
+  await expect(indicator).toHaveCSS('transition-duration', '0s');
   await create.hover();
   await page.mouse.down();
   await expect(create).toHaveCSS('scale', '0.94 0.92');

@@ -25,6 +25,10 @@ export function formatGramInput(value: number): string {
   return Number.isFinite(value) && value > 0 ? value.toLocaleString('id-ID', { useGrouping: false, maximumFractionDigits: 6 }) : '';
 }
 
+export function goldGrams(value: number): string {
+  return `${value.toLocaleString('id-ID', { maximumFractionDigits: 6 })} gram`;
+}
+
 export function compact(amount: number): string {
   if (Math.abs(amount) >= 1_000_000) return `Rp ${(amount / 1_000_000).toLocaleString('id-ID', { maximumFractionDigits: 2 })} jt`;
   if (Math.abs(amount) >= 1_000) return `Rp ${(amount / 1_000).toLocaleString('id-ID', { maximumFractionDigits: 0 })} rb`;

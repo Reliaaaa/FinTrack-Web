@@ -1,5 +1,5 @@
 import { monthKey, nextOccurrence, type Entry, type FinanceData, type Recurring } from './finance';
-import { dateLabel, monthLabel, rupiah } from './format';
+import { dateLabel, goldGrams, monthLabel, rupiah } from './format';
 
 const entryLabels = { income: 'Pemasukan', expense: 'Pengeluaran', transfer: 'Transfer' } as const;
 const columns = ['Tanggal', 'Tipe', 'Judul', 'Kategori', 'Dompet asal', 'Nominal (IDR)', 'Catatan', 'Dompet tujuan'];
@@ -15,7 +15,9 @@ export function transactionRows(data: FinanceData, entries: readonly Entry[]) {
     category: entry.category,
     source: wallets.get(entry.walletId) ?? '',
     amount: entry.amount,
-    note: entry.note ?? '',
+    note: entry.goldMovement
+      ? [goldGrams(entry.investmentGrams ?? 0), wallets.get(entry.goldSourceWalletId ?? ''), entry.note].filter(Boolean).join(' · ')
+      : entry.note ?? '',
     destination: entry.targetWalletId ? wallets.get(entry.targetWalletId) ?? '' : '',
   }));
 }

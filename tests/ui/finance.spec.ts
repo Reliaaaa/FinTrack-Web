@@ -22,6 +22,25 @@ test('dasbor menampilkan uang digital dan tunai di layar kecil', async ({ page }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
+test('konten Anggaran dan header sejajar dengan ruang kiri kanan yang responsif', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/budgets');
+  const summary = page.locator('.budget-summary');
+  await expect(summary).toBeVisible();
+
+  for (const [width, inset] of [[1280, 190], [1440, 270], [375, 16]]) {
+    await page.setViewportSize({ width, height: 844 });
+    const bounds = await summary.boundingBox();
+    const brand = await page.getByRole('button', { name: 'FinTrack, buka dasbor' }).boundingBox();
+    const actions = await page.locator('.topbar-actions').boundingBox();
+    expect(bounds!.x).toBeCloseTo(inset, 0);
+    expect(bounds!.x + bounds!.width).toBeCloseTo(width - inset, 0);
+    expect(brand!.x).toBeCloseTo(inset, 0);
+    expect(actions!.x + actions!.width).toBeCloseTo(width - inset, 0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+});
+
 test('tata letak FinTrack terbaca di dua tema dan empat ukuran layar', async ({ page }) => {
   await page.goto('/');
   const dashboard = page.locator('.dashboard-overview');

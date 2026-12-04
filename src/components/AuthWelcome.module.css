@@ -5,8 +5,12 @@
   min-width: 0;
   gap: clamp(1rem, 3vw, 2rem);
   padding: clamp(2rem, 6vw, 5.5rem);
-  background: radial-gradient(ellipse at 85% 20%, #326c56 0, transparent 62%), #102f2a;
-  color: #f1fbf3;
+  background: radial-gradient(ellipse at 85% 20%, var(--mist), transparent 65%), var(--bg);
+  color: var(--ink);
+}
+
+:global([data-theme='dark']) .welcome {
+  background: radial-gradient(ellipse at 85% 20%, var(--canvas-top), transparent 65%), var(--bg);
 }
 
 .welcome .title {
@@ -22,21 +26,21 @@
   width: min(100%, 34rem);
   margin: 0;
   padding: clamp(1rem, 3vw, 2rem);
-  border: 1px solid #c7f1d747;
+  border: 1px solid var(--line);
   border-radius: 1.5rem;
-  background: linear-gradient(135deg, #a9efd018, #072e2959);
-  box-shadow: 0 1.1rem 2.5rem #05221d5c, inset 0 1px #d7ffea24;
+  background: var(--glass-wash), var(--glass-fill, var(--surface));
+  box-shadow: var(--shadow), inset 0 1px var(--glass-edge, var(--line));
 }
 
 .caption {
   display: grid;
   gap: .2rem;
-  color: #d6eadb;
+  color: var(--muted);
   font-size: .875rem;
 }
 
 .caption strong {
-  color: #fff;
+  color: var(--ink);
   font: 800 clamp(1.25rem, 3vw, 2.25rem) var(--font-heading);
   letter-spacing: -.045em;
 }
@@ -48,20 +52,20 @@
   gap: clamp(.25rem, 1vw, .875rem);
   height: clamp(7rem, 20vh, 14rem);
   margin-top: 1rem;
-  border-bottom: 1px solid #c7f1d748;
-  background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), #d7ffea21 calc(25% - 1px) 25%);
+  border-bottom: 1px solid var(--line);
+  background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), var(--grid) calc(25% - 1px) 25%);
 }
 
 .bar {
   border-radius: .45rem .45rem 0 0;
-  border-top: 1px solid #ddffeaad;
-  background: linear-gradient(180deg, #9be7b9 0%, #4e9c7d 100%);
-  box-shadow: inset -3px 0 #0d4a3738;
+  border-top: 1px solid var(--mist);
+  background: linear-gradient(180deg, var(--sage), var(--moss));
+  box-shadow: inset -3px 0 #0f2a1d38;
   transform-origin: center bottom;
 }
 
 .bar:last-child {
-  background: linear-gradient(180deg, #ddf5b1 0%, #8acc9e 100%);
+  background: linear-gradient(180deg, var(--mist), var(--sage));
 }
 
 .change {
@@ -69,7 +73,7 @@
   align-items: center;
   gap: .4rem;
   margin: .8rem 0 0;
-  color: #d1f5b7;
+  color: var(--green);
   font-size: .75rem;
   text-wrap: pretty;
 }

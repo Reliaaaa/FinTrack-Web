@@ -4,6 +4,7 @@ import ScrollEnhancements from '@/components/ScrollEnhancements';
 import 'lenis/dist/lenis.css';
 import 'overlayscrollbars/overlayscrollbars.css';
 import './globals.css';
+import './glass-surfaces.css';
 import './floating-dock.css';
 import './print-report.css';
 

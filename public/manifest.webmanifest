@@ -4,7 +4,7 @@
   "description": "Pencatat keuangan pribadi",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f8fafc",
-  "theme_color": "#0f172a",
+  "background_color": "#e3eed4",
+  "theme_color": "#0f2a1d",
   "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
 }

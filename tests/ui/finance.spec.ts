@@ -311,7 +311,7 @@ test('header ponsel menempatkan kalender, tema, dan Keluar setelah merek', async
   }
   await expect(calendar.locator('.period-label')).toBeHidden();
   await expect(calendar.locator('.period-chevron')).toBeHidden();
-  await expect(calendar).toHaveAccessibleName('Ubah periode, Desember 2026');
+  await expect(calendar).toHaveAccessibleName('Ubah bulan tampilan, Desember 2026');
   await expect(header.locator('.topbar-title')).toBeHidden();
   await expect(header.getByRole('link', { name: 'Lihat panduan' })).toBeHidden();
   await expect(month).toHaveCSS('opacity', '0');

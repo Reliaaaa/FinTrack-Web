@@ -724,7 +724,7 @@ function MonthPicker({ period, onChange }: { period: Date; onChange: (period: Da
         if (event.target.value) selectMonth(parseDate(event.target.value + '-01'));
       }}
     />
-    <button ref={trigger} type="button" className="period-select" aria-label={`Ubah periode, ${label}`}
+    <button ref={trigger} type="button" className="period-select" aria-label={`Ubah bulan tampilan, ${label}`}
       aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
       <CalendarDays size={16} aria-hidden="true" />
       <span className="period-label">{label}</span>

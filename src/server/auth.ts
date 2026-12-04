@@ -1,28 +1,41 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { cookies, headers } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { db, ensureSchema } from './db';
-import type { PoolClient } from 'pg';
+import { getAuth } from './better-auth';
+import { newFinanceData } from '../lib/finance';
 
 const COOKIE = 'fintrack_session';
-const duration = 30 * 24 * 60 * 60 * 1000;
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 export async function currentUser() {
-  await ensureSchema();
+  const auth = await getAuth();
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (session) return session.user;
+
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
   const result = await db().query<{ id: string; name: string; email: string }>('SELECT u.id,u.name,u.email FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>NOW()', [hash(token)]);
   return result.rows[0] || null;
 }
-export async function setSession(response: NextResponse, userId: string, client?: PoolClient) {
-  const token = randomBytes(32).toString('hex');
-  await (client || db()).query('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,$3)', [hash(token), userId, new Date(Date.now() + duration)]);
-  response.cookies.set(COOKIE, token, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/', maxAge: duration / 1000 });
-}
 export async function deleteSession(response: NextResponse) {
+  await ensureSchema();
   const token = (await cookies()).get(COOKIE)?.value;
   if (token) await db().query('DELETE FROM sessions WHERE token_hash=$1', [hash(token)]);
   response.cookies.set(COOKIE, '', { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/', maxAge: 0 });
+}
+
+export function copyAuthCookies(source: Response, target: NextResponse) {
+  for (const cookie of source.headers.getSetCookie()) target.headers.append('set-cookie', cookie);
+  return target;
+}
+
+export async function readFinanceData(user: { id: string; name: string }) {
+  const query = 'SELECT data,version FROM finance_data WHERE user_id=$1';
+  const existing = await db().query<{ data: unknown; version: string }>(query, [user.id]);
+  if (existing.rows[0]) return existing.rows[0];
+  await db().query('INSERT INTO finance_data(user_id,data) VALUES($1,$2) ON CONFLICT (user_id) DO NOTHING', [user.id, JSON.stringify(newFinanceData(user.name))]);
+  const initialized = await db().query<{ data: unknown; version: string }>(query, [user.id]);
+  return initialized.rows[0];
 }
 export async function sameOrigin() {
   const h = await headers();

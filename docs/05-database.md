@@ -1,16 +1,19 @@
 # Database dan penyimpanan lokal
 
-Implementasi saat ini memakai PostgreSQL untuk akun dan satu snapshot keuangan per pengguna. Skema pertama dibuat secara idempoten oleh `src/server/db.ts` pada akses server pertama; [`migrations/001_initial.sql`](../migrations/001_initial.sql) adalah padanan SQL untuk instalasi manual. [`migrations/002_snapshot_version.sql`](../migrations/002_snapshot_version.sql) menambah nomor versi, dan [`migrations/003_auth_providers.sql`](../migrations/003_auth_providers.sql) menambah tabel OAuth/pemulihan kata sandi pada instalasi lama. `ensureSchema()` juga membuat atau memperbarui ketiganya saat server berjalan. Pembuatan skema dibungkus transaksi dan PostgreSQL advisory transaction lock agar dua cold start tidak menjalankan DDL bersamaan. Salin database sebelum migrasi pada lingkungan yang berisi data nyata.
+Implementasi saat ini memakai PostgreSQL untuk akun dan satu snapshot keuangan per pengguna. Skema pertama dibuat secara idempoten oleh `src/server/db.ts` pada akses server pertama; [`migrations/001_initial.sql`](../migrations/001_initial.sql) adalah padanan SQL untuk instalasi manual. [`migrations/002_snapshot_version.sql`](../migrations/002_snapshot_version.sql) menambah nomor versi, dan [`migrations/003_auth_providers.sql`](../migrations/003_auth_providers.sql) menambah tabel OAuth/pemulihan kata sandi pada instalasi lama. [`migrations/004_better_auth.sql`](../migrations/004_better_auth.sql) menyiapkan Better Auth dan menyalin kredensial serta tautan Google lama dengan ID pengguna yang sama. `ensureSchema()` menjalankan migrasi saat server mulai menangani permintaan. Pembuatan skema dibungkus transaksi dan PostgreSQL advisory transaction lock agar dua cold start tidak menjalankan DDL bersamaan. Salin database sebelum migrasi pada lingkungan yang berisi data nyata.
 
 ## Model server
 
 | Tabel | Kunci dan kolom penting | Relasi dan indeks |
 | --- | --- | --- |
-| `users` | `id` UUID PK, `email` unik, `name`, `password_hash`, `created_at` | Satu pengguna memiliki banyak sesi; email diindeks oleh constraint unik. |
-| `sessions` | `token_hash` CHAR(64) PK, `user_id`, `expires_at`, `created_at` | FK `user_id → users.id ON DELETE CASCADE`; indeks `sessions_user_idx`. Token mentah hanya berada di cookie HTTP-only. |
+| `users` | `id` UUID PK, `email` unik, `name`, `email_verified` | ID pengguna tetap menjadi kunci snapshot keuangan. `password_hash` adalah kolom kompatibilitas akun lama. |
+| `auth_accounts` | `provider_id`, `account_id`, `user_id`, `password` | Better Auth menyimpan kredensial bcrypt dan identitas Google. Pasangan penyedia dan ID akun unik. |
+| `auth_sessions` | `id` UUID PK, `token` unik, `user_id`, `expires_at` | Sesi Better Auth memakai cookie bertanda tangan dan HTTP-only. |
+| `auth_verifications` | `id` UUID PK, `identifier`, `value`, `expires_at` | Penyimpanan verifikasi sementara Better Auth, termasuk state OAuth. |
+| `sessions` | `token_hash` CHAR(64) PK, `user_id`, `expires_at`, `created_at` | Sesi versi lama yang tetap berlaku sampai kedaluwarsa atau dicabut. |
 | `finance_data` | `user_id` UUID PK, `data` JSONB, `version` BIGINT mulai 1, `updated_at` | FK `user_id → users.id ON DELETE CASCADE`. Satu snapshot per pengguna. |
 | `auth_attempts` | `key` TEXT PK, `attempts`, `window_start` | Kunci adalah hash dari IP/konteks login; dipakai untuk batas 15 menit. |
-| `google_accounts` | `subject` TEXT PK, `user_id` unik | FK `user_id → users.id ON DELETE CASCADE`; memetakan identitas Google ke satu pengguna. |
+| `google_accounts` | `subject` TEXT PK, `user_id` unik | Sumber migrasi identitas Google lama ke `auth_accounts`. |
 | `password_resets` | `token_hash` CHAR(64) PK, `user_id`, `expires_at` | FK `user_id → users.id ON DELETE CASCADE`; token sekali pakai untuk pemulihan kata sandi. |
 
 Di dalam `finance_data.data` terdapat `name`, `wallets[]`, `entries[]`, `budgets[]`, dan `recurring[]`. ID dompet pada transaksi/jadwal dan ID tujuan transfer divalidasi oleh Zod, bukan foreign key PostgreSQL. Nominal disimpan sebagai angka rupiah tanpa sen. Saldo dompet dihitung dari `openingBalance` dan semua entri; tidak ada kolom saldo tersimpan yang harus disinkronkan. Dompet yang dibuat dari UI sejak fitur "saldo awal sebagai transaksi" selalu memakai `openingBalance: 0`; nominal yang pengguna isi saat membuat dompet disisipkan sebagai entri `income` berjudul "Saldo Awal" pada tanggal pembuatan. Field `openingBalance` tetap ada pada skema untuk kompatibilitas data lama (mis. dompet contoh/demo) yang nilainya bukan nol. `version` wajib naik setiap kali snapshot diubah oleh klien atau cron. Endpoint klien mengirim versi yang dibaca; versi lama harus menghasilkan HTTP 409 agar tab lama tidak menimpa transaksi cron atau tab lain.
@@ -24,6 +27,7 @@ Untuk instalasi baru, `ensureSchema()` membuat semua tabel termasuk `version`. U
 ```bash
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/002_snapshot_version.sql
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/003_auth_providers.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/004_better_auth.sql
 ```
 
 Setelahnya, cek bahwa baris lama mendapat versi 1 dan tidak berubah isinya:
@@ -44,7 +48,7 @@ Skrip membuat tiga database uji sementara, lalu menghapusnya setelah selesai. Ia
 
 Untuk mengulang pengujian manual, jalankan `docker compose up -d postgres`, lalu gunakan `DATABASE_URL=postgresql://fintrack:fintrack_local_only@localhost:5432/fintrack`. Nama pengguna/password tersebut hanya untuk pengembangan lokal di [`docker-compose.yml`](../docker-compose.yml); gunakan kredensial terpisah dan rahasia di environment Vercel untuk produksi.
 
-Konfigurasi server yang diperlukan adalah `DATABASE_URL` dan, untuk cron, `CRON_SECRET`. Karena `ensureSchema()` menjalankan DDL pada proses aplikasi, role database saat ini harus dapat membuat/mengubah tabel pada skema `public`. Sebelum memakai role dengan hak minimum di produksi, pindahkan seluruh DDL ke langkah migrasi deployment dan ubah `ensureSchema()` menjadi pemeriksaan versi skema saja.
+Akun online membutuhkan `DATABASE_URL`, `BETTER_AUTH_SECRET`, dan `APP_URL`. Cron menggunakan `CRON_SECRET`. Karena `ensureSchema()` menjalankan DDL pada proses aplikasi, role database saat ini harus dapat membuat/mengubah tabel pada skema `public`. Sebelum memakai role dengan hak minimum di produksi, pindahkan seluruh DDL ke langkah migrasi deployment dan ubah `ensureSchema()` menjadi pemeriksaan versi skema saja.
 
 ## Lokal, offline, dan sinkronisasi
 

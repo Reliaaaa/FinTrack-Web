@@ -1,8 +1,8 @@
-import { compare } from 'bcryptjs';
 import { z } from 'zod';
 import { NextRequest, NextResponse } from 'next/server';
 import { configured, db, ensureSchema } from '@/server/db';
-import { failure, rateLimit, sameOrigin, setSession } from '@/server/auth';
+import { copyAuthCookies, failure, rateLimit, sameOrigin } from '@/server/auth';
+import { getAuth } from '@/server/better-auth';
 import { PayloadTooLarge, readBoundedJson } from '@/server/body';
 export const runtime = 'nodejs';
 const schema = z.object({ email: z.email().max(255), password: z.string().min(1).max(128) });
@@ -15,15 +15,24 @@ export async function POST(request: NextRequest) {
   let input: unknown; try { input = await readBoundedJson(request, 4096); } catch (error) { return error instanceof PayloadTooLarge ? failure('Permintaan terlalu besar', 413) : failure('JSON tidak valid'); }
   const parsed = schema.safeParse(input); if (!parsed.success) return failure('Email atau kata sandi tidak valid');
   if (!await rateLimit(`login:email:${parsed.data.email.toLowerCase()}`, 10)) return failure('Terlalu banyak percobaan. Coba lagi nanti.', 429);
-  const client = await db().connect();
   try {
-    await client.query('BEGIN');
-    const result = await client.query<{ id: string; password_hash: string }>('SELECT id,password_hash FROM users WHERE email=$1 FOR UPDATE', [parsed.data.email.toLowerCase()]);
-    const user = result.rows[0];
-    if (!user || !await compare(parsed.data.password, user.password_hash)) { await client.query('ROLLBACK'); return failure('Email atau kata sandi salah', 401); }
-    const response = NextResponse.json({ ok: true });
-    await setSession(response, user.id, client);
-    await client.query('COMMIT');
-    return response;
-  } catch { await client.query('ROLLBACK'); return failure('Tidak dapat masuk', 500); } finally { client.release(); }
+    const auth = await getAuth();
+    const email = parsed.data.email.toLowerCase();
+    const credential = async () => (await db().query<{ password: string | null }>(
+      "SELECT a.password FROM auth_accounts a JOIN users u ON u.id=a.user_id WHERE u.email=$1 AND a.provider_id='credential' AND a.account_id=u.id::TEXT FOR SHARE OF a",
+      [email],
+    )).rows[0]?.password;
+    const before = await credential();
+    const result = await auth.api.signInEmail({ headers: request.headers, body: { email, password: parsed.data.password, callbackURL: '/login?email_verified=1' }, asResponse: true });
+    if (result.status === 403) return failure('Konfirmasi email terlebih dahulu. Periksa kotak masuk atau folder spam.', 403);
+    if (!result.ok) return result.status === 401 || result.status === 400 ? failure('Email atau kata sandi salah', 401) : failure('Tidak dapat masuk', 500);
+
+    // A reset can commit after password verification but before the session is inserted.
+    if (!before || before !== await credential()) {
+      const { token } = await result.json();
+      await db().query('DELETE FROM auth_sessions WHERE token=$1', [token]);
+      return failure('Email atau kata sandi salah', 401);
+    }
+    return copyAuthCookies(result, NextResponse.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } }));
+  } catch { return failure('Tidak dapat masuk', 500); }
 }

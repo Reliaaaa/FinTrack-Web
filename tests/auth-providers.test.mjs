@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { appOrigin, googleProfile, newPasswordSchema, resetLink, sendResetEmail } from '../src/server/auth-providers.ts';
+import { appOrigin, newPasswordSchema, resetLink, sendResetEmail, sendVerificationEmail } from '../src/server/auth-providers.ts';
 
 test('passwords respect bcrypt UTF-8 byte limit', () => {
   assert.equal(newPasswordSchema.safeParse('x'.repeat(72)).success, true);
@@ -19,25 +19,6 @@ test('canonical origin is validated and reset token remains in fragment', () => 
   assert.equal(new URLSearchParams(url.hash.slice(1)).get('reset_token'), 'a'.repeat(64));
 });
 
-test('Google code exchange uses the expected endpoints and rejects unverified identity', async () => {
-  const original = globalThis.fetch; const requests = [];
-  try {
-    globalThis.fetch = async (url, options) => { requests.push([url, options]); return new Response(JSON.stringify(requests.length === 1 ? { access_token: 'test-token' } : { sub: 'google-sub', email: 'user@example.com', email_verified: true, name: 'User' }), {status:200}); };
-    const profile = await googleProfile('code', 'id', 'secret', 'https://example.com');
-    assert.equal(profile.sub, 'google-sub');
-    assert.equal(requests[0][0], 'https://oauth2.googleapis.com/token');
-    assert.ok(requests[0][1].signal instanceof AbortSignal);
-    assert.equal(requests[0][1].body.get('redirect_uri'), 'https://example.com/api/v1/auth/google/callback');
-    assert.equal(requests[1][0], 'https://openidconnect.googleapis.com/v1/userinfo');
-    assert.equal(requests[1][1].headers.Authorization, 'Bearer test-token');
-    assert.ok(requests[1][1].signal instanceof AbortSignal);
-    globalThis.fetch = async url => new Response(JSON.stringify(url.includes('/token') ? {access_token:'token'} : {sub:'same-email-different-sub', email:'user@example.com', email_verified:false}), {status:200});
-    await assert.rejects(googleProfile('code','id','secret','https://example.com'));
-    globalThis.fetch = async () => new Response('{}', {status:400});
-    await assert.rejects(googleProfile('code','id','secret','https://example.com'));
-  } finally { globalThis.fetch = original; }
-});
-
 test('Resend request includes fragment link and fails closed on provider errors', async () => {
   const original = globalThis.fetch;
   try {
@@ -45,5 +26,20 @@ test('Resend request includes fragment link and fails closed on provider errors'
     await sendResetEmail('api-key','test@example.com','user@example.com',resetLink('https://example.com','a'.repeat(64)));
     globalThis.fetch = async () => new Response('{}', {status:503});
     await assert.rejects(sendResetEmail('api-key','test@example.com','user@example.com','https://example.com/reset#reset_token=x'));
+  } finally { globalThis.fetch = original; }
+});
+
+test('Resend sends a separate email confirmation link', async () => {
+  const original = globalThis.fetch;
+  try {
+    const url = 'https://example.com/api/v1/auth/verify-email?token=example';
+    globalThis.fetch = async (endpoint, options) => {
+      assert.equal(endpoint, 'https://api.resend.com/emails');
+      const body = JSON.parse(options.body);
+      assert.equal(body.subject, 'Konfirmasi email FinTrack');
+      assert.ok(body.text.includes(url));
+      return new Response('{}');
+    };
+    await sendVerificationEmail('api-key', 'from@example.com', 'user@example.com', url);
   } finally { globalThis.fetch = original; }
 });

@@ -1,4 +1,5 @@
 import { Pool, types } from 'pg';
+import { betterAuthMigration } from './better-auth-migration';
 
 types.setTypeParser(1082, value => value);
 let pool: Pool | undefined;
@@ -43,6 +44,7 @@ async function migrateSchema() {
       expires_at TIMESTAMPTZ NOT NULL
     );
     `);
+    await client.query(betterAuthMigration);
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined);

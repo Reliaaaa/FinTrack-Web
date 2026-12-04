@@ -1181,9 +1181,13 @@ function AuthScreen({ available, connectionIssue, options, sessionNotice, onSucc
   useEffect(() => {
     const url = new URL(location.href);
     const reason = url.searchParams.get('auth_error');
-    if (!reason) return;
-    setError(reason === 'email_exists' ? 'Email sudah terdaftar. Masuk dengan kata sandi Anda.' : 'Masuk dengan Google gagal. Coba lagi.');
+    const verification = url.searchParams.get('email_verified');
+    if (!reason && verification === null) return;
+    if (reason) setError('Masuk dengan Google gagal. Coba lagi.');
+    if (verification === '1') setNotice('Email sudah dikonfirmasi. Silakan masuk.');
+    if (verification === '0') setError('Tautan konfirmasi tidak valid atau kedaluwarsa. Coba masuk untuk meminta tautan baru.');
     url.searchParams.delete('auth_error');
+    url.searchParams.delete('email_verified');
     history.replaceState(null, '', url);
   }, []);
 
@@ -1205,6 +1209,10 @@ function AuthScreen({ available, connectionIssue, options, sessionNotice, onSucc
       if (forgot) {
         setNotice('Jika email terdaftar, tautan pemulihan akan dikirim.');
         setForgot(false);
+      } else if (body.verificationRequired) {
+        setNotice('Jika alamat email dapat didaftarkan, tautan konfirmasi akan dikirim. Periksa kotak masuk atau folder spam.');
+        setRegister(false);
+        setPassword('');
       } else {
         await onSuccess();
       }

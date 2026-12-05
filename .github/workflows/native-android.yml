@@ -19,6 +19,7 @@ permissions:
 
 jobs:
   apk:
+    if: github.ref == 'refs/heads/androidapp'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:

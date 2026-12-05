@@ -1,0 +1,30 @@
+name: Native branch flow
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+    branches:
+      - windowsapp
+      - androidapp
+
+permissions:
+  contents: read
+
+jobs:
+  branch-flow:
+    name: Branch flow
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify that the pull request originates from main
+        env:
+          SOURCE_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          SOURCE_BRANCH: ${{ github.head_ref }}
+          TARGET_BRANCH: ${{ github.base_ref }}
+        run: |
+          if [[ "$SOURCE_REPOSITORY" == "$GITHUB_REPOSITORY" && "$SOURCE_BRANCH" == "main" ]]; then
+            case "$TARGET_BRANCH" in
+              windowsapp|androidapp) exit 0 ;;
+            esac
+          fi
+          echo "::error::Gunakan PR main → windowsapp atau main → androidapp dari repositori ini."
+          exit 1

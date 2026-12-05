@@ -19,6 +19,7 @@ permissions:
 
 jobs:
   installer:
+    if: github.ref == 'refs/heads/windowsapp'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:

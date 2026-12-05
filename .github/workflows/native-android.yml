@@ -1,0 +1,98 @@
+name: FinTrack Android
+
+on:
+  push:
+    branches:
+      - codex/windows-pilot
+    paths:
+      - 'apps/native/**'
+      - 'src/lib/**'
+      - 'src/components/**'
+      - 'src/app/*.css'
+      - 'src/server/validation.ts'
+      - 'package-lock.json'
+      - '.github/workflows/native-android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/native/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Android SDK and Rust
+        run: |
+          sdkmanager "platforms;android-37" "build-tools;36.0.0" "ndk;27.3.13750724"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.3.13750724" >> "$GITHUB_ENV"
+          rustup update stable --no-self-update
+          rustup target add aarch64-linux-android x86_64-linux-android
+      - run: npm ci
+      - run: npm ci
+        working-directory: apps/native
+      - name: Build Android release APK
+        run: npm run tauri -- android build --ci --apk --target aarch64 x86_64
+        working-directory: apps/native
+      - name: Sign and verify the test distribution APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk_dir=apps/native/src-tauri/gen/android/app/build/outputs/apk
+          mapfile -t packages < <(find "$apk_dir" -name '*-release-unsigned.apk')
+          test "${#packages[@]}" -eq 1
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          export FINTRACK_ANDROID_SIGNING_PASSWORD="$(openssl rand -hex 24)"
+          key="$RUNNER_TEMP/fintrack-test.jks"
+          trap 'rm -f "$key"' EXIT
+          keytool -genkeypair -noprompt -keystore "$key" -alias fintrack-test \
+            -storepass:env FINTRACK_ANDROID_SIGNING_PASSWORD -keypass:env FINTRACK_ANDROID_SIGNING_PASSWORD \
+            -keyalg RSA -keysize 3072 -validity 365 -dname 'CN=FinTrack Test'
+          "$tools/zipalign" -P 16 -f 4 "${packages[0]}" "$RUNNER_TEMP/fintrack-aligned.apk"
+          "$tools/apksigner" sign --ks "$key" --ks-pass env:FINTRACK_ANDROID_SIGNING_PASSWORD \
+            --out FinTrack-Android-0.3.0.apk "$RUNNER_TEMP/fintrack-aligned.apk"
+          "$tools/apksigner" verify --verbose FinTrack-Android-0.3.0.apk
+          "$tools/aapt" dump badging FinTrack-Android-0.3.0.apk > "$RUNNER_TEMP/fintrack-badging.txt"
+          grep -q "package: name='app.fintrack.android'" "$RUNNER_TEMP/fintrack-badging.txt"
+          grep -q "native-code:.*arm64-v8a.*x86_64" "$RUNNER_TEMP/fintrack-badging.txt"
+          ! grep -q '^application-debuggable' "$RUNNER_TEMP/fintrack-badging.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FinTrack-Android-APK
+          path: FinTrack-Android-0.3.0.apk
+          if-no-files-found: error
+
+  smoke:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: FinTrack-Android-APK
+      - name: Enable emulator hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_2
+          disable-animations: true
+          script: bash apps/native/scripts/smoke-android.sh FinTrack-Android-0.3.0.apk

@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">"FinTrack"</string>
+    <string name="main_activity_title">"FinTrack"</string>
+    <string name="local_mode">Mode lokal</string>
+</resources>

@@ -1,0 +1,15 @@
+{
+  "productName": "FinTrack",
+  "identifier": "app.fintrack.android",
+  "app": {
+    "windows": [
+      { "label": "main", "title": "FinTrack", "create": false, "useHttpsScheme": true }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: https://ipc.localhost; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'"
+    }
+  },
+  "bundle": {
+    "targets": "all"
+  }
+}

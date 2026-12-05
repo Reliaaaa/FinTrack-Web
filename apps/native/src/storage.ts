@@ -1,6 +1,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { financeSchema } from '../../../src/server/validation';
 import { newFinanceData, type FinanceData } from '../../../src/lib/finance';
+import { fetchGoldQuote } from '../../../src/lib/gold';
 
 type Snapshot = { revision: number; data: FinanceData };
 const previewKey = 'fintrack-windows-preview';
@@ -31,3 +32,31 @@ export async function save(revision: number, data: FinanceData): Promise<Snapsho
 }
 
 export type { Snapshot };
+
+let revision: number | undefined;
+
+export const nativeFinance = {
+  async load() {
+    const snapshot = await load();
+    revision = snapshot.revision;
+    return snapshot.data;
+  },
+  async save(data: FinanceData) {
+    if (revision === undefined) throw new Error('Muat data FinTrack sebelum menyimpan.');
+    const snapshot = await save(revision, data);
+    revision = snapshot.revision;
+  },
+  goldQuote() {
+    if (!isTauri()) return fetchGoldQuote();
+    return fetchGoldQuote(async () => {
+      const result = await invoke<{ status: number; body: string }>('load_live_gold').catch(() => {
+        throw new Error('Harga emas terbaru memerlukan koneksi internet.');
+      });
+      return new Response(result.body, { status: result.status });
+    });
+  },
+  async openAccount() {
+    if (isTauri()) await invoke('open_web_account');
+    else window.open('https://fintrack-web671.vercel.app/login', '_blank', 'noopener,noreferrer');
+  },
+};

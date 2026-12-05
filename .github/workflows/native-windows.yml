@@ -7,6 +7,8 @@ on:
     paths:
       - 'apps/native/**'
       - 'src/lib/**'
+      - 'src/components/**'
+      - 'src/app/*.css'
       - 'src/server/validation.ts'
       - 'package-lock.json'
       - '.github/workflows/native-windows.yml'
@@ -43,6 +45,7 @@ jobs:
       - name: Smoke-test local storage and account window
         shell: pwsh
         run: |
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
           $app = Start-Process 'apps/native/src-tauri/target/release/fintrack-windows.exe' -PassThru
           try {
             $db = Join-Path $env:LOCALAPPDATA 'app.fintrack.windows/fintrack.sqlite3'
@@ -51,28 +54,8 @@ jobs:
               Start-Sleep -Seconds 1
             }
             if (-not (Test-Path $db)) { throw 'FinTrack did not open its local database.' }
-            Add-Type -AssemblyName UIAutomationClient
-            $root = [System.Windows.Automation.AutomationElement]::RootElement
-            $name = [System.Windows.Automation.AutomationElement]::NameProperty
-            $buttonName = [System.Windows.Automation.PropertyCondition]::new($name, 'Masuk ke akun web')
-            $button = $null
-            for ($attempt = 0; $attempt -lt 25 -and -not $button; $attempt++) {
-              $app.Refresh()
-              if ($app.MainWindowHandle -ne [IntPtr]::Zero) {
-                $window = [System.Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
-                $button = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $buttonName)
-              }
-              if (-not $button) { Start-Sleep -Seconds 1 }
-            }
-            if (-not $button) { throw 'FinTrack account button did not become accessible.' }
-            $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-            $accountName = [System.Windows.Automation.PropertyCondition]::new($name, 'FinTrack Windows · Akun web')
-            $account = $null
-            for ($attempt = 0; $attempt -lt 25 -and -not $account; $attempt++) {
-              $account = $root.FindFirst([System.Windows.Automation.TreeScope]::Children, $accountName)
-              if (-not $account) { Start-Sleep -Seconds 1 }
-            }
-            if (-not $account) { throw 'FinTrack did not open the account window.' }
+            node apps/native/scripts/smoke-windows.mjs
+            if ($LASTEXITCODE -ne 0) { throw 'FinTrack WebView smoke test did not pass.' }
           } finally {
             if (-not $app.HasExited) { Stop-Process -Id $app.Id }
           }

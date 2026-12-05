@@ -59,8 +59,15 @@ function readDemoData(startEmpty = false): FinanceData {
   return startEmpty ? newFinanceData('Pengguna') : seedData();
 }
 
-export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: boolean }) {
-  const [data, setData] = useState<FinanceData>(() => seedData());
+export type NativeFinanceStorage = {
+  load: () => Promise<FinanceData>;
+  save: (data: FinanceData) => Promise<void>;
+  openAccount: () => Promise<void>;
+  goldQuote: () => Promise<GoldQuote>;
+};
+
+export default function FinanceApp({ startOnLogin = false, native }: { startOnLogin?: boolean; native?: NativeFinanceStorage }) {
+  const [data, setData] = useState<FinanceData>(() => native ? newFinanceData('Pengguna') : seedData());
   const [ready, setReady] = useState(false);
   const [serverMode, setServerMode] = useState(false);
   const [authRequired, setAuthRequired] = useState(startOnLogin);
@@ -90,7 +97,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
     if (tab !== 'investments' && !data.wallets.some(wallet => wallet.type === 'investment' && wallet.investmentAsset === 'gold')) return;
     let active = true;
     let timer: number | undefined;
-    const refresh = () => fetchGoldQuote().then(quote => {
+    const refresh = () => (native ? native.goldQuote() : fetchGoldQuote()).then(quote => {
       if (active) { setGoldQuote(quote); setGoldQuoteError(''); }
     }).catch(error => {
       if (!active) return;
@@ -100,7 +107,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
     void refresh();
     timer = window.setInterval(() => { void refresh(); }, 30_000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [tab, data.wallets]);
+  }, [tab, data.wallets, native]);
 
   const showToast = (message: string, transactionSaved = false) => {
     setToast(previous => ({ message, id: (previous?.id ?? 0) + 1, transactionSaved }));
@@ -191,13 +198,20 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
   }, [hideAccount]);
 
   useEffect(() => {
-    const savedTab = location.pathname.slice(1) as Tab;
-    if (nav.some(n => n.id === savedTab)) setTabState(savedTab);
-    const onPop = () => { const path = location.pathname.slice(1) as Tab; setTabState(nav.some(n => n.id === path) ? path : 'dashboard'); };
+    const onPop = () => {
+      const path = (native ? location.hash : location.pathname).slice(1) as Tab;
+      setTabState(nav.some(n => n.id === path) ? path : 'dashboard');
+    };
+    onPop();
     window.addEventListener('popstate', onPop);
     try { setDark(localStorage.getItem('fintrack-theme') === 'dark'); } catch { /* use the default theme */ }
     (async () => {
       try {
+        if (native) {
+          setLocalMode(true);
+          setData(await native.load());
+          return;
+        }
         if (!startOnLogin) {
           let local = new URLSearchParams(location.search).get('mode') === 'lokal';
           try {
@@ -225,14 +239,17 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
           setData(readDemoData());
         }
       } catch {
-        setServiceIssue('Koneksi server gagal. Mode demo lokal aktif; perubahan di sini tidak tersinkron ke akun.');
-        setData(readDemoData());
+        if (native) setServiceIssue('Data SQLite tidak bisa dibaca. Tutup dan buka kembali FinTrack sebelum menyimpan.');
+        else {
+          setServiceIssue('Koneksi server gagal. Mode demo lokal aktif; perubahan di sini tidak tersinkron ke akun.');
+          setData(readDemoData());
+        }
       } finally { setReady(true); }
     })();
     return () => window.removeEventListener('popstate', onPop);
-  }, [restoreAccount, startOnLogin]);
+  }, [native, restoreAccount, startOnLogin]);
 
-  useEffect(() => { if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') navigator.serviceWorker.register('/sw.js').catch(() => undefined); }, []);
+  useEffect(() => { if (!native && 'serviceWorker' in navigator && process.env.NODE_ENV === 'production') navigator.serviceWorker.register('/sw.js').catch(() => undefined); }, [native]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -249,7 +266,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(null), 3500); return () => clearTimeout(timer); }, [toast]);
   const setTab = (next: Tab) => {
     setTabState(next);
-    history.pushState(null, '', next === 'dashboard' ? '/' : `/${next}`);
+    history.pushState(null, '', native ? `#${next}` : next === 'dashboard' ? '/' : `/${next}`);
     window.scrollTo({ top: 0, behavior: 'instant' });
   };
   const openEditor = (next: Editor) => {
@@ -269,12 +286,35 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
     setEditor(next);
   };
   const closeEditor = () => { setEditor(null); requestAnimationFrame(() => editorOpener.current?.focus()); };
+  useEffect(() => {
+    if (!native || !ready || editor || authRequired) return;
+    const shortcut = (event: KeyboardEvent) => {
+      if (!event.ctrlKey || event.key.toLowerCase() !== 'n') return;
+      event.preventDefault();
+      editorOpener.current = document.activeElement as HTMLElement;
+      setEditor(data.wallets.some(wallet => !wallet.archived && wallet.type !== 'investment')
+        ? { kind: 'transaction' } : { kind: 'wallet' });
+    };
+    window.addEventListener('keydown', shortcut);
+    return () => window.removeEventListener('keydown', shortcut);
+  }, [native, ready, editor, authRequired, data.wallets]);
+
   const commit = async (next: FinanceData, message: string, transactionSaved = false, pendingConflictIsSuccess = true) => {
+    if (native && serviceIssue) { showToast(serviceIssue); return false; }
     if (serverMode && conflict) { showToast('Selesaikan konflik data sebelum menyimpan lagi.'); return false; }
     if (savingRef.current) { showToast('Tunggu hingga perubahan sebelumnya selesai disimpan.'); return false; }
     const previous = data;
     setData(next);
-    if (serverMode) {
+    if (native) {
+      savingRef.current = true;
+      setSaving(true);
+      try { await native.save(next); }
+      catch (error) {
+        setData(previous);
+        showToast(error instanceof Error ? error.message : String(error));
+        return false;
+      } finally { savingRef.current = false; setSaving(false); }
+    } else if (serverMode) {
       savingRef.current = true; setSaving(true);
       const accountId = accountRef.current;
       try {
@@ -430,14 +470,24 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
   }} onLocal={enterLocalMode} />;
   return <>
   {checkingSession && <div className="loading-screen" role="status">Memeriksa sesi akun…</div>}
-  <div className="app-shell" style={checkingSession ? { display: 'none' } : undefined}>
+  <div className={native ? 'app-shell native-shell' : 'app-shell'} style={checkingSession ? { display: 'none' } : undefined}>
+    {native && <aside className="native-sidebar" aria-label="FinTrack Windows">
+      <div className="native-brand"><span className="logo-mark"><TrendingUp size={20} /></span><strong>FinTrack</strong></div>
+      <nav aria-label="Navigasi utama">
+        {nav.map(({ id, label, icon: Icon }) => <MotionButton key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}><Icon size={18} />{label}</MotionButton>)}
+      </nav>
+      <div className="native-sidebar-actions">
+        <MotionButton className="button button-outline" onClick={() => native.openAccount().catch(() => showToast('Jendela akun web belum bisa dibuka. Coba lagi.'))}>Masuk ke akun web <ArrowRight size={16} /></MotionButton>
+        <MotionButton className="button button-dark" aria-keyshortcuts="Control+n" onClick={() => openEditor({ kind: 'transaction' })}><Plus size={18} /> Catat transaksi</MotionButton>
+      </div>
+    </aside>}
     <div className="main-column">
       <header className="topbar"><div className="topbar-left"><MotionButton className="topbar-brand" onClick={() => setTab('dashboard')} aria-label="FinTrack, buka dasbor"><span className="logo-mark"><TrendingUp size={20} strokeWidth={2.4} aria-hidden="true" /></span>FinTrack</MotionButton><span className="topbar-divider" aria-hidden="true" /><span className="topbar-title">{nav.find(n => n.id === tab)?.label}</span>{saving && <span className="status-pill blue" role="status">Menyimpan…</span>}</div><div className="topbar-actions"><MonthPicker period={period} onChange={setPeriod} /><MotionButton className="icon-button" aria-label={dark ? 'Aktifkan tema terang' : 'Aktifkan tema gelap'} onClick={() => setDark(!dark)}>{dark ? <Sun size={19} /> : <Moon size={19} />}</MotionButton><MotionButton className="icon-button notification" aria-label="Lihat anggaran" onClick={() => setTab('budgets')}><Bell size={19} />{budgetsForMonth(data, period).some(({ budget, range }) => budgetSpent(data, budget, range) >= budget.limit * .8) && <i />}</MotionButton><a className="icon-button topbar-help" href="https://github.com/Reliaaaa/FinTrack-Web#readme" target="_blank" rel="noreferrer" aria-label="Lihat panduan"><CircleHelp size={19} aria-hidden="true" /></a><MotionButton className="avatar header-avatar" type="button" onClick={() => setTab('settings')} aria-label="Buka pengaturan">{data.name.charAt(0).toUpperCase()}</MotionButton>{serverMode && <MotionButton type="button" className="button header-logout" aria-label="Keluar" onClick={() => setConfirmLogout(true)}><Power size={18} aria-hidden="true" /> Keluar</MotionButton>}</div></header>
       <main className="content">
         {!serverMode && <div className="demo-banner" role={serviceIssue ? 'alert' : undefined}>
           <ShieldCheck size={17} />
-          <span><strong>{serviceIssue ? 'Server tidak tersedia.' : localMode ? 'Mode lokal.' : 'Mode demo.'}</strong> {serviceIssue || 'Data tersimpan di browser ini.'}</span>
-          <a href="/login"><RollingLabel>Masuk / Daftar</RollingLabel> <ArrowRight size={14} /></a>
+          <span><strong>{native ? 'Mode lokal.' : serviceIssue ? 'Server tidak tersedia.' : localMode ? 'Mode lokal.' : 'Mode demo.'}</strong> {serviceIssue || (native ? 'Data tersimpan di perangkat ini.' : 'Data tersimpan di browser ini.')}</span>
+          {!native && <a href="/login"><RollingLabel>Masuk / Daftar</RollingLabel> <ArrowRight size={14} /></a>}
         </div>}
         {serverMode && conflict && <div className="demo-banner" role="alert"><ShieldCheck size={17} /><span><strong>Konflik data.</strong> Perubahan lokal Anda tersimpan sebagai draf di browser. Unduh salinannya sebelum memakai data server terbaru.</span><MotionButton onClick={saveConflictDraft}>Unduh draf <Download size={14} /></MotionButton><MotionButton onClick={loadLatest}>Muat data terbaru <ArrowRight size={14} /></MotionButton></div>}
         <div className="section-view" key={tab}>
@@ -459,13 +509,13 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
             />
           </>}
           {tab === 'budgets' && <Budgets data={data} period={period} open={openEditor} commit={commit} />}
-          {tab === 'recurring' && <RecurringPage data={data} open={openEditor} commit={commit} serverMode={serverMode} />}
+          {tab === 'recurring' && <RecurringPage data={data} open={openEditor} commit={commit} serverMode={serverMode} native={Boolean(native)} />}
           {tab === 'reports' && <Reports data={data} period={period} range={reportRange} entries={reportEntries} onRangeChange={setReportRange} onExportError={() => showToast('Gagal menyiapkan file Excel. Coba lagi.')} />}
-          {tab === 'settings' && <SettingsPage data={data} dark={dark} setDark={setDark} commit={commit} serverMode={serverMode} saving={saving} conflict={conflict} onRestore={restoreBackup} onLogout={() => setConfirmLogout(true)} />}
+          {tab === 'settings' && <SettingsPage data={data} dark={dark} setDark={setDark} commit={commit} serverMode={serverMode} native={Boolean(native)} saving={saving} conflict={conflict} onRestore={restoreBackup} onLogout={() => setConfirmLogout(true)} />}
         </div>
       </main>
     </div>
-    <FloatingDock items={nav} active={tab} onSelect={setTab} onCreate={() => openEditor({ kind: 'transaction' })} />
+    {!native && <FloatingDock items={nav} active={tab} onSelect={setTab} onCreate={() => openEditor({ kind: 'transaction' })} />}
     {editor?.kind === 'investment-transfer'
       ? <InvestmentTransferDialog movement={editor} entry={editor.item} data={data} initialDate={today()} saving={saving} opener={editorOpener.current} onClose={closeEditor} onSave={saveEditor} goldQuote={goldQuote} goldQuoteError={goldQuoteError} />
       : editor && <EditorDialog editor={editor} data={data} period={period} saving={saving} opener={editorOpener.current} onClose={closeEditor} onSave={saveEditor} />}
@@ -864,7 +914,7 @@ function Budgets({ data, period, open, commit }: { data: FinanceData; period: Da
   </>;
 }
 
-function RecurringPage({ data, open, commit, serverMode }: { data: FinanceData; open: (editor: Editor) => void; commit: (next: FinanceData, message: string) => void; serverMode: boolean }) {
+function RecurringPage({ data, open, commit, serverMode, native }: { data: FinanceData; open: (editor: Editor) => void; commit: (next: FinanceData, message: string) => void; serverMode: boolean; native: boolean }) {
   const [filter, setFilter] = useState<'all' | 'income' | 'expense'>('all');
   const [page, setPage] = useState(1);
   const filtered = data.recurring.filter(r => filter === 'all' || r.type === filter).sort((a, b) => a.nextDate.localeCompare(b.nextDate));
@@ -904,7 +954,7 @@ function RecurringPage({ data, open, commit, serverMode }: { data: FinanceData; 
         <div className="table-bottom"><span>Menampilkan {visible.length} dari {filtered.length} jadwal</span><div><MotionButton disabled={page <= 1} onClick={() => setPage(page - 1)}>Sebelumnya</MotionButton><span>{Math.min(page, pages)} / {pages}</span><MotionButton disabled={page >= pages} onClick={() => setPage(page + 1)}>Berikutnya</MotionButton></div></div>
       </> : <Empty title="Belum ada jadwal" detail="Atur tagihan atau pemasukan rutin pertama Anda." action={<MotionButton className="button button-dark" onClick={() => open({ kind: 'recurring' })}>Buat jadwal</MotionButton>} />}
     </div>
-    <p className="small-note"><CircleHelp size={15} /> {serverMode ? 'Jadwal aktif diproses otomatis setiap hari pukul 08.00 WIB. Unduh file kalender untuk pengingat pribadi.' : 'Dalam mode demo, jadwal menjadi pengingat. Unduh file kalender untuk menambahkannya ke Google Calendar.'}</p>
+    <p className="small-note"><CircleHelp size={15} /> {serverMode ? 'Jadwal aktif diproses otomatis setiap hari pukul 08.00 WIB. Unduh file kalender untuk pengingat pribadi.' : native ? 'Jadwal lokal menjadi pengingat. Unduh file kalender untuk menambahkannya ke kalender Anda.' : 'Dalam mode demo, jadwal menjadi pengingat. Unduh file kalender untuk menambahkannya ke Google Calendar.'}</p>
   </>;
 }
 
@@ -1042,11 +1092,11 @@ function Reports({ data, period, range, entries, onRangeChange, onExportError }:
     </>
   );
 }
-function SettingsPage({ data, dark, setDark, commit, serverMode, saving, conflict, onRestore, onLogout }: { data: FinanceData; dark: boolean; setDark: (next: boolean) => void; commit: (next: FinanceData, message: string) => void; serverMode: boolean; saving: boolean; conflict: boolean; onRestore: (data: FinanceData, theme: 'light' | 'dark') => Promise<boolean>; onLogout: () => void }) {
+function SettingsPage({ data, dark, setDark, commit, serverMode, native, saving, conflict, onRestore, onLogout }: { data: FinanceData; dark: boolean; setDark: (next: boolean) => void; commit: (next: FinanceData, message: string) => void; serverMode: boolean; native: boolean; saving: boolean; conflict: boolean; onRestore: (data: FinanceData, theme: 'light' | 'dark') => Promise<boolean>; onLogout: () => void }) {
   const [name, setName] = useState(data.name);
   const [categoryName, setCategoryName] = useState('');
   useEffect(() => setName(data.name), [data.name]);
-  return <><PageHeading eyebrow="PREFERENSI" title="Pengaturan" description="Sesuaikan pengalaman FinTrack untuk kebutuhan Anda." /><div className="settings-grid"><div className="card padded-card"><SectionHeading title="Profil" subtitle="Nama yang ditampilkan pada dasbor" /><form className="settings-form" onSubmit={e => { e.preventDefault(); if (name.trim()) commit({ ...data, name: name.trim() }, 'Profil diperbarui'); }}><label>Nama tampilan<input value={name} onChange={e => setName(e.target.value)} required maxLength={60} /></label><MotionButton className="button button-dark" type="submit">Simpan perubahan</MotionButton></form></div><div className="card padded-card"><SectionHeading title="Tampilan" subtitle="Pilih tema yang nyaman untuk Anda" /><div className="setting-toggle"><div><Moon size={19} /><span><strong>Mode gelap</strong><small>Warna lebih redup untuk malam hari</small></span></div><label className="switch" aria-label="Mode gelap"><input type="checkbox" checked={dark} onChange={e => setDark(e.target.checked)} /><span /></label></div></div><div className="card padded-card"><SectionHeading title="Data & Privasi" subtitle={serverMode ? 'Data tersimpan di akun Anda' : 'Mode demo menyimpan data hanya di browser ini'} /><p className="setting-description">{serverMode ? 'Sesi terlindungi cookie HTTP-only. Data disimpan dalam PostgreSQL.' : 'Data demo dapat hilang jika penyimpanan browser dibersihkan. Ekspor CSV sebelum berpindah perangkat.'}</p><MotionButton className="button button-outline" onClick={() => downloadCsv(data, data.entries)}><Download size={17} /> Ekspor semua transaksi</MotionButton>{serverMode && <MotionButton className="button button-outline logout-button" onClick={onLogout}><Power size={17} aria-hidden="true" /> Keluar</MotionButton>}</div><div className="card padded-card"><SectionHeading title="Backup & Pemulihan" subtitle="Cadangkan atau pulihkan seluruh data keuangan" /><BackupPanel data={data} theme={dark ? 'dark' : 'light'} disabled={saving || conflict} onRestore={onRestore} /></div><div className="card padded-card"><SectionHeading title="Kategori" subtitle="Kategori khusus untuk pencatatan Anda" /><div className="setting-categories">{[...new Set([...expenseCategories, ...incomeCategories, ...data.entries.map(e => e.category)])].map(category => <span key={category}><i style={{ background: categoryColors[category] || '#94a3b8' }} />{category}</span>)}</div><form className="settings-form inline" onSubmit={e => { e.preventDefault(); if (categoryName.trim()) { commit({ ...data, budgets: [...data.budgets, { id: id(), category: categoryName.trim(), limit: 1_000_000, period: monthKey(new Date()) }] }, 'Kategori dan anggaran dibuat'); setCategoryName(''); } }}><label>Kategori baru<input value={categoryName} onChange={e => setCategoryName(e.target.value)} placeholder="Nama kategori" maxLength={40} /></label><MotionButton className="button button-outline" type="submit">Tambah</MotionButton></form></div></div></>;
+  return <><PageHeading eyebrow="PREFERENSI" title="Pengaturan" description="Sesuaikan pengalaman FinTrack untuk kebutuhan Anda." /><div className="settings-grid"><div className="card padded-card"><SectionHeading title="Profil" subtitle="Nama yang ditampilkan pada dasbor" /><form className="settings-form" onSubmit={e => { e.preventDefault(); if (name.trim()) commit({ ...data, name: name.trim() }, 'Profil diperbarui'); }}><label>Nama tampilan<input value={name} onChange={e => setName(e.target.value)} required maxLength={60} /></label><MotionButton className="button button-dark" type="submit">Simpan perubahan</MotionButton></form></div><div className="card padded-card"><SectionHeading title="Tampilan" subtitle="Pilih tema yang nyaman untuk Anda" /><div className="setting-toggle"><div><Moon size={19} /><span><strong>Mode gelap</strong><small>Warna lebih redup untuk malam hari</small></span></div><label className="switch" aria-label="Mode gelap"><input type="checkbox" checked={dark} onChange={e => setDark(e.target.checked)} /><span /></label></div></div><div className="card padded-card"><SectionHeading title="Data & Privasi" subtitle={serverMode ? 'Data tersimpan di akun Anda' : native ? 'Data tersimpan di SQLite pada perangkat ini' : 'Mode demo menyimpan data hanya di browser ini'} /><p className="setting-description">{serverMode ? 'Sesi terlindungi cookie HTTP-only. Data disimpan dalam PostgreSQL.' : native ? 'Cadangkan data sebelum pindah perangkat.' : 'Data demo dapat hilang jika penyimpanan browser dibersihkan. Ekspor CSV sebelum berpindah perangkat.'}</p><MotionButton className="button button-outline" onClick={() => downloadCsv(data, data.entries)}><Download size={17} /> Ekspor semua transaksi</MotionButton>{serverMode && <MotionButton className="button button-outline logout-button" onClick={onLogout}><Power size={17} aria-hidden="true" /> Keluar</MotionButton>}</div><div className="card padded-card"><SectionHeading title="Backup & Pemulihan" subtitle="Cadangkan atau pulihkan seluruh data keuangan" /><BackupPanel data={data} theme={dark ? 'dark' : 'light'} disabled={saving || conflict} onRestore={onRestore} /></div><div className="card padded-card"><SectionHeading title="Kategori" subtitle="Kategori khusus untuk pencatatan Anda" /><div className="setting-categories">{[...new Set([...expenseCategories, ...incomeCategories, ...data.entries.map(e => e.category)])].map(category => <span key={category}><i style={{ background: categoryColors[category] || '#94a3b8' }} />{category}</span>)}</div><form className="settings-form inline" onSubmit={e => { e.preventDefault(); if (categoryName.trim()) { commit({ ...data, budgets: [...data.budgets, { id: id(), category: categoryName.trim(), limit: 1_000_000, period: monthKey(new Date()) }] }, 'Kategori dan anggaran dibuat'); setCategoryName(''); } }}><label>Kategori baru<input value={categoryName} onChange={e => setCategoryName(e.target.value)} placeholder="Nama kategori" maxLength={40} /></label><MotionButton className="button button-outline" type="submit">Tambah</MotionButton></form></div></div></>;
 }
 
 function EditorDialog({ editor, data, period, saving, opener, onClose, onSave }: { editor: Exclude<NonNullable<Editor>, { kind: 'investment-transfer' }>; data: FinanceData; period: Date; saving: boolean; opener: HTMLElement | null; onClose: () => void; onSave: (item: Entry | Wallet | Budget | Recurring, initialEntry?: Omit<Entry, 'id'>) => void }) {

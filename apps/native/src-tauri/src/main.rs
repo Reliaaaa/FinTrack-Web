@@ -133,12 +133,36 @@ async fn open_web_account(app: AppHandle) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
+#[derive(Serialize)]
+struct GoldResponse {
+    status: u16,
+    body: String,
+}
+
+#[tauri::command]
+async fn load_live_gold() -> Result<GoldResponse, String> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(10))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|error| error.to_string())?;
+    let response = client
+        .get(format!("https://{FINTRACK_HOST}/api/v1/gold/spot"))
+        .send()
+        .await
+        .map_err(|error| error.to_string())?;
+    let status = response.status().as_u16();
+    let body = response.text().await.map_err(|error| error.to_string())?;
+    Ok(GoldResponse { status, body })
+}
+
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             load_finances,
             save_finances,
-            open_web_account
+            open_web_account,
+            load_live_gold
         ])
         .run(tauri::generate_context!())
         .expect("Gagal membuka FinTrack Windows");

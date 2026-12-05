@@ -26,11 +26,11 @@ export function goldSpotIdrPerGram(goldUsdPerTroyOunce: number, usdIdr: number) 
   return goldUsdPerTroyOunce * usdIdr / gramsPerTroyOunce;
 }
 
-export function fetchGoldQuote(): Promise<GoldQuote> {
+export function fetchGoldQuote(request = () => fetch('/api/v1/gold/spot', { signal: AbortSignal.timeout(10_000) })): Promise<GoldQuote> {
   if (quoteCache && quoteCache.expiresAt > Date.now()) return Promise.resolve(quoteCache.value);
   if (pendingQuote) return pendingQuote;
   pendingQuote = (async () => {
-    const goldResponse = await fetch('/api/v1/gold/spot', { signal: AbortSignal.timeout(10_000) });
+    const goldResponse = await request();
     let gold: GoldApiResponse;
     try { gold = await goldResponse.json() as GoldApiResponse; }
     catch { throw new Error('Harga emas belum tersedia.'); }

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChartNoAxesCombined, CircleGauge, HardDrive, LayoutDashboard, Plus, ReceiptText, Wallet as WalletIcon, X } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChartNoAxesCombined, CircleGauge, HardDrive, LayoutDashboard, LogIn, Plus, ReceiptText, Wallet as WalletIcon, X } from 'lucide-react';
 import { budgetsForMonth, budgetSpent, expenseCategories, incomeCategories, monthKey, walletBalance, type Budget, type Entry, type EntryType, type FinanceData } from '../../../src/lib/finance';
 import { dateLabel, rupiah } from '../../../src/lib/format';
 import { metrics } from '../../../src/lib/metrics';
 import { load, save, type Snapshot } from './storage';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import './style.css';
 
 const navigation = [
@@ -17,6 +18,7 @@ type Page = typeof navigation[number]['name'];
 type Editor = { kind: 'transaction'; entry?: Entry } | { kind: 'wallet' } | { kind: 'budget'; budget?: Budget };
 const labels: Record<EntryType, string> = { income: 'Pemasukan', expense: 'Pengeluaran', transfer: 'Transfer' };
 const walletTypes = { cash: 'Tunai', bank: 'Bank', ewallet: 'E-wallet', credit: 'Kredit', investment: 'Simpanan' };
+const webLogin = 'https://fintrack-web671.vercel.app/login';
 const amountLimit = 1_000_000_000_000;
 const today = () => {
   const now = new Date();
@@ -29,7 +31,21 @@ function App() {
   const [month, setMonth] = useState(monthKey(new Date()));
   const [editor, setEditor] = useState<Editor>();
   const [message, setMessage] = useState('');
+  const [openingAccount, setOpeningAccount] = useState(false);
   const editing = useRef(false);
+
+  async function openWebAccount() {
+    setOpeningAccount(true);
+    setMessage('');
+    try {
+      if (isTauri()) await invoke('open_web_account');
+      else window.open(webLogin, '_blank', 'noopener,noreferrer');
+    } catch {
+      setMessage('Jendela akun web belum bisa dibuka. Coba lagi.');
+    } finally {
+      setOpeningAccount(false);
+    }
+  }
 
   function reload() {
     setMessage('');
@@ -75,7 +91,10 @@ function App() {
       <nav aria-label="Navigasi utama">
         {navigation.map(({ name, icon: Icon }) => <button key={name} aria-current={page === name ? 'page' : undefined} onClick={() => setPage(name)}><Icon size={19} />{name}</button>)}
       </nav>
-      <div className="device"><HardDrive size={18} /><div><strong>Mode lokal</strong><small>Data tersimpan di perangkat ini</small></div></div>
+      <div className="sidebar-footer">
+        <button className="account-button" onClick={openWebAccount} disabled={openingAccount}><LogIn size={18} />{openingAccount ? 'Membuka akun…' : 'Masuk ke akun web'}</button>
+        <div className="device"><HardDrive size={17} /><div><strong>Mode lokal</strong><small>Catatan di sini tersimpan terpisah dari akun web.</small></div></div>
+      </div>
     </aside>
     <main className="workspace">
       <header className="toolbar">

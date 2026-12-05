@@ -35,11 +35,47 @@ jobs:
         working-directory: apps/native
       - run: npm audit --audit-level=high
         working-directory: apps/native
-      - name: Test SQLite writes
+      - name: Test SQLite writes and web origin rules
         run: cargo +stable test --release --locked --manifest-path apps/native/src-tauri/Cargo.toml
       - name: Build Windows x64 installer
         run: npm run tauri -- build --bundles nsis -- --locked
         working-directory: apps/native
+      - name: Smoke-test local storage and account window
+        shell: pwsh
+        run: |
+          $app = Start-Process 'apps/native/src-tauri/target/release/fintrack-windows.exe' -PassThru
+          try {
+            $db = Join-Path $env:LOCALAPPDATA 'app.fintrack.windows/fintrack.sqlite3'
+            for ($attempt = 0; $attempt -lt 30 -and -not (Test-Path $db); $attempt++) {
+              if ($app.HasExited) { throw 'FinTrack closed before opening its local database.' }
+              Start-Sleep -Seconds 1
+            }
+            if (-not (Test-Path $db)) { throw 'FinTrack did not open its local database.' }
+            Add-Type -AssemblyName UIAutomationClient
+            $root = [System.Windows.Automation.AutomationElement]::RootElement
+            $name = [System.Windows.Automation.AutomationElement]::NameProperty
+            $buttonName = [System.Windows.Automation.PropertyCondition]::new($name, 'Masuk ke akun web')
+            $button = $null
+            for ($attempt = 0; $attempt -lt 25 -and -not $button; $attempt++) {
+              $app.Refresh()
+              if ($app.MainWindowHandle -ne [IntPtr]::Zero) {
+                $window = [System.Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
+                $button = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $buttonName)
+              }
+              if (-not $button) { Start-Sleep -Seconds 1 }
+            }
+            if (-not $button) { throw 'FinTrack account button did not become accessible.' }
+            $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+            $accountName = [System.Windows.Automation.PropertyCondition]::new($name, 'FinTrack Windows · Akun web')
+            $account = $null
+            for ($attempt = 0; $attempt -lt 25 -and -not $account; $attempt++) {
+              $account = $root.FindFirst([System.Windows.Automation.TreeScope]::Children, $accountName)
+              if (-not $account) { Start-Sleep -Seconds 1 }
+            }
+            if (-not $account) { throw 'FinTrack did not open the account window.' }
+          } finally {
+            if (-not $app.HasExited) { Stop-Process -Id $app.Id }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: FinTrack-Windows-x64

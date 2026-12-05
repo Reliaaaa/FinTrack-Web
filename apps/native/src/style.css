@@ -55,7 +55,9 @@ small { color: var(--muted); }
 .sidebar nav button { justify-content: flex-start; background: transparent; border-color: transparent; }
 .sidebar nav button:hover { background: var(--raised); }
 .sidebar nav button[aria-current] { color: var(--ink); background: var(--raised); border-color: var(--line); box-shadow: inset 3px 0 var(--focus); }
-.device { margin-top: auto; display: flex; gap: .55rem; align-items: flex-start; padding: .75rem .35rem; color: var(--muted); font-size: .83rem; }
+.sidebar-footer { margin-top: auto; display: grid; }
+.account-button { justify-content: flex-start; font-size: .88rem; }
+.device { display: flex; gap: .55rem; align-items: flex-start; padding: .75rem .35rem; color: var(--muted); font-size: .83rem; }
 .device svg { flex-shrink: 0; }
 .device small { display: block; margin-top: .14rem; }
 .workspace { min-width: 0; }

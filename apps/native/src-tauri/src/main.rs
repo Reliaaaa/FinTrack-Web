@@ -3,7 +3,9 @@
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 use std::path::PathBuf;
-use tauri::{AppHandle, Manager};
+use tauri::{
+    webview::NewWindowResponse, AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder,
+};
 
 #[derive(Debug, Serialize)]
 struct SavedState {
@@ -78,9 +80,66 @@ fn save_finances(app: AppHandle, revision: i64, data: serde_json::Value) -> Resu
     save_snapshot(&database(&app)?, revision, &data)
 }
 
+const FINTRACK_HOST: &str = "fintrack-web671.vercel.app";
+const WEB_WINDOW: &str = "web-account";
+
+fn trusted_https(url: &Url) -> bool {
+    url.scheme() == "https"
+        && url.port_or_known_default() == Some(443)
+        && url.username().is_empty()
+        && url.password().is_none()
+}
+
+fn is_fintrack(url: &Url) -> bool {
+    trusted_https(url) && url.host_str() == Some(FINTRACK_HOST)
+}
+
+fn is_public_link(url: &Url) -> bool {
+    trusted_https(url)
+        && match url.host_str() {
+            Some("github.com") => matches!(
+                url.path(),
+                "/Reliaaaa/FinTrack-Web" | "/Reliaaaa/FinTrack-Web/"
+            ),
+            Some("goldprice.dev") => url.path() == "/",
+            _ => false,
+        }
+}
+
+#[tauri::command]
+async fn open_web_account(app: AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window(WEB_WINDOW) {
+        window.show().map_err(|error| error.to_string())?;
+        window.unminimize().map_err(|error| error.to_string())?;
+        return window.set_focus().map_err(|error| error.to_string());
+    }
+
+    let login =
+        Url::parse(&format!("https://{FINTRACK_HOST}/login")).map_err(|error| error.to_string())?;
+    WebviewWindowBuilder::new(&app, WEB_WINDOW, WebviewUrl::External(login))
+        .title("FinTrack Windows · Akun web")
+        .inner_size(1240.0, 800.0)
+        .min_inner_size(1024.0, 680.0)
+        .on_navigation(is_fintrack)
+        .on_new_window(|url, _features| {
+            if is_fintrack(&url) || is_public_link(&url) {
+                NewWindowResponse::Allow
+            } else {
+                NewWindowResponse::Deny
+            }
+        })
+        .build()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![load_finances, save_finances])
+        .invoke_handler(tauri::generate_handler![
+            load_finances,
+            save_finances,
+            open_web_account
+        ])
         .run(tauri::generate_context!())
         .expect("Gagal membuka FinTrack Windows");
 }
@@ -88,6 +147,35 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn online_window_navigation_stays_on_the_fintrack_origin() {
+        for input in [
+            "https://fintrack-web671.vercel.app/login",
+            "https://fintrack-web671.vercel.app:443/transactions",
+        ] {
+            assert!(is_fintrack(&Url::parse(input).unwrap()), "{input}");
+        }
+        for input in [
+            "http://fintrack-web671.vercel.app/",
+            "https://fintrack-web671.vercel.app.example.com/",
+            "https://fintrack-web671.vercel.app:8443/",
+            "https://other@fintrack-web671.vercel.app/",
+            "https://fintrack-web671.vercel.app@other.example/",
+            "https://fintrack-web-beta.vercel.app/",
+        ] {
+            assert!(!is_fintrack(&Url::parse(input).unwrap()), "{input}");
+        }
+        assert!(is_public_link(
+            &Url::parse("https://github.com/Reliaaaa/FinTrack-Web#readme").unwrap()
+        ));
+        assert!(is_public_link(
+            &Url::parse("https://goldprice.dev").unwrap()
+        ));
+        assert!(!is_public_link(
+            &Url::parse("https://github.com/other").unwrap()
+        ));
+    }
 
     #[test]
     fn stale_snapshots_cannot_overwrite_newer_changes() {

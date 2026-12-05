@@ -232,53 +232,22 @@ test('PostgreSQL: akun terisolasi, snapshot persisten, konflik versi, reset dan 
       assert.equal(afterB.json.version, '1');
     });
 
-    await t.test('reset sekali pakai mencabut semua sesi lama tetapi data tetap ada', async () => {
-      const login = await api(base, '/api/v1/auth/login', { method: 'POST', body: { email: emailA, password } });
-      assert.equal(login.status, 200);
-      const secondSession = login.cookie;
-      assert.ok(secondSession);
-      const resetToken = randomBytes(32).toString('hex');
-      const resetHash = createHash('sha256').update(resetToken).digest('hex');
-      const fixture = new pg.Client({ connectionString: dbUrl.toString(), ssl: false });
-      await fixture.connect();
-      try {
-        await fixture.query('INSERT INTO password_resets(token_hash,user_id,expires_at) SELECT $1,id,NOW()+INTERVAL \'30 minutes\' FROM users WHERE email=$2', [resetHash, emailA]);
-      } finally { await fixture.end(); }
-      const newPassword = 'NewValidPass123!';
-      const reset = await api(base, '/api/v1/auth/reset-password', { method: 'POST', body: { token: resetToken, password: newPassword } });
-      assert.equal(reset.status, 200, JSON.stringify(reset.json));
-      assert.equal((await api(base, '/api/v1/auth/reset-password', { method: 'POST', body: { token: resetToken, password: newPassword } })).status, 400);
-      assert.equal((await api(base, '/api/v1/data', { cookie: a })).status, 401);
-      assert.equal((await api(base, '/api/v1/data', { cookie: secondSession })).status, 401);
-      assert.equal((await api(base, '/api/v1/auth/me', { cookie: a })).status, 401);
-      assert.equal((await api(base, '/api/v1/auth/login', { method: 'POST', body: { email: emailA, password } })).status, 401);
-      const fresh = await api(base, '/api/v1/auth/login', { method: 'POST', body: { email: emailA, password: newPassword } });
+    await t.test('pemulihan kata sandi tidak tersedia dan login/logout tetap bekerja', async () => {
+      const bootstrap = await api(base, '/api/v1/bootstrap');
+      assert.equal(bootstrap.json.authOptions.passwordReset, undefined);
+      for (const path of ['/forgot-password', '/reset-password']) {
+        const response = await fetch(base + '/api/v1/auth' + path, { method: 'POST' });
+        assert.equal(response.status, 404);
+      }
+      for (const path of ['/reset', '/reset-password']) {
+        assert.equal((await fetch(base + path)).status, 404);
+      }
+      const fresh = await api(base, '/api/v1/auth/login', { method: 'POST', body: { email: emailA, password } });
       assert.equal(fresh.status, 200);
       assert.deepEqual((await api(base, '/api/v1/data', { cookie: fresh.cookie })).json.data, data);
       assert.equal((await api(base, '/api/v1/auth/logout', { method: 'POST', cookie: fresh.cookie })).status, 200);
       assert.equal((await api(base, '/api/v1/data', { cookie: fresh.cookie })).status, 401);
       assert.equal((await api(base, '/api/v1/data', { cookie: b })).status, 200);
-    });
-
-    await t.test('balapan login dan reset tidak meninggalkan sesi kata sandi lama', async () => {
-      const currentPassword = 'NewValidPass123!';
-      const finalPassword = 'FinalValidPass123!';
-      const resetToken = randomBytes(32).toString('hex');
-      const resetHash = createHash('sha256').update(resetToken).digest('hex');
-      const fixture = new pg.Client({ connectionString: dbUrl.toString(), ssl: false });
-      await fixture.connect();
-      try {
-        await fixture.query('INSERT INTO password_resets(token_hash,user_id,expires_at) SELECT $1,id,NOW()+INTERVAL \'30 minutes\' FROM users WHERE email=$2', [resetHash, emailA]);
-      } finally { await fixture.end(); }
-      const [racedLogin, reset] = await Promise.all([
-        api(base, '/api/v1/auth/login', { method: 'POST', body: { email: emailA, password: currentPassword } }),
-        api(base, '/api/v1/auth/reset-password', { method: 'POST', body: { token: resetToken, password: finalPassword } }),
-      ]);
-      assert.equal(reset.status, 200, JSON.stringify(reset.json));
-      assert.ok([200, 401].includes(racedLogin.status), JSON.stringify(racedLogin.json));
-      if (racedLogin.cookie) assert.equal((await api(base, '/api/v1/data', { cookie: racedLogin.cookie })).status, 401);
-      assert.equal((await api(base, '/api/v1/auth/login', { method: 'POST', body: { email: emailA, password: currentPassword } })).status, 401);
-      assert.equal((await api(base, '/api/v1/auth/login', { method: 'POST', body: { email: emailA, password: finalPassword } })).status, 200);
     });
 
     if (process.env.FINTRACK_TEST_BROWSER === '1') await t.test('Chromium nyata: daftar, keluar, lalu masuk lagi pada PostgreSQL', async () => {

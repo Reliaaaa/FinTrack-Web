@@ -477,7 +477,7 @@ export default function FinanceApp({ startOnLogin = false, native }: { startOnLo
         {nav.map(({ id, label, icon: Icon }) => <MotionButton key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}><Icon size={18} />{label}</MotionButton>)}
       </nav>
       <div className="native-sidebar-actions">
-        <MotionButton className="button button-outline" onClick={() => native.openAccount().catch(() => showToast('Jendela akun web belum bisa dibuka. Coba lagi.'))}>Masuk ke akun web <ArrowRight size={16} /></MotionButton>
+        <MotionButton className="button button-outline" onClick={() => native.openAccount().catch(error => showToast(`Jendela akun web belum bisa dibuka. ${error instanceof Error ? error.message : String(error)}`))}>Masuk ke akun web <ArrowRight size={16} /></MotionButton>
         <MotionButton className="button button-dark" aria-keyshortcuts="Control+n" onClick={() => openEditor({ kind: 'transaction' })}><Plus size={18} /> Catat transaksi</MotionButton>
       </div>
     </aside>}

@@ -20,7 +20,7 @@ cleanup() {
   local status=$?
   if (( status != 0 )); then
     adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' || true
-    adb logcat -d -t 350 -s AndroidRuntime chromium RustWebView:T | tail -100 || true
+    adb logcat -d -t 350 -s AndroidRuntime:E chromium:W RustWebView:W | tail -100 || true
   fi
   if [[ $airplane_mode == 1 ]]; then
     adb shell cmd connectivity airplane-mode enable >/dev/null || true
@@ -86,8 +86,8 @@ tap() {
 
 current_task() {
   adb shell dumpsys activity activities | tr -d '\r' |
-    awk -v activity="$activity" '/topResumedActivity|mResumedActivity/ && index($0, activity) {
-      for (i = 1; i <= NF; i++) if ($i ~ /^t[0-9]+/) { sub(/[^a-z0-9]+$/, "", $i); print $i; exit }
+    awk -v activity="$activity" '!found && /topResumedActivity|mResumedActivity/ && index($0, activity) {
+      for (i = 1; i <= NF; i++) if ($i ~ /^t[0-9]+/) { sub(/[^a-z0-9]+$/, "", $i); print $i; found = 1; break }
     }'
 }
 
@@ -120,6 +120,7 @@ tap '^Pengaturan$'
 tap '.' android.widget.EditText
 adb shell input keyevent KEYCODE_MOVE_END
 adb shell input text '-QASmoke'
+adb shell input keyevent KEYCODE_BACK
 tap 'Simpan perubahan'
 tap 'FinTrack, buka dasbor'
 wait_ui 'QASmoke' >/dev/null

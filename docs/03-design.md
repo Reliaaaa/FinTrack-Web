@@ -8,7 +8,6 @@ Dokumen ini memetakan UI FinTrack dan state yang diperlukan untuk menuntaskan fi
 /login ── Masuk / Daftar ──> Dasbor akun
   ├── Gunakan tanpa akun ──> Dasbor lokal
   ├── Lanjutkan dengan Google ── OAuth callback ──> Dasbor
-  └── Lupa kata sandi ── email tautan ──> /reset ──> Login
                             ├── Transaksi ──> Tambah / Ubah Transaksi
                             ├── Dompet ──> Tambah / Ubah Dompet
                             ├── Investasi ──> Simpanan / Setor / Tarik
@@ -41,7 +40,7 @@ Dock mengambang di tengah bagian bawah. Pada desktop, delapan menu dan tombol **
 | Navigasi responsif | Header, dock mengambang, dan modal | Tidak relevan | Tidak relevan | Halaman URL tak dikenal memberi 404 | Tab aktif, URL, dan browser Back selaras |
 | Konflik perubahan akun | Banner konflik menyediakan unduh draf lokal dan muat data server terbaru | Tombol simpan diblokir selama konflik | Tidak muncul tanpa konflik | Pesan `role="alert"` menerangkan bahwa draf lokal tersimpan | Draf diunduh sebelum data terbaru dimuat |
 
-Alur UI Google OAuth, lupa kata sandi, dan reset sudah tersedia, tetapi perlu pengujian dengan Google, Resend, dan PostgreSQL nyata sebelum dinyatakan selesai. Paginasi transaksi masih di browser. Form menampilkan status penulisan akun, mengembalikan kesalahan simpan melalui toast, dan melakukan rollback bila jaringan/server gagal. Filter tanggal dan kategori serta pagu khusus tiap bulan sudah tersedia. Halaman Laporan memakai tanggal mulai/akhir yang inklusif; preset 1/3/6/12 bulan mengisi filter tersebut, dan CSV/XLSX/PDF memakai snapshot transaksi yang identik.
+Alur UI Google OAuth perlu diuji dengan Google dan PostgreSQL nyata. Pemulihan kata sandi melalui email tidak tersedia. Paginasi transaksi masih di browser. Form menampilkan status penulisan akun, mengembalikan kesalahan simpan melalui toast, dan melakukan rollback bila jaringan/server gagal. Filter tanggal dan kategori serta pagu khusus tiap bulan sudah tersedia. Halaman Laporan memakai tanggal mulai/akhir yang inklusif; preset 1/3/6/12 bulan mengisi filter tersebut, dan CSV/XLSX/PDF memakai snapshot transaksi yang identik.
 
 ## Aturan visual di CSS
 

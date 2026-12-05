@@ -3,7 +3,7 @@ name: FinTrack Windows
 on:
   push:
     branches:
-      - codex/windows-pilot
+      - windowsapp
     paths:
       - 'apps/native/**'
       - 'src/lib/**'

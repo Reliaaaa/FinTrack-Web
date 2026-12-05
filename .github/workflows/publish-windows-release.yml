@@ -1,0 +1,33 @@
+name: Publish verified FinTrack Windows installer
+
+on:
+  push:
+    branches: ['codex/windows-release']
+    paths: ['.github/workflows/publish-windows-release.yml']
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: FinTrack-Windows-x64
+          github-token: ${{ github.token }}
+          run-id: 47526743432
+      - name: Publish verified Windows x64 installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          installer='FinTrack Windows_0.3.0_x64-setup.exe'
+          echo "7d641f7061054d6a20383ea13c1338471ec7d711e46611afef28511ffc5b7c10  $installer" | sha256sum -c
+          test "$(gh run view 47526743432 --json conclusion --jq .conclusion)" = success
+          target="$(gh run view 47526743432 --json headSha --jq .headSha)"
+          cp "$installer" FinTrack-Windows-0.3.0-x64-setup.exe
+          gh release create windows-v0.3.0 FinTrack-Windows-0.3.0-x64-setup.exe --target "$target" \
+            --title 'FinTrack Windows v0.3.0' --prerelease --latest=false --notes-file .github/windows-release-notes.md

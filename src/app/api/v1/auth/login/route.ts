@@ -23,8 +23,7 @@ export async function POST(request: NextRequest) {
       [email],
     )).rows[0]?.password;
     const before = await credential();
-    const result = await auth.api.signInEmail({ headers: request.headers, body: { email, password: parsed.data.password, callbackURL: '/login?email_verified=1' }, asResponse: true });
-    if (result.status === 403) return failure('Konfirmasi email terlebih dahulu. Periksa kotak masuk atau folder spam.', 403);
+    const result = await auth.api.signInEmail({ headers: request.headers, body: { email, password: parsed.data.password }, asResponse: true });
     if (!result.ok) return result.status === 401 || result.status === 400 ? failure('Email atau kata sandi salah', 401) : failure('Tidak dapat masuk', 500);
 
     // A reset can commit after password verification but before the session is inserted.

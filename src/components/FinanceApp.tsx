@@ -22,7 +22,7 @@ import authStyles from './AuthWelcome.module.css';
 
 type Tab = 'dashboard' | 'transactions' | 'wallets' | 'investments' | 'budgets' | 'recurring' | 'reports' | 'settings';
 type Editor = { kind: 'transaction'; item?: Entry } | { kind: 'wallet'; item?: Wallet; investment?: boolean } | ({ kind: 'investment-transfer'; item?: Entry } & InvestmentMovement) | { kind: 'budget'; item?: Budget } | { kind: 'recurring'; item?: Recurring } | null;
-type AuthOptions = { google: boolean; passwordReset: boolean };
+type AuthOptions = { google: boolean };
 type AccountSnapshot = { user: { id: string }; version: string; data: FinanceData };
 const nav: DockItem<Tab>[] = [
   { id: 'dashboard', label: 'Dasbor', icon: LayoutDashboard, compact: true },
@@ -66,7 +66,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
   const [authRequired, setAuthRequired] = useState(startOnLogin);
   const [accountEnabled, setAccountEnabled] = useState(false);
   const [localMode, setLocalMode] = useState(false);
-  const [authOptions, setAuthOptions] = useState<AuthOptions>({ google: false, passwordReset: false });
+  const [authOptions, setAuthOptions] = useState<AuthOptions>({ google: false });
   const [serviceIssue, setServiceIssue] = useState('');
   const [authNotice, setAuthNotice] = useState('');
   const [checkingSession, setCheckingSession] = useState(false);
@@ -1169,8 +1169,6 @@ function AuthScreen({ available, connectionIssue, options, sessionNotice, onSucc
   onLocal: () => void;
 }) {
   const [register, setRegister] = useState(false);
-  const [forgot, setForgot] = useState(false);
-  const [notice, setNotice] = useState('');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -1181,13 +1179,9 @@ function AuthScreen({ available, connectionIssue, options, sessionNotice, onSucc
   useEffect(() => {
     const url = new URL(location.href);
     const reason = url.searchParams.get('auth_error');
-    const verification = url.searchParams.get('email_verified');
-    if (!reason && verification === null) return;
-    if (reason) setError('Masuk dengan Google gagal. Coba lagi.');
-    if (verification === '1') setNotice('Email sudah dikonfirmasi. Silakan masuk.');
-    if (verification === '0') setError('Tautan konfirmasi tidak valid atau kedaluwarsa. Coba masuk untuk meminta tautan baru.');
+    if (!reason) return;
+    setError('Masuk dengan Google gagal. Coba lagi.');
     url.searchParams.delete('auth_error');
-    url.searchParams.delete('email_verified');
     history.replaceState(null, '', url);
   }, []);
 
@@ -1197,46 +1191,27 @@ function AuthScreen({ available, connectionIssue, options, sessionNotice, onSucc
     setError('');
     setWrongPassword(false);
     try {
-      const action = forgot ? 'forgot-password' : register ? 'register' : 'login';
+      const action = register ? 'register' : 'login';
       const response = await fetch('/api/v1/auth/' + action, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(forgot ? { email } : { name, email, password }),
+        body: JSON.stringify({ name, email, password }),
       });
       const body = await response.json();
       if (action === 'login' && response.status === 401) setWrongPassword(true);
       if (!response.ok) throw new Error(body.error || 'Permintaan gagal. Coba lagi.');
-      if (forgot) {
-        setNotice('Jika email terdaftar, tautan pemulihan akan dikirim.');
-        setForgot(false);
-      } else if (body.verificationRequired) {
-        setNotice('Jika alamat email dapat didaftarkan, tautan konfirmasi akan dikirim. Periksa kotak masuk atau folder spam.');
-        setRegister(false);
-        setPassword('');
-      } else {
-        await onSuccess();
-      }
+      await onSuccess();
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Terjadi kesalahan');
     } finally {
       setBusy(false);
     }
   };
-  const toggleForgot = () => {
-    setForgot(!forgot);
-    setRegister(false);
-    setPassword('');
-    setError('');
-    setWrongPassword(false);
-    setNotice('');
-  };
   const toggleRegister = () => {
     setRegister(!register);
-    setForgot(false);
     setPassword('');
     setError('');
     setWrongPassword(false);
-    setNotice('');
   };
   return (
     <main className={`auth-page ${authStyles.page}`}>
@@ -1244,22 +1219,20 @@ function AuthScreen({ available, connectionIssue, options, sessionNotice, onSucc
         <div className="auth-brand"><span className="logo-mark"><TrendingUp size={21} /></span><strong>FinTrack</strong></div>
         <div className="auth-form-wrap">
           <span className="eyebrow">KEUANGAN LEBIH JELAS</span>
-          <h1>{!available ? 'Masuk ke FinTrack' : forgot ? 'Pulihkan kata sandi' : register ? 'Daftar akun FinTrack' : 'Selamat datang kembali'}</h1>
+          <h1>{!available ? 'Masuk ke FinTrack' : register ? 'Daftar akun FinTrack' : 'Selamat datang kembali'}</h1>
           <p>{available ? 'Kelola arus kas, anggaran, dan tabungan Anda dalam satu dasbor.' : connectionIssue ? 'Akun online sedang tidak dapat diakses.' : 'Akun online belum tersedia.'}</p>
           {sessionNotice && <p role="status">{sessionNotice}</p>}
           {available && <form onSubmit={submit}>
             {register && <label>Nama lengkap<input value={name} onChange={e => setName(e.target.value)} required maxLength={60} /></label>}
             <label>Alamat email<input type="email" value={email} onChange={e => setEmail(e.target.value)} required autoComplete="email" placeholder="nama@email.com" /></label>
-            {!forgot && <PasswordField key={register ? 'register' : 'login'} label="Kata sandi" value={password} invalid={wrongPassword} onChange={e => { setPassword(e.target.value); setWrongPassword(false); }} required minLength={8} maxLength={register ? 72 : 128} autoComplete={register ? 'new-password' : 'current-password'} placeholder="Minimal 8 karakter" />}
-            {notice && <p role="status">{notice}</p>}
+            <PasswordField key={register ? 'register' : 'login'} label="Kata sandi" value={password} invalid={wrongPassword} onChange={e => { setPassword(e.target.value); setWrongPassword(false); }} required minLength={8} maxLength={register ? 72 : 128} autoComplete={register ? 'new-password' : 'current-password'} placeholder="Minimal 8 karakter" />
             {error && <p className="form-error" role="alert">{error}</p>}
             <MotionButton className="button button-dark auth-submit" type="submit" disabled={busy}>
-              {busy ? 'Memproses…' : forgot ? 'Kirim tautan pemulihan' : register ? 'Buat Akun' : 'Masuk ke Dasbor'} <ArrowRight size={17} />
+              {busy ? 'Memproses…' : register ? 'Buat Akun' : 'Masuk ke Dasbor'} <ArrowRight size={17} />
             </MotionButton>
           </form>}
-          {available && options.passwordReset && !register && <p className="auth-switch"><MotionButton type="button" disabled={busy} onClick={toggleForgot}>{forgot ? 'Kembali ke masuk' : 'Lupa kata sandi?'}</MotionButton></p>}
-          {available && options.google && !forgot && <p className="auth-switch"><a href="/api/v1/auth/google"><RollingLabel>Lanjutkan dengan Google</RollingLabel></a></p>}
-          {available && !forgot && <p className="auth-switch">{register ? 'Sudah punya akun?' : 'Belum punya akun?'} <MotionButton type="button" disabled={busy} onClick={toggleRegister}>{register ? 'Masuk' : 'Daftar gratis'}</MotionButton></p>}
+          {available && options.google && <p className="auth-switch"><a href="/api/v1/auth/google"><RollingLabel>Lanjutkan dengan Google</RollingLabel></a></p>}
+          {available && <p className="auth-switch">{register ? 'Sudah punya akun?' : 'Belum punya akun?'} <MotionButton type="button" disabled={busy} onClick={toggleRegister}>{register ? 'Masuk' : 'Daftar gratis'}</MotionButton></p>}
           {available ? (
             <div className="auth-demo"><span>Data tersimpan di browser ini.</span><MotionButton type="button" disabled={busy} onClick={onLocal}>Gunakan tanpa akun <ArrowRight size={15} /></MotionButton></div>
           ) : (

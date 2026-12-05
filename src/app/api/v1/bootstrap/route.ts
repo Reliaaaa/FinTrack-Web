@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { configured } from '@/server/db';
 import { readFinanceData, currentUser } from '@/server/auth';
-import { emailConfigured, googleConfigured } from '@/server/better-auth';
+import { googleConfigured } from '@/server/better-auth';
 export const runtime = 'nodejs';
 const noStore = { 'Cache-Control': 'private, no-store' };
 export async function GET() {
@@ -9,7 +9,7 @@ export async function GET() {
   try {
     const authOptions = {
       google: googleConfigured(),
-      passwordReset: emailConfigured(),
+      passwordReset: false,
     };
     const user = await currentUser();
     if (!user) return NextResponse.json({ configured: true, authOptions, error: 'Masuk untuk melanjutkan' }, { status: 401, headers: noStore });

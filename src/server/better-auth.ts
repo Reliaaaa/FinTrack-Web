@@ -1,11 +1,10 @@
 import { compare, hash } from 'bcryptjs';
 import { betterAuth } from 'better-auth';
 import { db, ensureSchema } from './db';
-import { appOrigin, sendVerificationEmail } from './auth-providers';
+import { appOrigin } from './auth-providers';
 
 export const authBasePath = '/api/v1/auth';
 export const authOrigin = () => appOrigin(process.env.APP_URL);
-export const emailConfigured = () => Boolean(authOrigin() && process.env.RESEND_API_KEY && process.env.RESET_FROM_EMAIL);
 export const googleConfigured = () => Boolean(authOrigin() && process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 
 function createAuth() {
@@ -24,19 +23,7 @@ function createAuth() {
     rateLimit: { enabled: false }, // FinTrack's auth routes enforce shared PostgreSQL limits.
     emailAndPassword: {
       enabled: true,
-      requireEmailVerification: true,
       password: { hash: password => hash(password, 12), verify: ({ hash, password }) => compare(password, hash) },
-    },
-    emailVerification: {
-      sendOnSignUp: true,
-      sendOnSignIn: true,
-      expiresIn: 3600,
-      async sendVerificationEmail({ user, url }) {
-        const key = process.env.RESEND_API_KEY;
-        const from = process.env.RESET_FROM_EMAIL;
-        if (!key || !from) return;
-        await sendVerificationEmail(key, from, user.email, url);
-      },
     },
     socialProviders: googleConfigured() ? {
       google: {

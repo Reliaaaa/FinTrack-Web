@@ -29,10 +29,9 @@ Fungsi aplikasi ditempatkan di region Vercel `sin1` melalui `vercel.json`, dekat
 | --- | --- | --- |
 | Vercel Environment Variables | `DATABASE_URL` | PostgreSQL untuk akun/sinkronisasi; tanpa ini aplikasi hanya mode demo browser. |
 | Vercel Environment Variables | `CRON_SECRET` | Bearer token kuat untuk Vercel Cron. |
-| Vercel Environment Variables | `APP_URL` | Origin kanonis HTTPS yang berbeda untuk Beta dan produksi. Better Auth menggunakannya untuk cookie, Google OAuth, dan tautan email. |
+| Vercel Environment Variables | `APP_URL` | Origin kanonis HTTPS yang berbeda untuk Beta dan produksi. Better Auth menggunakannya untuk cookie dan Google OAuth. |
 | Vercel Environment Variables | `BETTER_AUTH_SECRET` | Kunci privat Better Auth. Gunakan `openssl rand -base64 32` dan pakai kunci berbeda di Beta dan produksi. |
 | Vercel Environment Variables | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Opsional untuk login Google; callback harus didaftarkan pada origin `APP_URL`. |
-| Vercel Environment Variables | `RESEND_API_KEY`, `RESET_FROM_EMAIL` | Diperlukan untuk pendaftaran akun email, konfirmasi email, dan pemulihan kata sandi. Gunakan alamat pengirim dari domain yang diverifikasi di Resend. |
 | Vercel Environment Variables (Sensitive) | `GOLDPRICE_API_KEY` | Secret server untuk Goldprice; dipakai hanya oleh route harga emas, jangan tambahkan ke GitHub atau variabel `NEXT_PUBLIC_*`. Atur pada Production (dan Preview bila diperlukan). |
 | GitHub Actions Secret | `VERCEL_TOKEN` | Hanya untuk workflow deploy manual. |
 | GitHub Actions Variable | `VERCEL_ORG_ID` | ID tim Vercel (`team_FZK4x4KAdyCnzf65mdKHmMWv`). |
@@ -42,7 +41,7 @@ Simpan kredensial di Vercel atau GitHub Secrets. CI menjalankan PostgreSQL semen
 
 ### Neon khusus FinTrack
 
-Resource Neon untuk FinTrack memasok `DATABASE_URL` ke proyek Vercel. Environment Production memiliki `APP_URL` dan `CRON_SECRET`. Better Auth memakai PostgreSQL yang sama dengan data keuangan. Atur `BETTER_AUTH_SECRET` dan `APP_URL` sebelum deploy versi ini. Pendaftar email baru harus membuka tautan konfirmasi Resend sebelum masuk. Migrasi mempertahankan ID, data, password hash, dan akses akun lama. Sesi lama berlaku sampai kedaluwarsa atau dicabut. URL callback Google tetap `/api/v1/auth/google/callback`.
+Resource Neon untuk FinTrack memasok `DATABASE_URL` ke proyek Vercel. Environment Production memiliki `APP_URL` dan `CRON_SECRET`. Better Auth memakai PostgreSQL yang sama dengan data keuangan. Atur `BETTER_AUTH_SECRET` dan `APP_URL` sebelum deploy versi ini. Pendaftar email baru langsung mendapat sesi. Pemulihan kata sandi melalui email tidak tersedia. Migrasi mempertahankan ID, data, password hash, dan akses akun lama. Sesi lama berlaku sampai kedaluwarsa atau dicabut. URL callback Google tetap `/api/v1/auth/google/callback`.
 
 Sambungan Neon saat penyiapan mengisi variabel untuk Production, Preview, dan Development. Verifikasi preview dengan pembacaan status dan tampilan login. Pisahkan database Preview jika perlu melakukan pengujian yang menulis data.
 
@@ -66,7 +65,7 @@ PostgreSQL lokal tersedia melalui `docker compose up -d`. Gunakan URL `postgresq
 
 1. Periksa build Vercel berstatus Ready dan buka URL preview pada desktop/mobile.
 2. `GET /api/v1/health`: `demo` bila tanpa database, `ok` dan `connected` bila database tersedia; `503` berarti koneksi gagal.
-3. Saat database tersedia, uji daftar → konfirmasi email → login → catat pemasukan/pengeluaran/transfer → reload → logout/login ulang, lalu bandingkan saldo. Uji dua tab untuk respons konflik `409` dan salinan draf.
+3. Saat database tersedia, uji daftar → login → catat pemasukan/pengeluaran/transfer → reload → logout/login ulang, lalu bandingkan saldo. Uji dua tab untuk respons konflik `409` dan salinan draf.
 4. Uji endpoint cron dengan kredensial pada akun uji, verifikasi idempoten dan penambahan versi snapshot. Jadwal di `vercel.json` berjalan 01:00 UTC (08:00 WIB) hanya pada production deployment.
 5. Periksa Core Web Vitals/Lighthouse dan backup sebelum memasukkan data keuangan riil. Pengukuran target PRD belum tersedia.
 

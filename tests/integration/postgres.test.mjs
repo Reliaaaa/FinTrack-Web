@@ -78,8 +78,7 @@ test('PostgreSQL: akun terisolasi, snapshot persisten, konflik versi, reset dan 
 
     const port = await freePort();
     const base = `http://127.0.0.1:${port}`;
-    const outbox = resolve(fixtureDir, 'outbox');
-    const mockDelivery = resolve(fixtureDir, 'providers.mjs');
+    const mockProvider = resolve(fixtureDir, 'providers.mjs');
     const legacyId = randomUUID();
     const legacyEmail = `legacy-${legacyId}@example.test`;
     const legacyPassword = 'LegacyPass123!';
@@ -88,14 +87,9 @@ test('PostgreSQL: akun terisolasi, snapshot persisten, konflik versi, reset dan 
     const googlePayload = Buffer.from(JSON.stringify({
       sub: legacyGoogleSubject, email: legacyEmail, email_verified: true, name: 'Legacy',
     })).toString('base64url');
-    await writeFile(mockDelivery, `
-      import { appendFile } from 'node:fs/promises';
+    await writeFile(mockProvider, `
       const fetchOriginal = globalThis.fetch;
       globalThis.fetch = async (input, options) => {
-        if (String(input) === 'https://api.resend.com/emails') {
-          await appendFile(${JSON.stringify(outbox)}, options.body + '\\n');
-          return Response.json({ id: 'test-email' });
-        }
         if (String(input) === 'https://oauth2.googleapis.com/token') {
           const form = new URLSearchParams(options.body);
           if (form.get('code') !== 'test-google-code' || !form.get('code_verifier') ||
@@ -121,12 +115,11 @@ test('PostgreSQL: akun terisolasi, snapshot persisten, konflik versi, reset dan 
       await legacy.query("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,NOW()+INTERVAL '1 day')", [createHash('sha256').update(legacyToken).digest('hex'), legacyId]);
     } finally { await legacy.end(); }
 
-    child = spawn(process.execPath, ['--import', mockDelivery, requireNext(), 'start', '-p', String(port), '-H', '127.0.0.1'], {
+    child = spawn(process.execPath, ['--import', mockProvider, requireNext(), 'start', '-p', String(port), '-H', '127.0.0.1'], {
       cwd: projectRoot,
       env: {
         ...process.env, DATABASE_URL: dbUrl.toString(), NEXT_TELEMETRY_DISABLED: '1',
         APP_URL: base, BETTER_AUTH_SECRET: randomBytes(32).toString('base64'),
-        RESEND_API_KEY: 'test-resend', RESET_FROM_EMAIL: 'auth@example.test',
         GOOGLE_CLIENT_ID: 'test-google-client', GOOGLE_CLIENT_SECRET: 'test-google-secret',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -142,29 +135,13 @@ test('PostgreSQL: akun terisolasi, snapshot persisten, konflik versi, reset dan 
     const registerB = await api(base, '/api/v1/auth/register', { method: 'POST', body: { name: 'QA B', email: emailB, password } });
     assert.equal(registerA.status, 201, JSON.stringify(registerA.json) + logs);
     assert.equal(registerB.status, 201, JSON.stringify(registerB.json));
-    assert.equal(registerA.json.verificationRequired, true);
-    assert.equal(registerA.cookie, undefined);
-    assert.equal(registerB.cookie, undefined);
-    assert.equal((await api(base, '/api/v1/auth/login', { method: 'POST', body: { email: emailA, password } })).status, 403);
-    const confirmationLink = async email => {
-      const messages = (await readFile(outbox, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
-      return messages.find(({ to }) => to.includes(email)).text.match(/https?:\/\/\S+/)[0];
-    };
-    for (const email of [emailA, emailB]) {
-      const verification = await fetch(await confirmationLink(email), { redirect: 'manual' });
-      assert.equal(verification.status, 303);
-      assert.equal(verification.headers.get('location'), '/login?email_verified=1');
-    }
-    const invalid = await fetch(`${base}/api/v1/auth/verify-email?token=invalid&callbackURL=https://example.com`, { redirect: 'manual' });
-    assert.equal(invalid.headers.get('location'), '/login?email_verified=0');
-    const loginA = await api(base, '/api/v1/auth/login', { method: 'POST', body: { email: emailA, password } });
-    const loginB = await api(base, '/api/v1/auth/login', { method: 'POST', body: { email: emailB, password } });
-    assert.equal(loginA.status, 200, `${JSON.stringify(loginA.json)} ${logs}`);
-    assert.equal(loginB.status, 200);
-    assert.match(loginA.cookie ?? '', /^fintrack\.session_token=/);
-    assert.match(loginB.cookie ?? '', /^fintrack\.session_token=/);
-    const a = loginA.cookie;
-    const b = loginB.cookie;
+    assert.match(registerA.cookie ?? '', /^fintrack\.session_token=/);
+    assert.match(registerB.cookie ?? '', /^fintrack\.session_token=/);
+    const a = registerA.cookie;
+    const b = registerB.cookie;
+    const duplicate = await api(base, '/api/v1/auth/register', { method: 'POST', body: { name: 'Duplicate', email: emailA, password } });
+    assert.equal(duplicate.status, 409);
+    assert.equal(duplicate.cookie, undefined);
     await t.test('akun bcrypt dan sesi lama tetap mengakses snapshot yang sama', async () => {
       const oldCookie = `fintrack_session=${legacyToken}`;
       assert.equal((await api(base, '/api/v1/auth/me', { cookie: oldCookie })).json.user.id, legacyId);
@@ -316,12 +293,6 @@ test('PostgreSQL: akun terisolasi, snapshot persisten, konflik versi, reset dan 
         await page.getByLabel('Alamat email').fill(email);
         await page.getByLabel('Kata sandi', { exact: true }).fill('BrowserPass123!');
         await page.getByRole('button', { name: 'Buat Akun' }).click();
-        await page.getByText(/tautan konfirmasi akan dikirim/).waitFor();
-        await page.goto(await confirmationLink(email));
-        await page.getByText('Email sudah dikonfirmasi. Silakan masuk.').waitFor();
-        await page.getByLabel('Alamat email').fill(email);
-        await page.getByLabel('Kata sandi', { exact: true }).fill('BrowserPass123!');
-        await page.getByRole('button', { name: 'Masuk ke Dasbor' }).click();
         await page.waitForURL(`${base}/`);
         await page.locator('.topbar').getByRole('button', { name: 'Keluar', exact: true }).waitFor();
         await page.goto(`${base}/settings`);

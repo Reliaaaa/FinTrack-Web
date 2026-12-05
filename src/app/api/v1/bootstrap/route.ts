@@ -9,7 +9,6 @@ export async function GET() {
   try {
     const authOptions = {
       google: googleConfigured(),
-      passwordReset: false,
     };
     const user = await currentUser();
     if (!user) return NextResponse.json({ configured: true, authOptions, error: 'Masuk untuk melanjutkan' }, { status: 401, headers: noStore });

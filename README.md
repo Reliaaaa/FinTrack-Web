@@ -172,6 +172,7 @@ Buka [localhost:3000](http://localhost:3000). Aplikasi berjalan dengan penyimpan
 | `CRON_SECRET` | Mengamankan cron transaksi berulang (harian, 08.00 WIB) |
 | `APP_URL` | URL publik kanonis untuk Better Auth dan Google OAuth (wajib untuk mode akun, HTTPS di Vercel) |
 | `BETTER_AUTH_SECRET` | Kunci privat Better Auth, minimal 32 karakter (wajib untuk mode akun). Buat dengan `openssl rand -base64 32`. |
+| `BETTER_AUTH_API_KEY` | Kunci server opsional untuk verifikasi kepemilikan Better Auth Dash. Tambahkan ke environment Production di Vercel, deploy ulang, lalu verifikasi menggunakan `APP_URL/api/auth`. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Login Google (opsional) |
 | `GOLDPRICE_API_KEY` | Secret server untuk mengambil harga spot emas dari Goldprice (opsional; dibutuhkan untuk harga live) |
 

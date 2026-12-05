@@ -70,7 +70,14 @@ Tentukan tanggal mulai dan akhir laporan sesuai kebutuhan, atau gunakan preset 1
 
 ### 🏦 Investasi dan Simpanan
 
-Sisihkan dana dari dompet digital pilihan ke simpanan rupiah atau tabungan emas, lalu catat penarikan kembali ke dompet digital. Setoran mengurangi saldo dompet sumber. Tabungan emas menyimpan berat dalam gram dan menampilkan estimasi nilai spot rupiah dari harga emas USD serta kurs USD/IDR; nilai ini bukan harga jual toko emas dan kembali memakai modal jika harga tidak tersedia. Setiap simpanan boleh diberi target (goal) opsional; progres menuju target ditampilkan pada halaman Investasi dan kartu "Simpanan & Goals" di dasbor utama.
+- **Simpanan rupiah.** Setor dari rekening bank atau e-wallet pilihan. Tarik kembali ke dompet tersebut atau dompet digital lain. Kedua saldo ikut berubah.
+- **Tabungan emas.** Catat setoran dan penarikan dalam gram. Sumber setoran bersifat opsional dan hanya masuk riwayat. Saldo dompet tidak berubah.
+- **Estimasi nilai emas.** FinTrack memakai harga spot XAU/USD dari [goldprice.dev](https://goldprice.dev) dan kurs USD/IDR. Nilai ini bukan harga jual toko emas.
+- **Target.** Pasang target opsional dan pantau progresnya di halaman Investasi dan dasbor.
+
+### 💾 Backup dan Pemulihan
+
+Buka **Pengaturan** untuk mengunduh seluruh data (termasuk foto struk) sebagai file JSON. Pulihkan dari file yang sama, maksimal 10 MB. Pemulihan mengganti data saat ini dan lebih dulu mengunduh salinan pengaman.
 
 🌗 Tersedia tema terang dan gelap.
 
@@ -96,7 +103,10 @@ Konten aplikasi berada di tengah dengan lebar sekitar 70% pada desktop, hingga b
 | **Mulai** | [Buka mode lokal](https://fintrack-web671.vercel.app/?mode=lokal) | [Daftar akun](https://fintrack-web671.vercel.app/login) |
 
 > [!IMPORTANT]
-> Data mode lokal hilang jika kamu membersihkan data browser. Ekspor CSV sebelum berganti perangkat. CSV berisi transaksi saja.
+> Data mode lokal hilang jika kamu membersihkan data browser. Unduh backup JSON dari **Pengaturan** sebelum berganti perangkat. Ekspor CSV hanya berisi transaksi.
+
+> [!NOTE]
+> Pemulihan kata sandi lewat email belum tersedia.
 
 **3 langkah pertama:**
 
@@ -109,7 +119,7 @@ Konten aplikasi berada di tengah dengan lebar sekitar 70% pada desktop, hingga b
 | Bagian | Teknologi |
 | --- | --- |
 | Antarmuka | Next.js 15, React 19, TypeScript, CSS, Recharts, Lucide |
-| Server | Next.js Route Handlers, Zod, bcryptjs |
+| Server | Next.js Route Handlers, Better Auth, Zod, bcryptjs |
 | Data | PostgreSQL atau penyimpanan browser |
 | Pengujian | Node test runner, Playwright |
 | Otomasi | GitHub Actions, Vercel Cron |
@@ -145,7 +155,9 @@ Buka [localhost:3000](http://localhost:3000). Aplikasi berjalan dengan penyimpan
 1. Jalankan `docker compose up -d`.
 2. Salin `.env.example` ke `.env.local`.
 3. Isi `DATABASE_URL` sesuai kredensial di [docker-compose.yml](docker-compose.yml).
-4. Jalankan ulang `npm run dev`.
+4. Isi `APP_URL=http://localhost:3000`.
+5. Isi `BETTER_AUTH_SECRET` (minimal 32 karakter). Buat dengan `openssl rand -base64 32`.
+6. Jalankan ulang `npm run dev`.
 
 </details>
 
@@ -156,10 +168,10 @@ Buka [localhost:3000](http://localhost:3000). Aplikasi berjalan dengan penyimpan
 
 | Variabel | Fungsi |
 | --- | --- |
-| `DATABASE_URL` | Akun dan penyimpanan server |
+| `DATABASE_URL` | Akun dan penyimpanan server (wajib untuk mode akun) |
 | `CRON_SECRET` | Mengamankan cron transaksi berulang (harian, 08.00 WIB) |
-| `APP_URL` | URL publik kanonis untuk Better Auth dan Google OAuth |
-| `BETTER_AUTH_SECRET` | Kunci privat Better Auth. Buat dengan `openssl rand -base64 32`. |
+| `APP_URL` | URL publik kanonis untuk Better Auth dan Google OAuth (wajib untuk mode akun, HTTPS di Vercel) |
+| `BETTER_AUTH_SECRET` | Kunci privat Better Auth, minimal 32 karakter (wajib untuk mode akun). Buat dengan `openssl rand -base64 32`. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Login Google (opsional) |
 | `GOLDPRICE_API_KEY` | Secret server untuk mengambil harga spot emas dari Goldprice (opsional; dibutuhkan untuk harga live) |
 

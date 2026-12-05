@@ -3,7 +3,7 @@ name: FinTrack Android
 on:
   push:
     branches:
-      - codex/windows-pilot
+      - androidapp
     paths:
       - 'apps/native/**'
       - 'src/lib/**'

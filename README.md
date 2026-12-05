@@ -158,13 +158,12 @@ Buka [localhost:3000](http://localhost:3000). Aplikasi berjalan dengan penyimpan
 | --- | --- |
 | `DATABASE_URL` | Akun dan penyimpanan server |
 | `CRON_SECRET` | Mengamankan cron transaksi berulang (harian, 08.00 WIB) |
-| `APP_URL` | URL publik untuk Google OAuth dan pemulihan kata sandi |
+| `APP_URL` | URL publik kanonis untuk Better Auth dan Google OAuth |
+| `BETTER_AUTH_SECRET` | Kunci privat Better Auth. Buat dengan `openssl rand -base64 32`. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Login Google (opsional) |
-| `RESEND_API_KEY`, `RESET_FROM_EMAIL` | Email pemulihan kata sandi (opsional) |
 | `GOLDPRICE_API_KEY` | Secret server untuk mengambil harga spot emas dari Goldprice (opsional; dibutuhkan untuk harga live) |
 
 - **Google OAuth:** daftarkan callback `APP_URL/api/v1/auth/google/callback`. Akun kata sandi yang sudah ada tidak otomatis tertaut ke Google.
-- **Pemulihan kata sandi:** gunakan pengirim terverifikasi dan matikan pelacakan klik di Resend. Tautan berlaku 30 menit untuk sekali pakai.
 
 Baca [panduan deployment dan rollback](docs/08-devops.md). Cek [status layanan produksi](https://fintrack-web671.vercel.app/api/v1/health).
 

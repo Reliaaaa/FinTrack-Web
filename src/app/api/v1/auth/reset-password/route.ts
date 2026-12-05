@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { hash } from 'bcryptjs';
 import { z } from 'zod';
 import { NextRequest, NextResponse } from 'next/server';
@@ -24,8 +24,12 @@ export async function POST(request: NextRequest) {
     const token = await client.query<{user_id: string}>('DELETE FROM password_resets WHERE token_hash=$1 AND expires_at>NOW() RETURNING user_id', [tokenHash]);
     if (!token.rows[0]) { await client.query('ROLLBACK'); return failure('Tautan tidak valid atau telah kedaluwarsa'); }
     const id = token.rows[0].user_id;
-    await client.query('UPDATE users SET password_hash=$1 WHERE id=$2', [passwordHash,id]);
+    await client.query('UPDATE users SET password_hash=CASE WHEN password_hash IS NULL THEN NULL ELSE $1 END WHERE id=$2', [passwordHash,id]);
+    await client.query(`INSERT INTO auth_accounts(id,account_id,provider_id,user_id,password,created_at,updated_at)
+      VALUES($1,$2,'credential',$3,$4,NOW(),NOW())
+      ON CONFLICT (provider_id,account_id) DO UPDATE SET password=EXCLUDED.password,updated_at=NOW()`, [randomUUID(),id,id,passwordHash]);
     await client.query('DELETE FROM sessions WHERE user_id=$1', [id]);
+    await client.query('DELETE FROM auth_sessions WHERE user_id=$1', [id]);
     await client.query('DELETE FROM password_resets WHERE user_id=$1', [id]);
     await client.query('COMMIT');
     return NextResponse.json({ok:true});

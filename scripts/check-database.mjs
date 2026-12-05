@@ -49,8 +49,8 @@ try {
   const { GET } = await import('../src/app/api/cron/recurring/route.ts');
   await ensureSchema(); await ensureSchema();
 
-  for (const file of ['001_initial.sql', '002_snapshot_version.sql', '003_auth_providers.sql']) await migration(fresh, file);
-  for (const file of ['001_initial.sql', '002_snapshot_version.sql', '003_auth_providers.sql']) await migration(fresh, file);
+  for (const file of ['001_initial.sql', '002_snapshot_version.sql', '003_auth_providers.sql', '004_better_auth.sql']) await migration(fresh, file);
+  for (const file of ['001_initial.sql', '002_snapshot_version.sql', '003_auth_providers.sql', '004_better_auth.sql']) await migration(fresh, file);
   assert.deepEqual(await schema(runtime), await schema(fresh), 'runtime and SQL migrations must create the same structure');
 
   await legacy.query(`CREATE TABLE users (id UUID PRIMARY KEY,name VARCHAR(60) NOT NULL,email VARCHAR(255) NOT NULL UNIQUE,password_hash TEXT NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
@@ -58,8 +58,8 @@ try {
   const legacyId = randomUUID();
   await legacy.query('INSERT INTO users(id,name,email,password_hash) VALUES($1,$2,$3,$4)', [legacyId, 'Legacy', `${legacyId}@example.invalid`, 'unused']);
   await legacy.query('INSERT INTO finance_data(user_id,data) VALUES($1,$2)', [legacyId, JSON.stringify({ name: 'Legacy', wallets: [], entries: [], budgets: [], recurring: [] })]);
-  for (const file of ['001_initial.sql', '002_snapshot_version.sql', '003_auth_providers.sql']) await migration(legacy, file);
-  for (const file of ['001_initial.sql', '002_snapshot_version.sql', '003_auth_providers.sql']) await migration(legacy, file);
+  for (const file of ['001_initial.sql', '002_snapshot_version.sql', '003_auth_providers.sql', '004_better_auth.sql']) await migration(legacy, file);
+  for (const file of ['001_initial.sql', '002_snapshot_version.sql', '003_auth_providers.sql', '004_better_auth.sql']) await migration(legacy, file);
   const legacyRow = (await legacy.query('SELECT data,version FROM finance_data WHERE user_id=$1', [legacyId])).rows[0];
   assert.equal(legacyRow.version, '1');
   assert.equal(legacyRow.data.name, 'Legacy');

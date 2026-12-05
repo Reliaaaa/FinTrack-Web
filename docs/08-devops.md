@@ -29,9 +29,9 @@ Fungsi aplikasi ditempatkan di region Vercel `sin1` melalui `vercel.json`, dekat
 | --- | --- | --- |
 | Vercel Environment Variables | `DATABASE_URL` | PostgreSQL untuk akun/sinkronisasi; tanpa ini aplikasi hanya mode demo browser. |
 | Vercel Environment Variables | `CRON_SECRET` | Bearer token kuat untuk Vercel Cron. |
-| Vercel Environment Variables | `APP_URL` | Origin kanonis HTTPS dari domain production; dipakai Google OAuth dan tautan reset kata sandi. |
+| Vercel Environment Variables | `APP_URL` | Origin kanonis HTTPS yang berbeda untuk Beta dan produksi. Better Auth menggunakannya untuk cookie dan Google OAuth. |
+| Vercel Environment Variables | `BETTER_AUTH_SECRET` | Kunci privat Better Auth. Gunakan `openssl rand -base64 32` dan pakai kunci berbeda di Beta dan produksi. |
 | Vercel Environment Variables | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Opsional untuk login Google; callback harus didaftarkan pada origin `APP_URL`. |
-| Vercel Environment Variables | `RESEND_API_KEY`, `RESET_FROM_EMAIL` | Opsional untuk email pemulihan kata sandi; alamat pengirim harus diverifikasi di penyedia email. |
 | Vercel Environment Variables (Sensitive) | `GOLDPRICE_API_KEY` | Secret server untuk Goldprice; dipakai hanya oleh route harga emas, jangan tambahkan ke GitHub atau variabel `NEXT_PUBLIC_*`. Atur pada Production (dan Preview bila diperlukan). |
 | GitHub Actions Secret | `VERCEL_TOKEN` | Hanya untuk workflow deploy manual. |
 | GitHub Actions Variable | `VERCEL_ORG_ID` | ID tim Vercel (`team_FZK4x4KAdyCnzf65mdKHmMWv`). |
@@ -41,7 +41,7 @@ Simpan kredensial di Vercel atau GitHub Secrets. CI menjalankan PostgreSQL semen
 
 ### Neon khusus FinTrack
 
-Resource Neon untuk FinTrack memasok `DATABASE_URL` ke proyek Vercel. Environment Production memiliki `APP_URL` dan `CRON_SECRET`. Login email memakai PostgreSQL. Login Google dan pemulihan email tetap mengikuti konfigurasi penyedia masing-masing.
+Resource Neon untuk FinTrack memasok `DATABASE_URL` ke proyek Vercel. Environment Production memiliki `APP_URL` dan `CRON_SECRET`. Better Auth memakai PostgreSQL yang sama dengan data keuangan. Atur `BETTER_AUTH_SECRET` dan `APP_URL` sebelum deploy versi ini. Pendaftar email baru langsung mendapat sesi. Pemulihan kata sandi melalui email tidak tersedia. Migrasi mempertahankan ID, data, password hash, dan akses akun lama. Sesi lama berlaku sampai kedaluwarsa atau dicabut. URL callback Google tetap `/api/v1/auth/google/callback`.
 
 Sambungan Neon saat penyiapan mengisi variabel untuk Production, Preview, dan Development. Verifikasi preview dengan pembacaan status dan tampilan login. Pisahkan database Preview jika perlu melakukan pengujian yang menulis data.
 
@@ -71,4 +71,4 @@ PostgreSQL lokal tersedia melalui `docker compose up -d`. Gunakan URL `postgresq
 
 ## Rollback
 
-Untuk kegagalan UI/API, kembalikan alias produksi ke deployment Vercel sebelumnya melalui dashboard Vercel. Untuk perubahan data, pulihkan database dari backup penyedia setelah menilai transaksi yang terjadi sejak backup; deployment rollback tidak membatalkan perubahan database. Gunakan migrasi kompatibel dan backup sebelum mengubah skema. Jangan menggabungkan PR dengan CI merah atau temuan keamanan Critical/High terbuka.
+Untuk kegagalan UI/API, kembalikan alias produksi ke deployment Vercel sebelumnya melalui dashboard Vercel. Untuk perubahan data, pulihkan database dari backup penyedia setelah menilai transaksi yang terjadi sejak backup; deployment rollback tidak membatalkan perubahan database. Setelah rilis Better Auth, versi lama tidak dapat memproses sesi baru atau kredensial akun yang dibuat oleh Better Auth. Gunakan migrasi kompatibel dan backup sebelum mengubah skema. Jangan menggabungkan PR dengan CI merah atau temuan keamanan Critical/High terbuka.

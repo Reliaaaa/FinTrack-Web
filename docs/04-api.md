@@ -154,28 +154,9 @@ paths:
       responses:
         '307': { description: 'Sesi dibuat dan pengguna diarahkan ke dasbor' }
         '302': { description: 'State, provider, atau identitas tidak valid' }
-  /api/v1/auth/forgot-password:
-    post:
-      summary: Kirim tautan pemulihan jika akun ditemukan
-      description: 'Respons sama untuk email yang ditemukan maupun tidak; tautan berlaku 30 menit dan token berada pada URL fragment.'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [email]
-              properties:
-                email: { type: string, format: email }
-      responses:
-        '200': { description: 'Permintaan diterima tanpa mengungkap keberadaan akun' }
-        '400': { description: 'Input tidak valid' }
-        '403': { description: 'Origin tidak cocok' }
-        '429': { description: 'Terlalu banyak percobaan' }
-        '503': { description: 'Database atau layanan email belum dikonfigurasi' }
   /api/v1/auth/reset-password:
     post:
-      summary: Gunakan token sekali pakai dan cabut semua sesi akun
+      summary: Gunakan token pemulihan lama yang masih berlaku dan cabut semua sesi akun
       requestBody:
         required: true
         content:

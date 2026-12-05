@@ -4,6 +4,9 @@ import { once } from 'node:events';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { test } from 'node:test';
+import { hash } from 'bcryptjs';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { existsSync } from 'node:fs';
@@ -67,6 +70,7 @@ test('PostgreSQL: akun terisolasi, snapshot persisten, konflik versi, reset dan 
   let child;
   let databaseCreated = false;
   let logs = '';
+  const fixtureDir = await mkdtemp(resolve(tmpdir(), 'fintrack-auth-'));
   await admin.connect();
   try {
     await admin.query(`CREATE DATABASE "${dbName}"`);
@@ -74,9 +78,50 @@ test('PostgreSQL: akun terisolasi, snapshot persisten, konflik versi, reset dan 
 
     const port = await freePort();
     const base = `http://127.0.0.1:${port}`;
-    child = spawn(process.execPath, [requireNext(), 'start', '-p', String(port), '-H', '127.0.0.1'], {
+    const mockProvider = resolve(fixtureDir, 'providers.mjs');
+    const legacyId = randomUUID();
+    const legacyEmail = `legacy-${legacyId}@example.test`;
+    const legacyPassword = 'LegacyPass123!';
+    const legacyGoogleSubject = 'test-migrated-google-subject';
+    const legacyToken = randomBytes(32).toString('hex');
+    const googlePayload = Buffer.from(JSON.stringify({
+      sub: legacyGoogleSubject, email: legacyEmail, email_verified: true, name: 'Legacy',
+    })).toString('base64url');
+    await writeFile(mockProvider, `
+      const fetchOriginal = globalThis.fetch;
+      globalThis.fetch = async (input, options) => {
+        if (String(input) === 'https://oauth2.googleapis.com/token') {
+          const form = new URLSearchParams(options.body);
+          if (form.get('code') !== 'test-google-code' || !form.get('code_verifier') ||
+              form.get('redirect_uri') !== ${JSON.stringify(base + '/api/v1/auth/google/callback')}) {
+            return Response.json({ error: 'invalid_grant' }, { status: 400 });
+          }
+          return Response.json({
+            access_token: 'synthetic-access-token', token_type: 'Bearer', expires_in: 3600,
+            id_token: 'eyJhbGciOiJSUzI1NiJ9.${googlePayload}.test-signature',
+          });
+        }
+        return fetchOriginal(input, options);
+      };
+    `);
+
+    const legacy = new pg.Client({ connectionString: dbUrl.toString(), ssl: false });
+    await legacy.connect();
+    try {
+      await legacy.query(await readFile(resolve(projectRoot, 'migrations/001_initial.sql'), 'utf8'));
+      await legacy.query('INSERT INTO users(id,name,email,password_hash) VALUES($1,$2,$3,$4)', [legacyId, 'Legacy', legacyEmail, await hash(legacyPassword, 4)]);
+      await legacy.query('INSERT INTO finance_data(user_id,data) VALUES($1,$2)', [legacyId, { name: 'Legacy', wallets: [], entries: [], budgets: [], recurring: [] }]);
+      await legacy.query('INSERT INTO google_accounts(subject,user_id) VALUES($1,$2)', [legacyGoogleSubject, legacyId]);
+      await legacy.query("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,NOW()+INTERVAL '1 day')", [createHash('sha256').update(legacyToken).digest('hex'), legacyId]);
+    } finally { await legacy.end(); }
+
+    child = spawn(process.execPath, ['--import', mockProvider, requireNext(), 'start', '-p', String(port), '-H', '127.0.0.1'], {
       cwd: projectRoot,
-      env: { ...process.env, DATABASE_URL: dbUrl.toString(), NEXT_TELEMETRY_DISABLED: '1' },
+      env: {
+        ...process.env, DATABASE_URL: dbUrl.toString(), NEXT_TELEMETRY_DISABLED: '1',
+        APP_URL: base, BETTER_AUTH_SECRET: randomBytes(32).toString('base64'),
+        GOOGLE_CLIENT_ID: 'test-google-client', GOOGLE_CLIENT_SECRET: 'test-google-secret',
+      },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     for (const stream of [child.stdout, child.stderr]) stream.on('data', data => { logs = (logs + data.toString()).slice(-4000); });
@@ -88,12 +133,44 @@ test('PostgreSQL: akun terisolasi, snapshot persisten, konflik versi, reset dan 
     const emailB = `qa-b-${suffix}@example.test`;
     const registerA = await api(base, '/api/v1/auth/register', { method: 'POST', body: { name: 'QA A', email: emailA, password } });
     const registerB = await api(base, '/api/v1/auth/register', { method: 'POST', body: { name: 'QA B', email: emailB, password } });
-    assert.equal(registerA.status, 201, JSON.stringify(registerA.json));
+    assert.equal(registerA.status, 201, JSON.stringify(registerA.json) + logs);
     assert.equal(registerB.status, 201, JSON.stringify(registerB.json));
-    assert.ok(registerA.cookie?.startsWith('fintrack_session='));
-    assert.ok(registerB.cookie?.startsWith('fintrack_session='));
+    assert.match(registerA.cookie ?? '', /^fintrack\.session_token=/);
+    assert.match(registerB.cookie ?? '', /^fintrack\.session_token=/);
     const a = registerA.cookie;
     const b = registerB.cookie;
+    const duplicate = await api(base, '/api/v1/auth/register', { method: 'POST', body: { name: 'Duplicate', email: emailA, password } });
+    assert.equal(duplicate.status, 409);
+    assert.equal(duplicate.cookie, undefined);
+    await t.test('akun bcrypt dan sesi lama tetap mengakses snapshot yang sama', async () => {
+      const oldCookie = `fintrack_session=${legacyToken}`;
+      assert.equal((await api(base, '/api/v1/auth/me', { cookie: oldCookie })).json.user.id, legacyId);
+      const login = await api(base, '/api/v1/auth/login', { method: 'POST', body: { email: legacyEmail, password: legacyPassword } });
+      assert.equal(login.status, 200);
+      const data = await api(base, '/api/v1/bootstrap', { cookie: login.cookie });
+      assert.equal(data.json.user.id, legacyId);
+      assert.equal(data.json.data.name, 'Legacy');
+    });
+    await t.test('Google memakai PKCE, callback lama, dan akun yang sudah tertaut', async () => {
+      const result = await fetch(`${base}/api/v1/auth/google`, { redirect: 'manual' });
+      assert.equal(result.status, 302);
+      const google = new URL(result.headers.get('location'), base);
+      assert.equal(google.origin, 'https://accounts.google.com', `${google} ${logs}`);
+      assert.equal(google.searchParams.get('redirect_uri'), `${base}/api/v1/auth/google/callback`);
+      assert.equal(google.searchParams.get('code_challenge_method'), 'S256');
+      const invalidCallback = await fetch(`${base}/api/v1/auth/google/callback?state=invalid&code=fake`, { redirect: 'manual' });
+      assert.ok((invalidCallback.headers.get('location') || '').includes('/login?auth_error=google_failed'));
+      const callback = new URL('/api/v1/auth/google/callback', base);
+      callback.search = new URLSearchParams({ state: google.searchParams.get('state'), code: 'test-google-code' });
+      const cookie = result.headers.getSetCookie().map(value => value.split(';', 1)[0]).join('; ');
+      const signIn = await fetch(callback, { headers: { cookie }, redirect: 'manual' });
+      assert.equal(new URL(signIn.headers.get('location'), base).pathname, '/', logs);
+      const session = signIn.headers.getSetCookie().find(value => value.startsWith('fintrack.session_token='));
+      assert.ok(session, logs);
+      const account = await api(base, '/api/v1/bootstrap', { cookie: session.split(';', 1)[0] });
+      assert.equal(account.json.user.id, legacyId);
+      assert.equal(account.json.data.name, 'Legacy');
+    });
     let accountAId;
     let initialB;
     await t.test('registrasi menghasilkan dua akun dan snapshot awal terpisah', async () => {
@@ -214,19 +291,20 @@ test('PostgreSQL: akun terisolasi, snapshot persisten, konflik versi, reset dan 
         await page.getByRole('button', { name: 'Daftar gratis' }).click();
         await page.getByLabel('Nama lengkap').fill('QA Browser');
         await page.getByLabel('Alamat email').fill(email);
-        await page.getByLabel('Kata sandi').fill('BrowserPass123!');
+        await page.getByLabel('Kata sandi', { exact: true }).fill('BrowserPass123!');
         await page.getByRole('button', { name: 'Buat Akun' }).click();
         await page.waitForURL(`${base}/`);
-        await page.getByText('Akun pribadi').waitFor();
+        await page.locator('.topbar').getByRole('button', { name: 'Keluar', exact: true }).waitFor();
         await page.goto(`${base}/settings`);
-        await page.getByRole('main').getByRole('button', { name: 'Keluar' }).click();
+        await page.getByRole('main').getByRole('button', { name: 'Keluar', exact: true }).click();
+        await page.getByRole('dialog').getByRole('button', { name: 'Ya, keluar' }).click();
         await page.getByRole('heading', { name: 'Selamat datang kembali' }).waitFor();
         await page.goto(`${base}/login`);
         await page.getByLabel('Alamat email').fill(email);
-        await page.getByLabel('Kata sandi').fill('BrowserPass123!');
+        await page.getByLabel('Kata sandi', { exact: true }).fill('BrowserPass123!');
         await page.getByRole('button', { name: 'Masuk ke Dasbor' }).click();
         await page.waitForURL(`${base}/`);
-        await page.getByText('Akun pribadi').waitFor();
+        await page.locator('.topbar').getByRole('button', { name: 'Keluar', exact: true }).waitFor();
       } finally { await browser.close(); }
     });
   } finally {
@@ -237,6 +315,7 @@ test('PostgreSQL: akun terisolasi, snapshot persisten, konflik versi, reset dan 
     }
     if (databaseCreated) await admin.query(`DROP DATABASE "${dbName}" WITH (FORCE)`);
     await admin.end();
+    await rm(fixtureDir, { recursive: true, force: true });
   }
 });
 

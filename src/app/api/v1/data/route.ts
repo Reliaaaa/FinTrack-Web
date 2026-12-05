@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db, configured } from '@/server/db';
-import { currentUser, failure, sameOrigin } from '@/server/auth';
+import { readFinanceData, currentUser, failure, sameOrigin } from '@/server/auth';
 import { financeSchema } from '@/server/validation';
 import { z } from 'zod';
 import { PayloadTooLarge, readBoundedJson } from '@/server/body';
@@ -9,8 +9,8 @@ const updateSchema = z.object({ accountId: z.uuid(), version: z.string().regex(/
 export async function GET() {
   if (!configured()) return failure('Database belum dikonfigurasi', 503);
   const user = await currentUser(); if (!user) return failure('Sesi tidak valid', 401);
-  const result = await db().query<{ data: unknown; version: string }>('SELECT data,version FROM finance_data WHERE user_id=$1', [user.id]);
-  return NextResponse.json({ data: result.rows[0]?.data, version: result.rows[0]?.version }, { headers: { 'Cache-Control': 'private, no-store' } });
+  const result = await readFinanceData(user);
+  return NextResponse.json({ data: result?.data, version: result?.version }, { headers: { 'Cache-Control': 'private, no-store' } });
 }
 export async function PUT(request: NextRequest) {
   if (!configured()) return failure('Database belum dikonfigurasi', 503);

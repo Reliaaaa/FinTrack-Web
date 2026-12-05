@@ -63,7 +63,7 @@ Tailwind, shadcn, TanStack Query, NestJS, Prisma, Redis, dan object storage yang
 
 - Layar awal memakai skeleton saat bootstrap; font IBM Plex Sans dan Plus Jakarta Sans di-self-host oleh `next/font`. Tidak ada permintaan font langsung ke Google dari browser.
 - Pencarian transaksi menunggu 250 ms sebelum memfilter, dan hasil laporan memakai `useMemo`. Transaksi serta jadwal berulang ditampilkan 10 baris per halaman.
-- Permintaan harga emas dan kurs dijalankan paralel di server. Permintaan Goldprice, kurs, Google OAuth, dan Resend punya batas waktu; permintaan harga spot juga memakai cache singkat serta deduplikasi request aktif.
+- Permintaan harga emas dan kurs dijalankan paralel di server. Permintaan Goldprice, kurs, dan Google OAuth punya batas waktu; permintaan harga spot juga memakai cache singkat serta deduplikasi request aktif.
 - Fungsi Vercel dijalankan di `sin1`, sesuai region Neon yang digunakan panduan deployment. Aset statis sudah disajikan melalui CDN Vercel; kompresi respons ditangani platform.
 - Bootstrap dan API akun tetap mengirim satu snapshot JSONB lengkap. Paginasi API, kolom terpilih, serta indeks transaksi belum dapat ditambahkan pada model ini tanpa migrasi ke tabel transaksi/dompet relasional. UI membatasi daftar yang terlihat, tetapi besar respons API tetap dibatasi oleh snapshot (maksimum 5 MB).
 - Aplikasi saat ini tidak memuat foto produk atau gambar konten; ikon utama berbentuk SVG dan struk disimpan sebagai data pengguna. Konversi WebP/AVIF belum memberi manfaat untuk aset yang ada. `next/image` dapat digunakan saat aplikasi menampilkan gambar konten.

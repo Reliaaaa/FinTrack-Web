@@ -106,7 +106,7 @@ Konten aplikasi berada di tengah dengan lebar sekitar 70% pada desktop, hingga b
 > Data mode lokal hilang jika kamu membersihkan data browser. Unduh backup JSON dari **Pengaturan** sebelum berganti perangkat. Ekspor CSV hanya berisi transaksi.
 
 > [!NOTE]
-> Pemulihan kata sandi lewat email hanya aktif bila `BREVO_API_KEY` dan `BREVO_FROM_EMAIL` (pengirim terverifikasi) dikonfigurasi di deployment terkait. Simpan API key sebagai secret, dan gunakan alamat `APP_URL` resmi deployment tersebut.
+> Pemulihan kata sandi lewat email belum tersedia.
 
 **3 langkah pertama:**
 

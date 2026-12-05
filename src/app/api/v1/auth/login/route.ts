@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
     const result = await auth.api.signInEmail({ headers: request.headers, body: { email, password: parsed.data.password }, asResponse: true });
     if (!result.ok) return result.status === 401 || result.status === 400 ? failure('Email atau kata sandi salah', 401) : failure('Tidak dapat masuk', 500);
 
-    // A reset can commit after password verification but before the session is inserted.
+    // Reject the new session if the credential changed while signing in.
     if (!before || before !== await credential()) {
       const { token } = await result.json();
       await db().query('DELETE FROM auth_sessions WHERE token=$1', [token]);

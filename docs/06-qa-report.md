@@ -34,3 +34,10 @@ Uji manual pada 15 November mencakup tujuh route di lebar 375, 768, 1024, dan 14
 ## Batas pengujian
 
 PostgreSQL yang diuji adalah container lokal, bukan database produksi. Google OAuth dan Resend hanya diuji dengan mock; kredensial/provider nyata dan pengiriman email belum diuji. Uji browser terbaru memakai Chromium saja, dan sebagian besar pemeriksaan responsif otomatis berada pada 375 px. Belum ada audit aksesibilitas menyeluruh, pengukuran Lighthouse/Core Web Vitals, pengujian beban data besar, atau uji pemulihan backup. Implementasi masih memakai snapshot JSONB per akun, bukan CRUD granular dan paginasi server yang dijelaskan dalam PRD.
+
+## Android 0.3.0
+
+- Build antarmuka dan pemeriksaan tipe lulus bersama 33 tes unit. Pratinjau Chromium 390 px menguji navigasi sentuh, penyimpanan lokal, serta perpindahan ke login tanpa tab tambahan.
+- APK rilis ditandatangani dan diverifikasi untuk arm64 serta x86_64. Registrasi dan login hingga data akun tidak dijalankan dengan kredensial sungguhan.
+- Emulator Android 35 memasang APK yang didistribusikan, menyimpan profil melalui SQLite, membuka login produksi dalam aktivitas yang sama, kembali ke mode lokal setelah jaringan dimatikan, dan membuka kembali data dari awal saat offline. Pengujian dilakukan pada emulator. [Log verifikasi APK](https://github.com/Reliaaaa/FinTrack-Web/actions/runs/47526770404)
+- Instalasi Windows dan perpindahan lokal → akun → lokal juga lulus setelah kode Rust dipakai bersama. [Log Windows](https://github.com/Reliaaaa/FinTrack-Web/actions/runs/47525062900)

@@ -72,3 +72,11 @@ PostgreSQL lokal tersedia melalui `docker compose up -d`. Gunakan URL `postgresq
 ## Rollback
 
 Untuk kegagalan UI/API, kembalikan alias produksi ke deployment Vercel sebelumnya melalui dashboard Vercel. Untuk perubahan data, pulihkan database dari backup penyedia setelah menilai transaksi yang terjadi sejak backup; deployment rollback tidak membatalkan perubahan database. Setelah rilis Better Auth, versi lama tidak dapat memproses sesi baru atau kredensial akun yang dibuat oleh Better Auth. Gunakan migrasi kompatibel dan backup sebelum mengubah skema. Jangan menggabungkan PR dengan CI merah atau temuan keamanan Critical/High terbuka.
+
+## Distribusi Android
+
+Workflow [FinTrack Android](../.github/workflows/native-android.yml) membangun satu APK untuk arm64 dan x86_64 dengan minimum Android 7.0 (API 24). Build rilis menandatangani paket dengan kunci uji sementara, memverifikasi tanda tangan dan arsitektur, lalu memasangnya di emulator Android sebelum APK dibagikan. Rilis ini didistribusikan sebagai APK uji di GitHub Releases. Pembaruan langsung di perangkat memerlukan tanda tangan yang sama. Gunakan kunci rilis yang dikelola secara persisten sebelum distribusi produksi.
+
+Di aplikasi, tombol **Masuk ke akun web** membuka FinTrack produksi dalam WebView yang sedang digunakan. Tombol **Mode lokal** pada bagian atas atau tombol Kembali Android mengembalikan pengguna ke aset lokal dan SQLite. Koneksi diperlukan untuk akun dan harga emas. Data lokal dan akun belum tersinkron otomatis.
+
+Rilis web `v1.0.1` merangkum deployment produksi dari `main`. Aset APK dibagikan dalam rilis Android terpisah. GitHub secara otomatis menyediakan arsip sumber untuk tag repositori publik.

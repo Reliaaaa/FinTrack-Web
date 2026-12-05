@@ -32,3 +32,10 @@
 ## Verifikasi lokal
 
 `npm run typecheck`, `npm test` (7 tes), `npm run test:ui` (3 tes), dan `npm run build` lulus setelah perubahan. `npm audit --audit-level=moderate` melaporkan 0 vulnerabilities. Tidak ada kredensial produksi di kode; hanya placeholder pada `.env.example`.
+
+## Rilis Android 0.3.0 dan Web 1.0.1
+
+- WebView Android memuat aset lokal pada `https://tauri.localhost/` dan halaman akun pada origin HTTPS FinTrack produksi. Kemampuan SQLite dan perintah native tersedia untuk origin lokal. Halaman akun memakai sesi web dan basis data produksi melalui Better Auth.
+- Manifest rilis memakai izin jaringan, menonaktifkan pencadangan sistem, dan memblokir cleartext. SQLite berada di penyimpanan privat aplikasi dan belum memakai enkripsi per berkas.
+- Gitleaks memindai riwayat Git, termasuk riwayat rilis web lama, serta bundel antarmuka tanpa menemukan kredensial. Audit npm pada paket web dan native tidak menemukan advisori. Pemindaian ini mencakup aturan alat yang digunakan.
+- Rilis web tidak mengunggah berkas sumber. Arsip ZIP dan tar.gz pada halaman rilis dihasilkan otomatis oleh GitHub dari tag repositori publik.

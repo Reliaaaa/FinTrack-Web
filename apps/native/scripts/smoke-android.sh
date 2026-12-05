@@ -21,6 +21,13 @@ cleanup() {
   if (( status != 0 )); then
     adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' || true
     adb logcat -d -t 350 -s AndroidRuntime:E chromium:W RustWebView:W | tail -100 || true
+    python3 - "$ui_dump" <<'PYUI' || true
+import sys
+from xml.etree import ElementTree
+for node in ElementTree.parse(sys.argv[1]).iter("node"):
+    if node.get("text") or node.get("content-desc"):
+        print(node.get("class"), node.get("text"), node.get("content-desc"), node.get("bounds"))
+PYUI
   fi
   if [[ $airplane_mode == 1 ]]; then
     adb shell cmd connectivity airplane-mode enable >/dev/null || true
@@ -29,6 +36,7 @@ cleanup() {
   fi
   [[ $wifi != 1 ]] || adb shell svc wifi enable || true
   [[ $data != 1 ]] || adb shell svc data enable || true
+  adb shell wm size reset >/dev/null || true
   adb shell rm -f "$remote_dump" >/dev/null || true
   rm -f "$ui_dump"
 }
@@ -115,15 +123,19 @@ pid=$(adb shell pidof -s "$package" | tr -d '\r')
 [[ -n $task && -n $pid ]]
 
 echo 'FinTrack launched directly into its bundled Android interface.'
-tap '^Lainnya$'
-tap '^Pengaturan$'
+# A wide viewport exposes the profile shortcut directly to UI Automator.
+adb shell wm size 2200x1920
+tap 'Buka pengaturan'
 tap '.' android.widget.EditText
 adb shell input keyevent KEYCODE_MOVE_END
 adb shell input text '-QASmoke'
-adb shell input keyevent KEYCODE_BACK
+if adb shell dumpsys input_method | grep -E 'mInputShown=true|mIsInputViewShown=true' >/dev/null; then
+  adb shell input keyevent KEYCODE_BACK
+fi
 tap 'Simpan perubahan'
 tap 'FinTrack, buka dasbor'
 wait_ui 'QASmoke' >/dev/null
+adb shell wm size reset
 
 tap 'Masuk ke akun web'
 wait_ui 'Alamat email|nama@email\.com' >/dev/null

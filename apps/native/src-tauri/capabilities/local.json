@@ -1,6 +1,6 @@
 {
   "identifier": "local-finances",
-  "description": "Allow the bundled offline window to store its own data and open the account window.",
+  "description": "Allow the bundled offline window to store its own data and navigate to the web account.",
   "local": true,
   "windows": ["main"],
   "permissions": ["allow-load-finances", "allow-save-finances", "allow-open-web-account", "allow-load-live-gold"]

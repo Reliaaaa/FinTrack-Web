@@ -470,24 +470,16 @@ export default function FinanceApp({ startOnLogin = false, native }: { startOnLo
   }} onLocal={enterLocalMode} />;
   return <>
   {checkingSession && <div className="loading-screen" role="status">Memeriksa sesi akun…</div>}
-  <div className={native ? 'app-shell native-shell' : 'app-shell'} style={checkingSession ? { display: 'none' } : undefined}>
-    {native && <aside className="native-sidebar" aria-label="FinTrack Windows">
-      <div className="native-brand"><span className="logo-mark"><TrendingUp size={20} /></span><strong>FinTrack</strong></div>
-      <nav aria-label="Navigasi utama">
-        {nav.map(({ id, label, icon: Icon }) => <MotionButton key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}><Icon size={18} />{label}</MotionButton>)}
-      </nav>
-      <div className="native-sidebar-actions">
-        <MotionButton className="button button-outline" onClick={() => native.openAccount().catch(error => showToast(`Jendela akun web belum bisa dibuka. ${error instanceof Error ? error.message : String(error)}`))}>Masuk ke akun web <ArrowRight size={16} /></MotionButton>
-        <MotionButton className="button button-dark" aria-keyshortcuts="Control+n" onClick={() => openEditor({ kind: 'transaction' })}><Plus size={18} /> Catat transaksi</MotionButton>
-      </div>
-    </aside>}
+  <div className="app-shell" style={checkingSession ? { display: 'none' } : undefined}>
     <div className="main-column">
       <header className="topbar"><div className="topbar-left"><MotionButton className="topbar-brand" onClick={() => setTab('dashboard')} aria-label="FinTrack, buka dasbor"><span className="logo-mark"><TrendingUp size={20} strokeWidth={2.4} aria-hidden="true" /></span>FinTrack</MotionButton><span className="topbar-divider" aria-hidden="true" /><span className="topbar-title">{nav.find(n => n.id === tab)?.label}</span>{saving && <span className="status-pill blue" role="status">Menyimpan…</span>}</div><div className="topbar-actions"><MonthPicker period={period} onChange={setPeriod} /><MotionButton className="icon-button" aria-label={dark ? 'Aktifkan tema terang' : 'Aktifkan tema gelap'} onClick={() => setDark(!dark)}>{dark ? <Sun size={19} /> : <Moon size={19} />}</MotionButton><MotionButton className="icon-button notification" aria-label="Lihat anggaran" onClick={() => setTab('budgets')}><Bell size={19} />{budgetsForMonth(data, period).some(({ budget, range }) => budgetSpent(data, budget, range) >= budget.limit * .8) && <i />}</MotionButton><a className="icon-button topbar-help" href="https://github.com/Reliaaaa/FinTrack-Web#readme" target="_blank" rel="noreferrer" aria-label="Lihat panduan"><CircleHelp size={19} aria-hidden="true" /></a><MotionButton className="avatar header-avatar" type="button" onClick={() => setTab('settings')} aria-label="Buka pengaturan">{data.name.charAt(0).toUpperCase()}</MotionButton>{serverMode && <MotionButton type="button" className="button header-logout" aria-label="Keluar" onClick={() => setConfirmLogout(true)}><Power size={18} aria-hidden="true" /> Keluar</MotionButton>}</div></header>
       <main className="content">
         {!serverMode && <div className="demo-banner" role={serviceIssue ? 'alert' : undefined}>
           <ShieldCheck size={17} />
           <span><strong>{native ? 'Mode lokal.' : serviceIssue ? 'Server tidak tersedia.' : localMode ? 'Mode lokal.' : 'Mode demo.'}</strong> {serviceIssue || (native ? 'Data tersimpan di perangkat ini.' : 'Data tersimpan di browser ini.')}</span>
-          {!native && <a href="/login"><RollingLabel>Masuk / Daftar</RollingLabel> <ArrowRight size={14} /></a>}
+          {native
+            ? <MotionButton className="button button-outline" disabled={saving} onClick={() => native.openAccount().catch(() => showToast('Akun web belum bisa dibuka. Coba lagi.'))}>Masuk ke akun web <ArrowRight size={14} /></MotionButton>
+            : <a href="/login"><RollingLabel>Masuk / Daftar</RollingLabel> <ArrowRight size={14} /></a>}
         </div>}
         {serverMode && conflict && <div className="demo-banner" role="alert"><ShieldCheck size={17} /><span><strong>Konflik data.</strong> Perubahan lokal Anda tersimpan sebagai draf di browser. Unduh salinannya sebelum memakai data server terbaru.</span><MotionButton onClick={saveConflictDraft}>Unduh draf <Download size={14} /></MotionButton><MotionButton onClick={loadLatest}>Muat data terbaru <ArrowRight size={14} /></MotionButton></div>}
         <div className="section-view" key={tab}>
@@ -515,7 +507,7 @@ export default function FinanceApp({ startOnLogin = false, native }: { startOnLo
         </div>
       </main>
     </div>
-    {!native && <FloatingDock items={nav} active={tab} onSelect={setTab} onCreate={() => openEditor({ kind: 'transaction' })} />}
+    <FloatingDock items={nav} active={tab} onSelect={setTab} onCreate={() => openEditor({ kind: 'transaction' })} />
     {editor?.kind === 'investment-transfer'
       ? <InvestmentTransferDialog movement={editor} entry={editor.item} data={data} initialDate={today()} saving={saving} opener={editorOpener.current} onClose={closeEditor} onSave={saveEditor} goldQuote={goldQuote} goldQuoteError={goldQuoteError} />
       : editor && <EditorDialog editor={editor} data={data} period={period} saving={saving} opener={editorOpener.current} onClose={closeEditor} onSave={saveEditor} />}

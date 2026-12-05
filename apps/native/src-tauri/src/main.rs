@@ -4,7 +4,9 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 use std::path::PathBuf;
 use tauri::{
-    webview::NewWindowResponse, AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder,
+    menu::{Menu, MenuItem, Submenu},
+    webview::NewWindowResponse,
+    AppHandle, Manager, Url, WebviewWindow, WebviewWindowBuilder,
 };
 
 #[derive(Debug, Serialize)]
@@ -81,7 +83,7 @@ fn save_finances(app: AppHandle, revision: i64, data: serde_json::Value) -> Resu
 }
 
 const FINTRACK_HOST: &str = "fintrack-web671.vercel.app";
-const WEB_WINDOW: &str = "web-account";
+const LOCAL_MODE_MENU: &str = "local-mode";
 
 fn trusted_https(url: &Url) -> bool {
     url.scheme() == "https"
@@ -106,31 +108,34 @@ fn is_public_link(url: &Url) -> bool {
         }
 }
 
-#[tauri::command]
-async fn open_web_account(app: AppHandle) -> Result<(), String> {
-    if let Some(window) = app.get_webview_window(WEB_WINDOW) {
-        window.show().map_err(|error| error.to_string())?;
-        window.unminimize().map_err(|error| error.to_string())?;
-        return window.set_focus().map_err(|error| error.to_string());
+fn local_url(app: &AppHandle) -> Url {
+    if tauri::is_dev() {
+        if let Some(url) = &app.config().build.dev_url {
+            return url.clone();
+        }
     }
+    let url = if cfg!(windows) {
+        "http://tauri.localhost/"
+    } else {
+        "tauri://localhost/"
+    };
+    Url::parse(url).expect("Valid local FinTrack URL")
+}
 
+fn is_app_navigation(url: &Url, local: &Url) -> bool {
+    is_fintrack(url)
+        || (url.scheme() == local.scheme()
+            && url.host_str() == local.host_str()
+            && url.port_or_known_default() == local.port_or_known_default()
+            && url.username().is_empty()
+            && url.password().is_none())
+}
+
+#[tauri::command]
+async fn open_web_account(window: WebviewWindow) -> Result<(), String> {
     let login =
         Url::parse(&format!("https://{FINTRACK_HOST}/login")).map_err(|error| error.to_string())?;
-    WebviewWindowBuilder::new(&app, WEB_WINDOW, WebviewUrl::External(login))
-        .title("FinTrack Windows · Akun web")
-        .inner_size(1240.0, 800.0)
-        .min_inner_size(1024.0, 680.0)
-        .on_navigation(is_fintrack)
-        .on_new_window(|url, _features| {
-            if is_fintrack(&url) || is_public_link(&url) {
-                NewWindowResponse::Allow
-            } else {
-                NewWindowResponse::Deny
-            }
-        })
-        .build()
-        .map(|_| ())
-        .map_err(|error| error.to_string())
+    window.navigate(login).map_err(|error| error.to_string())
 }
 
 #[derive(Serialize)]
@@ -158,6 +163,36 @@ async fn load_live_gold() -> Result<GoldResponse, String> {
 
 fn main() {
     tauri::Builder::default()
+        .setup(|app| {
+            let local = local_url(app.handle());
+            let return_url = local.clone();
+            let offline =
+                MenuItem::with_id(app, LOCAL_MODE_MENU, "Mode lokal", true, None::<&str>)?;
+            let fintrack = Submenu::with_items(app, "FinTrack", true, &[&offline])?;
+            let menu = Menu::with_items(app, &[&fintrack])?;
+            let config = &app.config().app.windows[0];
+            WebviewWindowBuilder::from_config(app, config)?
+                .menu(menu)
+                .on_menu_event(move |window, event| {
+                    if event.id() == LOCAL_MODE_MENU {
+                        if let Some(webview) =
+                            window.app_handle().get_webview_window(window.label())
+                        {
+                            let _ = webview.navigate(return_url.clone());
+                        }
+                    }
+                })
+                .on_navigation(move |url| is_app_navigation(url, &local))
+                .on_new_window(|url, _features| {
+                    if is_public_link(&url) {
+                        NewWindowResponse::Allow
+                    } else {
+                        NewWindowResponse::Deny
+                    }
+                })
+                .build()?;
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             load_finances,
             save_finances,
@@ -199,6 +234,24 @@ mod tests {
         assert!(!is_public_link(
             &Url::parse("https://github.com/other").unwrap()
         ));
+    }
+
+    #[test]
+    fn same_window_can_return_to_bundled_assets_without_allowing_other_origins() {
+        let local = Url::parse("http://tauri.localhost/").unwrap();
+        for input in [
+            "http://tauri.localhost/#transactions",
+            "https://fintrack-web671.vercel.app/login",
+        ] {
+            assert!(is_app_navigation(&Url::parse(input).unwrap(), &local));
+        }
+        for input in [
+            "http://tauri.localhost:8080/",
+            "http://tauri.localhost.example.com/",
+            "https://fintrack-web-beta.vercel.app/",
+        ] {
+            assert!(!is_app_navigation(&Url::parse(input).unwrap(), &local));
+        }
     }
 
     #[test]

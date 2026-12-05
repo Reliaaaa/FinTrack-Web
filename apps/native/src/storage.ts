@@ -57,6 +57,6 @@ export const nativeFinance = {
   },
   async openAccount() {
     if (isTauri()) await invoke('open_web_account');
-    else window.open('https://fintrack-web671.vercel.app/login', '_blank', 'noopener,noreferrer');
+    else window.location.assign('https://fintrack-web671.vercel.app/login');
   },
 };

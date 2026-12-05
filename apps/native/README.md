@@ -1,8 +1,8 @@
 # FinTrack Windows
 
-Aplikasi Windows x64 dengan Tauri v2. Pilih **Masuk ke akun web** untuk membuka FinTrack produksi di jendela akun. Gunakan email dan kata sandi FinTrack yang sama. Jendela ini memakai layanan akun FinTrack yang sama untuk transaksi, investasi, anggaran, tagihan, laporan, dan pengaturan. Login di browser biasa dan login di aplikasi dapat memiliki sesi terpisah.
+Aplikasi Windows x64 berjalan dalam satu jendela WebView2. Pilih **Masuk ke akun web** untuk memuat FinTrack produksi di jendela yang sama. Gunakan email dan kata sandi FinTrack yang sama. Pembaruan yang sudah dirilis ke web tersedia setelah halaman akun dimuat ulang. Pilih **FinTrack → Mode lokal** di menu Windows untuk kembali ke SQLite, termasuk ketika internet putus. Sesi akun di aplikasi dan di browser biasa dapat terpisah.
 
-Mode lokal memakai layar FinTrack yang sama untuk dasbor, filter transaksi, struk, dompet, investasi rupiah dan emas, anggaran, tagihan berulang, laporan CSV/XLSX/PDF, tema, dan backup/pemulihan. Ctrl+N membuka transaksi baru. Esc menutup dialog. Estimasi harga emas memakai koneksi internet. Jadwal lokal dapat diekspor sebagai kalender. Pembukuan otomatis berjalan pada akun web.
+Mode lokal memakai komponen dan navigasi yang sama dengan versi web. Paket UI lokal disertakan dalam installer agar bisa dibuka tanpa koneksi. Mode ini memiliki layar dasbor, filter transaksi, struk, dompet, investasi rupiah dan emas, anggaran, tagihan berulang, laporan CSV/XLSX/PDF, tema, dan backup/pemulihan. Ctrl+N membuka transaksi baru. Esc menutup dialog. Estimasi harga emas memakai koneksi internet. Jadwal lokal dapat diekspor sebagai kalender. Pembukuan otomatis berjalan pada akun web.
 
 Data offline tersimpan di `%LOCALAPPDATA%\app.fintrack.windows\fintrack.sqlite3` dan tidak disinkronkan otomatis ke akun web. Data dari pilot sebelumnya dimuat dengan struktur SQLite yang sama. Sebelum menghapus folder data aplikasi, cadangkan data dari Pengaturan atau salin SQLite saat aplikasi tertutup.
 

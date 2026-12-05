@@ -6,6 +6,12 @@ $setup = Start-Process $installer -ArgumentList "/S /D=$install" -PassThru -Wait
 if ($setup.ExitCode -ne 0) { throw "FinTrack installation failed with exit code $($setup.ExitCode)." }
 
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -Name Menu -Namespace FinTrackSmoke -MemberDefinition @'
+  [DllImport("user32.dll")] public static extern IntPtr GetMenu(IntPtr window);
+  [DllImport("user32.dll")] public static extern IntPtr GetSubMenu(IntPtr menu, int position);
+  [DllImport("user32.dll")] public static extern uint GetMenuItemID(IntPtr menu, int position);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, UIntPtr wParam, IntPtr lParam);
+'@
 $finder = [System.Windows.Automation.AutomationElement]
 $condition = [System.Windows.Automation.PropertyCondition]
 $root = $finder::RootElement
@@ -31,22 +37,35 @@ try {
     }
   }
 
+  $handle = [IntPtr]$window.Current.NativeWindowHandle
   $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-  $account = $null
-  for ($attempt = 0; $attempt -lt 20 -and -not $account; $attempt++) {
-    $account = $root.FindAll($children, $pidFilter) |
-      Where-Object { $_.Current.Name -like 'FinTrack Windows*web*' } |
-      Select-Object -First 1
-    if (-not $account) { Start-Sleep -Seconds 1 }
+  $emailField = $condition::new($finder::NameProperty, 'Alamat email')
+  $email = $null
+  for ($attempt = 0; $attempt -lt 30 -and -not $email; $attempt++) {
+    $email = $window.FindFirst($descendants, $emailField)
+    if (-not $email) { Start-Sleep -Seconds 1 }
   }
-  if (-not $account) {
-    $root.FindAll($children, $pidFilter) | ForEach-Object { Write-Host "Window: $($_.Current.Name)" }
-    $window.FindAll($descendants, [System.Windows.Automation.Condition]::TrueCondition) |
-      Where-Object { $_.Current.Name -like '*belum bisa dibuka*' } |
-      ForEach-Object { Write-Host $_.Current.Name }
-    throw 'FinTrack did not open the web account window.'
+  if (-not $email) { throw 'The production login did not load in the existing FinTrack window.' }
+  $windows = @($root.FindAll($children, $pidFilter) |
+    Where-Object { $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Window })
+  if ($windows.Count -ne 1 -or $windows[0].Current.NativeWindowHandle -ne $handle.ToInt64()) {
+    throw 'FinTrack opened another window when switching to the web account.'
   }
-  Write-Host 'The installed FinTrack application opened its SQLite file and web account window.'
+
+  $menu = [FinTrackSmoke.Menu]::GetMenu($handle)
+  $fintrack = [FinTrackSmoke.Menu]::GetSubMenu($menu, 0)
+  $localCommand = [FinTrackSmoke.Menu]::GetMenuItemID($fintrack, 0)
+  if ($localCommand -in 0, [uint32]::MaxValue -or
+      -not [FinTrackSmoke.Menu]::PostMessage($handle, 0x0111, [UIntPtr]$localCommand, [IntPtr]::Zero)) {
+    throw 'Could not select FinTrack > Mode lokal.'
+  }
+  $local = $null
+  for ($attempt = 0; $attempt -lt 15 -and -not $local; $attempt++) {
+    $local = $window.FindFirst($descendants, $accountButton)
+    if (-not $local) { Start-Sleep -Seconds 1 }
+  }
+  if (-not $local) { throw 'The window did not return to the local interface.' }
+  Write-Host 'FinTrack switched from its SQLite interface to production login and back in one window.'
 } finally {
   if (-not $app.HasExited) { Stop-Process -Id $app.Id }
 }

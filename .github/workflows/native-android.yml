@@ -47,7 +47,14 @@ jobs:
       - run: npm ci
       - run: npm ci
         working-directory: apps/native
+      - uses: actions/cache@v4
+        with:
+          path: apps/native/src-tauri/target
+          key: fintrack-android-rust-${{ runner.os }}-${{ hashFiles('apps/native/src-tauri/Cargo.lock') }}
       - name: Build Android release APK
+        env:
+          CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS: '-C link-arg=-Wl,-z,max-page-size=16384'
+          CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS: '-C link-arg=-Wl,-z,max-page-size=16384'
         run: npm run tauri -- android build --ci --apk --target aarch64 x86_64
         working-directory: apps/native
       - name: Sign and verify the test distribution APK

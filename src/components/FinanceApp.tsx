@@ -517,7 +517,7 @@ function Dashboard({ data, current, categories, trend, period, open, go, goldPri
 }) {
   const budgets = budgetsForMonth(data, period);
   const periodKey = monthKey(period);
-  const recent = [...data.entries].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 2);
+  const recent = [...data.entries].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4);
   const upcoming = data.recurring
     .filter(item => item.active && item.type === 'expense')
     .sort((a, b) => a.nextDate.localeCompare(b.nextDate))

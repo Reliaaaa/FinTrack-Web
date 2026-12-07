@@ -31,8 +31,7 @@ CREATE INDEX IF NOT EXISTS auth_verifications_identifier_idx ON auth_verificatio
 DO $migration$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'users'::regclass AND attname = 'email_verified' AND NOT attisdropped) THEN
-    ALTER TABLE users ADD COLUMN email_verified BOOLEAN NOT NULL DEFAULT TRUE;
-    ALTER TABLE users ALTER COLUMN email_verified SET DEFAULT FALSE;
+    ALTER TABLE users ADD COLUMN email_verified BOOLEAN NOT NULL DEFAULT FALSE;
 
     INSERT INTO auth_accounts(id,account_id,provider_id,user_id,password,created_at,updated_at)
       SELECT id,id::TEXT,'credential',id,password_hash,created_at,created_at
@@ -43,6 +42,19 @@ BEGIN
       SELECT gen_random_uuid(),g.subject,'google',g.user_id,u.created_at,u.created_at
       FROM google_accounts g JOIN users u ON u.id=g.user_id
       ON CONFLICT (provider_id,account_id) DO NOTHING;
+    UPDATE users u SET email_verified = TRUE
+      FROM google_accounts g WHERE g.user_id = u.id;
+  END IF;
+
+  CREATE TABLE IF NOT EXISTS fintrack_schema_repairs (name TEXT PRIMARY KEY);
+  INSERT INTO fintrack_schema_repairs(name) VALUES ('legacy-email-verification')
+    ON CONFLICT DO NOTHING;
+  IF FOUND THEN
+    UPDATE users u SET email_verified = FALSE
+      WHERE u.email_verified AND EXISTS (
+        SELECT 1 FROM auth_accounts a
+        WHERE a.user_id = u.id AND a.id = u.id AND a.provider_id = 'credential'
+      ) AND NOT EXISTS (SELECT 1 FROM google_accounts g WHERE g.user_id = u.id);
   END IF;
 END
 $migration$;

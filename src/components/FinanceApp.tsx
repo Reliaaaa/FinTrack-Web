@@ -1168,6 +1168,7 @@ function AuthScreen({ available, connectionIssue, options, sessionNotice, onSucc
   onSuccess: () => Promise<void>;
   onLocal: () => void;
 }) {
+  const [notice, setNotice] = useState('');
   const [register, setRegister] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -1178,6 +1179,13 @@ function AuthScreen({ available, connectionIssue, options, sessionNotice, onSucc
 
   useEffect(() => {
     const url = new URL(location.href);
+    const verification = url.searchParams.get('verification');
+    if (verification) {
+      if (verification === 'success') setNotice('Email terverifikasi. Silakan masuk.');
+      else setError('Tautan verifikasi tidak valid atau kedaluwarsa. Masuk untuk meminta tautan baru.');
+      url.searchParams.delete('verification');
+      history.replaceState(null, '', url);
+    }
     const reason = url.searchParams.get('auth_error');
     if (!reason) return;
     setError('Masuk dengan Google gagal. Coba lagi.');
@@ -1200,6 +1208,12 @@ function AuthScreen({ available, connectionIssue, options, sessionNotice, onSucc
       const body = await response.json();
       if (action === 'login' && response.status === 401) setWrongPassword(true);
       if (!response.ok) throw new Error(body.error || 'Permintaan gagal. Coba lagi.');
+      if (register) {
+        setRegister(false);
+        setPassword('');
+        setNotice('Permintaan diterima. Silakan masuk. Jika Anda menerima email verifikasi, buka tautannya terlebih dahulu.');
+        return;
+      }
       await onSuccess();
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Terjadi kesalahan');
@@ -1208,6 +1222,7 @@ function AuthScreen({ available, connectionIssue, options, sessionNotice, onSucc
     }
   };
   const toggleRegister = () => {
+    setNotice('');
     setRegister(!register);
     setPassword('');
     setError('');
@@ -1226,6 +1241,7 @@ function AuthScreen({ available, connectionIssue, options, sessionNotice, onSucc
             {register && <label>Nama lengkap<input value={name} onChange={e => setName(e.target.value)} required maxLength={60} /></label>}
             <label>Alamat email<input type="email" value={email} onChange={e => setEmail(e.target.value)} required autoComplete="email" placeholder="nama@email.com" /></label>
             <PasswordField key={register ? 'register' : 'login'} label="Kata sandi" value={password} invalid={wrongPassword} onChange={e => { setPassword(e.target.value); setWrongPassword(false); }} required minLength={8} maxLength={register ? 72 : 128} autoComplete={register ? 'new-password' : 'current-password'} placeholder="Minimal 8 karakter" />
+            {notice && <p role="status">{notice}</p>}
             {error && <p className="form-error" role="alert">{error}</p>}
             <MotionButton className="button button-dark auth-submit" type="submit" disabled={busy}>
               {busy ? 'Memproses…' : register ? 'Buat Akun' : 'Masuk ke Dasbor'} <ArrowRight size={17} />

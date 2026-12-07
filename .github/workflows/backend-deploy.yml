@@ -13,17 +13,13 @@ on:
           - production
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   deploy:
-    name: Validate and deploy
+    name: Validate
     if: ${{ (inputs.target == 'preview' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/feature')) || (inputs.target == 'production' && github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-latest
-    env:
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
-      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -34,10 +30,28 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+  publish:
+    needs: deploy
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.credentials.outputs.ready }}
+      preview: ${{ steps.preview.outcome }}
+      production: ${{ steps.production.outcome }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Check Vercel credentials
         id: credentials
+        env:
+          HAS_TOKEN: ${{ secrets.VERCEL_TOKEN != '' }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
         run: |
-          if [ -n "$VERCEL_TOKEN" ] && [ -n "$VERCEL_ORG_ID" ] && [ -n "$VERCEL_PROJECT_ID" ]; then
+          if [ "$HAS_TOKEN" = true ] && [ -n "$VERCEL_ORG_ID" ] && [ -n "$VERCEL_PROJECT_ID" ]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
           else
             echo "ready=false" >> "$GITHUB_OUTPUT"
@@ -46,21 +60,36 @@ jobs:
       - name: Deploy preview
         id: preview
         if: ${{ steps.credentials.outputs.ready == 'true' && inputs.target == 'preview' }}
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
         run: npx --yes vercel@65.16.0 deploy --yes --token "$VERCEL_TOKEN"
       - name: Deploy production
         id: production
         if: ${{ steps.credentials.outputs.ready == 'true' && inputs.target == 'production' }}
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
         run: npx --yes vercel@65.16.0 deploy --yes --prod --token "$VERCEL_TOKEN"
+  report:
+    needs: [deploy, publish]
+    if: always() && needs.deploy.result != 'skipped'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
       - name: Comment on commit
         if: always()
         uses: actions/github-script@v7
         continue-on-error: true
         env:
-          READY: ${{ steps.credentials.outputs.ready }}
-          PREVIEW: ${{ steps.preview.outcome }}
-          PRODUCTION: ${{ steps.production.outcome }}
+          READY: ${{ needs.publish.outputs.ready }}
+          PREVIEW: ${{ needs.publish.outputs.preview }}
+          PRODUCTION: ${{ needs.publish.outputs.production }}
           TARGET: ${{ inputs.target }}
-          GATE_STATUS: ${{ job.status }}
+          GATE_STATUS: ${{ needs.deploy.result == 'failure' && 'failure' || needs.publish.result }}
         with:
           script: |
             const outcome = process.env.TARGET === 'production' ? process.env.PRODUCTION : process.env.PREVIEW;

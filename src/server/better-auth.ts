@@ -11,6 +11,10 @@ function createAuth() {
   const baseURL = authOrigin();
   const secret = process.env.BETTER_AUTH_SECRET;
   if (!baseURL || !secret || secret.length < 32) throw new Error('APP_URL atau BETTER_AUTH_SECRET belum dikonfigurasi');
+  const verifyEmail = process.env.FINTRACK_VERIFY_EMAIL === 'true';
+  const apiKey = process.env.RESEND_API_KEY;
+  const from = process.env.FINTRACK_FROM_EMAIL;
+  if (verifyEmail && (!apiKey || !from)) throw new Error('Pengirim email verifikasi belum dikonfigurasi');
   return betterAuth({
     appName: 'FinTrack',
     baseURL,
@@ -21,8 +25,26 @@ function createAuth() {
     trustedOrigins: [baseURL],
     onAPIError: { errorURL: new URL('/login?auth_error=google_failed', baseURL).toString() },
     rateLimit: { enabled: false }, // FinTrack's auth routes enforce shared PostgreSQL limits.
+    emailVerification: verifyEmail ? {
+      sendOnSignUp: true,
+      sendOnSignIn: true,
+      async sendVerificationEmail({ user, url }) {
+        const delivery = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            from, to: [user.email], subject: 'Verifikasi alamat email FinTrack',
+            text: `Jika Anda mendaftar atau masuk ke FinTrack, verifikasi email Anda melalui ${url}. Abaikan email ini jika Anda tidak meminta verifikasi.`,
+          }),
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (!delivery.ok) throw new Error('Pengiriman verifikasi gagal');
+      },
+    } : undefined,
     emailAndPassword: {
+      requireEmailVerification: verifyEmail,
       enabled: true,
+      autoSignIn: false,
       password: { hash: password => hash(password, 12), verify: ({ hash, password }) => compare(password, hash) },
     },
     socialProviders: googleConfigured() ? {

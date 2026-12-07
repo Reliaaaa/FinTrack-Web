@@ -67,8 +67,11 @@ test('login dan daftar akun ditawarkan saat layanan akun tersedia', async ({ pag
   await page.context().route('**/api/v1/auth/register', async route => {
     const body = route.request().postDataJSON();
     expect(body).toMatchObject({ name: 'UI Akun', email: 'ui-qa@example.test', password: 'ValidPass123!' });
+    await route.fulfill({ status: 202, contentType: 'application/json', body: JSON.stringify({ ok: true }) });
+  });
+  await page.context().route('**/api/v1/auth/login', async route => {
     signedIn = true;
-    await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ ok: true }) });
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) });
   });
   await page.goto('/login');
   await expect(page.getByRole('heading', { name: 'Selamat datang kembali' })).toBeVisible();
@@ -91,6 +94,9 @@ test('login dan daftar akun ditawarkan saat layanan akun tersedia', async ({ pag
   await expect(password).toHaveAttribute('type', 'password');
   await expect(password).toHaveValue('ValidPass123!');
   await page.getByRole('button', { name: 'Buat Akun' }).click();
+  await expect(page.getByRole('status')).toContainText('Permintaan diterima');
+  await password.fill('ValidPass123!');
+  await page.getByRole('button', { name: 'Masuk ke Dasbor' }).click();
   await expect(page).toHaveURL('/');
   await expect(page.getByRole('button', { name: 'Keluar', exact: true })).toBeVisible();
 });

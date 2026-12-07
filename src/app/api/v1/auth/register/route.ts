@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { NextRequest, NextResponse } from 'next/server';
 import { configured, ensureSchema } from '@/server/db';
-import { copyAuthCookies, failure, rateLimit, sameOrigin } from '@/server/auth';
+import { failure, rateLimit, sameOrigin } from '@/server/auth';
 import { newPasswordSchema } from '@/server/auth-providers';
 import { PayloadTooLarge, readBoundedJson } from '@/server/body';
 import { getAuth } from '@/server/better-auth';
@@ -25,10 +25,8 @@ export async function POST(request: NextRequest) {
     });
     if (!result.ok) {
       const { code } = await result.json();
-      return code === 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL'
-        ? failure('Email sudah terdaftar', 409)
-        : failure('Tidak dapat membuat akun', 500);
+      if (code !== 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL') return failure('Tidak dapat membuat akun', 500);
     }
-    return copyAuthCookies(result, NextResponse.json({ ok: true }, { status: 201, headers: { 'Cache-Control': 'no-store' } }));
+    return NextResponse.json({ ok: true }, { status: 202, headers: { 'Cache-Control': 'no-store' } });
   } catch { return failure('Tidak dapat membuat akun', 500); }
 }

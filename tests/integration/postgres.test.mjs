@@ -133,15 +133,17 @@ test('PostgreSQL: akun terisolasi, snapshot persisten, konflik versi, reset dan 
     const emailB = `qa-b-${suffix}@example.test`;
     const registerA = await api(base, '/api/v1/auth/register', { method: 'POST', body: { name: 'QA A', email: emailA, password } });
     const registerB = await api(base, '/api/v1/auth/register', { method: 'POST', body: { name: 'QA B', email: emailB, password } });
-    assert.equal(registerA.status, 201, JSON.stringify(registerA.json) + logs);
-    assert.equal(registerB.status, 201, JSON.stringify(registerB.json));
-    assert.match(registerA.cookie ?? '', /^fintrack\.session_token=/);
-    assert.match(registerB.cookie ?? '', /^fintrack\.session_token=/);
-    const a = registerA.cookie;
-    const b = registerB.cookie;
+    assert.equal(registerA.status, 202, JSON.stringify(registerA.json) + logs);
+    assert.equal(registerB.status, 202);
+    assert.equal(registerA.cookie, undefined);
     const duplicate = await api(base, '/api/v1/auth/register', { method: 'POST', body: { name: 'Duplicate', email: emailA, password } });
-    assert.equal(duplicate.status, 409);
+    assert.equal(duplicate.status, registerA.status);
+    assert.deepEqual(duplicate.json, registerA.json);
     assert.equal(duplicate.cookie, undefined);
+    const signIn = email => api(base, '/api/v1/auth/login', { method: 'POST', body: { email, password } });
+    const a = (await signIn(emailA)).cookie;
+    const b = (await signIn(emailB)).cookie;
+    assert.ok(a && b);
     await t.test('akun bcrypt dan sesi lama tetap mengakses snapshot yang sama', async () => {
       const oldCookie = `fintrack_session=${legacyToken}`;
       assert.equal((await api(base, '/api/v1/auth/me', { cookie: oldCookie })).json.user.id, legacyId);
@@ -262,6 +264,9 @@ test('PostgreSQL: akun terisolasi, snapshot persisten, konflik versi, reset dan 
         await page.getByLabel('Alamat email').fill(email);
         await page.getByLabel('Kata sandi', { exact: true }).fill('BrowserPass123!');
         await page.getByRole('button', { name: 'Buat Akun' }).click();
+        await page.getByRole('status').filter({ hasText: 'Permintaan diterima' }).waitFor();
+        await page.getByLabel('Kata sandi', { exact: true }).fill('BrowserPass123!');
+        await page.getByRole('button', { name: 'Masuk ke Dasbor' }).click();
         await page.waitForURL(`${base}/`);
         await page.locator('.topbar').getByRole('button', { name: 'Keluar', exact: true }).waitFor();
         await page.goto(`${base}/settings`);

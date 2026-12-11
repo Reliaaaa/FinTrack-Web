@@ -1,21 +1,30 @@
 import { expect, test } from '@playwright/test';
+import { seedData } from '../../src/lib/finance';
 
-test('dasbor langsung tampil dan anggaran tetap dapat bertransisi', async ({ page }) => {
+test('kartu dasbor dan anggaran masuk bergiliran tanpa transisi seluruh halaman', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/');
   const view = page.getByRole('main').locator('.section-view');
   await expect(view.getByRole('heading', { name: /Selamat datang/ })).toBeVisible();
   await expect(view).toHaveCSS('animation-name', 'none');
+  const dashboardCards = view.locator('.kpi-grid').first().locator('.card');
+  await expect(dashboardCards.first()).toHaveCSS('animation-delay', '0s');
+  await expect(dashboardCards.nth(1)).not.toHaveCSS('animation-delay', '0s');
+  await expect(dashboardCards.first()).toHaveCSS('animation-duration', '0.2s');
 
   const nav = page.getByRole('navigation', { name: 'Navigasi utama' });
   await nav.getByRole('button', { name: 'Anggaran', exact: true }).click();
   await expect(page).toHaveURL(/\/budgets$/);
   await expect(view.getByRole('heading', { name: 'Anggaran', exact: true })).toBeVisible();
-  await expect(view).toHaveCSS('animation-name', 'section-enter');
+  await expect(view).toHaveCSS('animation-name', 'none');
+  const budgetCard = view.locator('.budget-card').first();
+  await expect(budgetCard).toHaveCSS('animation-name', 'card-enter');
+  await expect(budgetCard).toHaveCSS('animation-duration', '0.2s');
   const fill = view.getByRole('progressbar').first().locator('span');
   await expect(fill).toHaveCSS('transition-property', 'width');
 
   await page.emulateMedia({ media: 'print' });
+  await expect(budgetCard).toHaveCSS('animation-name', 'none');
   await expect(view).toHaveCSS('animation-name', 'none');
   await expect(fill).toHaveCSS('transition-duration', '0s');
 });
@@ -28,6 +37,7 @@ test('navigasi ponsel dan indikator anggaran langsung tampil pada reduced motion
   const view = page.getByRole('main').locator('.section-view');
   await expect(view.getByRole('heading', { name: 'Anggaran', exact: true })).toBeVisible();
   await expect(view).toHaveCSS('animation-name', 'none');
+  await expect(view.locator('.budget-card').first()).toHaveCSS('animation-name', 'none');
   const fill = view.getByRole('progressbar').first().locator('span');
   await expect.poll(() => fill.evaluate(element => parseFloat(getComputedStyle(element).transitionDuration))).toBeLessThan(.001);
 });
@@ -73,4 +83,35 @@ test('transisi mati selama tema berganti lalu aktif lagi', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(page.locator('html')).not.toHaveClass(/theme-switching/);
   expect(await page.evaluate(() => (window as unknown as { themeSeen: string[] }).themeSeen.some(value => value.includes('theme-switching')))).toBe(true);
+});
+
+
+test('animasi angka bekerja di setiap tab keuangan dan opsi minimal tersimpan', async ({ page }) => {
+  const data = seedData();
+  data.wallets.push({ id: 'motion-investment', type: 'investment', name: 'Simpanan uji', openingBalance: 25000, color: '#375534' });
+  await page.addInitScript(data => {
+    localStorage.setItem('fintrack-demo-v1', JSON.stringify(data));
+    document.addEventListener('DOMContentLoaded', () => {
+      new MutationObserver(records => {
+        const number = records.find(record => (record.target as HTMLElement).dataset.scramble);
+        if (number) document.documentElement.dataset.scrambledPath = location.pathname;
+      }).observe(document.body, { attributes: true, attributeFilter: ['data-scramble'], subtree: true });
+    });
+  }, data);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+  for (const path of ['/', '/transactions', '/budgets', '/investments', '/wallets', '/recurring', '/reports']) {
+    await page.goto(path + '?mode=lokal');
+    await expect(page.locator('html')).toHaveAttribute('data-scrambled-path', path);
+    await expect(page.locator('.section-view .card').first()).toHaveCSS('animation-name', 'card-enter');
+  }
+
+  await page.goto('/settings?mode=lokal');
+  await expect(page.locator('.settings-grid .card').first()).toHaveCSS('animation-name', 'card-enter');
+  await page.getByRole('checkbox', { name: 'Animasi angka minimal' }).check();
+  await page.goto('/wallets?mode=lokal');
+  await expect(page.locator('.wallet-summary .number-motion').first()).toBeVisible();
+  await expect(page.locator('.app-shell')).toHaveAttribute('data-minimal-number-motion', 'true');
+  await expect(page.locator('html')).not.toHaveAttribute('data-scrambled-path', /./);
+  await expect(page.locator('.wallet-summary')).toHaveCSS('animation-name', 'card-enter');
 });

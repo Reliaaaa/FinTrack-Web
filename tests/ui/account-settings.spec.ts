@@ -52,7 +52,7 @@ test('pengaturan akun menyimpan foto dan meminta konfirmasi sebelum menghapus', 
   expect(actions).toEqual(['photo', 'password', 'delete']);
 });
 
-test('unggahan potret dan lanskap dipotong dari tengah menjadi foto persegi', async ({ page }) => {
+test('unggahan potret dan lanskap dipotong dari tengah menjadi foto persegi yang tampil bulat di header', async ({ page }) => {
   const user = { id: '4a34f99f-899d-4ead-bf9a-1fba1d68320b', name: 'QA', image: '' };
   const data = { name: user.name, wallets: [], entries: [], budgets: [], recurring: [] };
   await page.route('**/api/v1/bootstrap', route => route.fulfill({ json: { configured: true, user, version: '1', data } }));
@@ -65,8 +65,8 @@ test('unggahan potret dan lanskap dipotong dari tengah menjadi foto persegi', as
   await page.goto('/settings');
   const avatar = page.getByRole('button', { name: 'Buka pengaturan' });
   const avatarPhoto = avatar.locator('img');
-  async function expectSquareAvatar() {
-    await expect(avatar).toHaveCSS('border-radius', '0px');
+  async function expectRoundAvatar() {
+    await expect(avatar).toHaveCSS('border-radius', '50%');
     await expect(avatar).toHaveCSS('overflow', 'hidden');
     await expect(avatarPhoto).toHaveCSS('object-fit', 'cover');
     const button = (await avatar.boundingBox())!;
@@ -90,7 +90,7 @@ test('unggahan potret dan lanskap dipotong dari tengah menjadi foto persegi', as
       user.image = `data:image/png;base64,${input}`;
       await page.reload();
       await expect(avatarPhoto).toHaveAttribute('src', user.image);
-      await expectSquareAvatar();
+      await expectRoundAvatar();
     }
     const upload = page.waitForRequest(request => request.url().endsWith('/api/v1/auth/account') && request.method() === 'POST');
     await page.locator('.profile-photo-upload input').setInputFiles({
@@ -119,6 +119,6 @@ test('unggahan potret dan lanskap dipotong dari tengah menjadi foto persegi', as
     const center = portrait ? [0, 0, 240, 255] : [0, 240, 0, 255];
     expect(saved.corners).toEqual([center, center, center, center]);
     await expect(avatarPhoto).toHaveAttribute('src', image);
-    await expectSquareAvatar();
+    await expectRoundAvatar();
   }
 });

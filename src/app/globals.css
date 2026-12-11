@@ -259,6 +259,16 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.dashboard-amount { position: relative; font-variant-numeric: tabular-nums; }
+@media screen and (prefers-reduced-motion: no-preference) {
+  .dashboard-amount[data-scramble] > span { color: transparent; }
+  .dashboard-amount[data-scramble]::after {
+    content: attr(data-scramble) / "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+}
 .kpi-caption { margin: 6px 0 0; color: var(--muted); }
 .dashboard-overview .dashboard-chart-grid {
   grid-template-columns: minmax(0, .95fr) minmax(0, 1.25fr);
@@ -787,3 +797,15 @@ button:not(:disabled):active, summary:active {
   :is(.recent-row, .schedule-row, .wallet-card, .budget-card):nth-child(5) { animation-delay: 60ms; }
   :is(.recent-row, .schedule-row, .wallet-card, .budget-card):nth-child(n + 6) { animation-delay: 75ms; }
 }
+
+.avatar img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
+.account-settings { margin-top: 1rem; }
+.account-settings h2 { font-size: 1rem; margin: 0 0 1rem; }
+.account-settings p { font-size: .85rem; line-height: 1.5; }
+.profile-photo-controls { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.settings-avatar { width: 3rem; height: 3rem; flex: none; }
+.profile-photo-upload { cursor: pointer; }
+.profile-photo-upload:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.profile-photo-upload:has(input:disabled) { opacity: .6; cursor: wait; }
+.account-settings summary { min-height: 2.75rem; line-height: 2.75rem; cursor: pointer; font-weight: 700; }
+.account-settings .account-delete { border-top: 1px solid var(--line); margin-top: .5rem; }

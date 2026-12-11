@@ -249,3 +249,67 @@
 @media (prefers-reduced-motion: reduce) {
   .dock-more[open] .dock-menu-entry { animation: none !important; }
 }
+
+.dock-search { display: none; }
+.dock-create { touch-action: manipulation; -webkit-touch-callout: none; }
+.dock-shortcuts { width: min(15rem, calc(100vw - 24px)); }
+
+@media screen and (max-width: 800px) {
+  .dock-search {
+    position: absolute;
+    inset-inline-start: 0;
+    bottom: calc(100% + 10px);
+    display: grid;
+    place-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    border: 1px solid var(--dock-edge);
+    border-radius: 16px;
+    background: var(--dock-solid);
+    color: var(--green);
+    box-shadow: var(--dock-shadow);
+  }
+  .floating-dock:has(.dock-more[open]) .dock-search { visibility: hidden; }
+  .dock-shortcuts { bottom: calc(100% + 66px); }
+  .app-shell[data-scrolled] .floating-dock { width: min(460px, calc(100% - 16px)); padding-block: 3px; }
+  .app-shell[data-scrolled] .floating-dock .dock-item { min-height: 44px; }
+  .app-shell[data-scrolled] .topbar { height: 56px; }
+}
+
+@media screen and (max-width: 700px) {
+  .app-shell[data-scrolled] .topbar-left { min-width: 0; gap: 6px; }
+  .app-shell[data-scrolled] .topbar-brand .roll-label { display: none; }
+  .app-shell[data-scrolled] .topbar-title {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-small);
+  }
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  .dock-more[open] .dock-more-panel, .dock-shortcuts:not([hidden]) {
+    transform-origin: bottom right;
+    animation: dock-expand 200ms ease-out both;
+  }
+  .dock-create:active > svg, .dock-search:active > svg {
+    animation: dock-icon-pop 180ms ease-out;
+  }
+}
+@media screen and (max-width: 800px) and (prefers-reduced-motion: no-preference) {
+  .floating-dock { transition: width 180ms ease-out, padding-block 180ms ease-out; }
+  .floating-dock .dock-item { transition: min-height 180ms ease-out, scale 150ms ease-out; }
+  .app-shell:has(.dock-more[open]) .section-view { translate: -.65rem 0; transition: translate 200ms ease-out; }
+  .section-view { transition: translate 200ms ease-out; }
+  .topbar { transition: height 180ms ease-out; }
+  .app-shell[data-scrolled] .topbar-title { animation: dock-entry 160ms ease-out; }
+}
+@keyframes dock-expand {
+  from { opacity: 0; scale: .78; translate: 0 8px; }
+  to { opacity: 1; scale: 1; translate: 0 0; }
+}
+@keyframes dock-icon-pop {
+  45% { scale: .86 1.14; rotate: -8deg; }
+  100% { scale: 1; rotate: 0deg; }
+}

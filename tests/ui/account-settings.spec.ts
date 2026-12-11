@@ -1,0 +1,40 @@
+import { expect, test } from '@playwright/test';
+
+test('pengaturan akun menyimpan foto dan meminta konfirmasi sebelum menghapus', async ({ page }) => {
+  const user = { id: '4a34f99f-899d-4ead-bf9a-1fba1d68320b', name: 'QA' };
+  const data = { name: user.name, wallets: [], entries: [], budgets: [], recurring: [] };
+  await page.route('**/api/v1/bootstrap', route => route.fulfill({ json: { configured: true, user, version: '1', data } }));
+  await page.route('**/api/v1/auth/me', route => route.fulfill({ json: { user } }));
+  const actions: string[] = [];
+  await page.route('**/api/v1/auth/account', async route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { accountId: user.id, hasPassword: true } });
+    const input = route.request().postDataJSON();
+    expect(input.accountId).toBe(user.id);
+    if (input.action === 'delete') expect(input.confirmation).toBe('HAPUS');
+    actions.push(input.action);
+    await route.fulfill({ json: { ok: true } });
+  });
+
+  await page.goto('/settings');
+  await page.getByLabel('Tambahkan foto profil').setInputFiles({
+    name: 'profile.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+Xf1sAAAAASUVORK5CYII=', 'base64'),
+  });
+  await expect(page.locator('.header-avatar img')).toHaveAttribute('src', /^data:image\/png;base64,/);
+  await page.getByText('Ganti kata sandi', { exact: true }).click();
+  await page.getByLabel('Kata sandi saat ini', { exact: true }).fill('ValidPass123!');
+  await page.getByLabel('Kata sandi baru', { exact: true }).fill('DifferentPass456!');
+  await page.getByLabel('Ulangi kata sandi baru').fill('DifferentPass456!');
+  await page.getByRole('button', { name: 'Simpan kata sandi' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Kata sandi diperbarui.' })).toBeVisible();
+
+  await page.getByText('Hapus akun', { exact: true }).click();
+  await page.getByLabel('Kata sandi untuk hapus akun').fill('DifferentPass456!');
+  await page.getByRole('button', { name: 'Hapus akun permanen' }).click();
+  expect(actions).toEqual(['photo', 'password']);
+  await page.getByLabel('Ketik HAPUS untuk mengonfirmasi').fill('HAPUS');
+  await page.getByRole('button', { name: 'Hapus akun permanen' }).click();
+  await expect(page.getByText('Akun dan data yang tersimpan telah dihapus.')).toBeVisible();
+  expect(actions).toEqual(['photo', 'password', 'delete']);
+});

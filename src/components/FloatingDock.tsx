@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { CircleHelp, MoreHorizontal, Plus, type LucideIcon } from 'lucide-react';
+import { CircleHelp, MoreHorizontal, Plus, Search, type LucideIcon } from 'lucide-react';
 import { MotionButton } from './MotionButton';
 
 export type DockItem<T extends string> = {
@@ -14,17 +14,37 @@ export type DockItem<T extends string> = {
 
 type IndicatorPosition = { left: number; top: number; width: number; height: number; animate: boolean };
 
-export function FloatingDock<T extends string>({ items, active, onSelect, onCreate }: {
+export function FloatingDock<T extends string>({ items, active, onSelect, onCreate, onSearch, shortcuts }: {
   items: readonly DockItem<T>[];
   active: T;
   onSelect: (id: T) => void;
   onCreate: () => void;
+  onSearch: () => void;
+  shortcuts: readonly { label: string; icon: LucideIcon; onSelect: () => void }[];
 }) {
   const nav = useRef<HTMLElement>(null);
   const details = useRef<HTMLDetailsElement>(null);
   const summary = useRef<HTMLElement>(null);
   const previousActive = useRef<T | null>(null);
   const previousPosition = useRef<IndicatorPosition | null>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const shortcutPanel = useRef<HTMLDivElement>(null);
+  const hold = useRef<{ timer: number; x: number; y: number } | null>(null);
+  const held = useRef(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const cancelHold = () => {
+    if (hold.current) window.clearTimeout(hold.current.timer);
+    hold.current = null;
+  };
+
+  useEffect(() => () => {
+    if (hold.current) window.clearTimeout(hold.current.timer);
+  }, []);
+
+  useEffect(() => {
+    if (shortcutsOpen) shortcutPanel.current?.querySelector('button')?.focus();
+  }, [shortcutsOpen]);
+
   const extraItems = items.filter(item => !item.compact);
   const [indicator, setIndicator] = useState<IndicatorPosition | null>(null);
 
@@ -60,9 +80,9 @@ export function FloatingDock<T extends string>({ items, active, onSelect, onCrea
 
   useEffect(() => {
     const closeOutside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !details.current?.contains(event.target)) {
-        details.current?.removeAttribute('open');
-      }
+      if (!(event.target instanceof Node)) return;
+      if (!details.current?.contains(event.target)) details.current?.removeAttribute('open');
+      if (!shortcutPanel.current?.contains(event.target) && !addButton.current?.contains(event.target)) setShortcutsOpen(false);
     };
     document.addEventListener('pointerdown', closeOutside);
     return () => document.removeEventListener('pointerdown', closeOutside);
@@ -121,10 +141,51 @@ export function FloatingDock<T extends string>({ items, active, onSelect, onCrea
           </a>
         </div>
       </details>
-      <MotionButton type="button" className="dock-create transaction-action" aria-label="Catat Transaksi" onClick={onCreate}>
+      <MotionButton type="button" className="dock-search" aria-label="Buka pencarian transaksi" onClick={() => { closeMore(); onSearch(); }}>
+        <Search size={19} aria-hidden="true" />
+      </MotionButton>
+      <MotionButton ref={addButton} type="button" className="dock-create transaction-action" aria-label="Catat Transaksi"
+        aria-expanded={shortcutsOpen} aria-controls="dock-shortcuts" aria-keyshortcuts="ArrowUp"
+        title="Tahan untuk membuka pintasan"
+        onPointerDown={event => {
+          if (event.button !== 0) return;
+          cancelHold();
+          held.current = false;
+          const { clientX: x, clientY: y } = event;
+          hold.current = { x, y, timer: window.setTimeout(() => {
+            held.current = true;
+            setShortcutsOpen(true);
+          }, 440) };
+        }}
+        onPointerMove={event => {
+          const press = hold.current;
+          if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 12) cancelHold();
+        }}
+        onPointerUp={cancelHold} onPointerCancel={cancelHold} onPointerLeave={cancelHold}
+        onContextMenu={event => event.preventDefault()}
+        onKeyDown={event => {
+          if (event.key === 'ArrowUp') { event.preventDefault(); setShortcutsOpen(true); }
+        }}
+        onClick={event => {
+          if (held.current && event.detail > 0) return;
+          setShortcutsOpen(false);
+          onCreate();
+        }}>
         <Plus size={23} aria-hidden="true" />
         Tambah
       </MotionButton>
+      <div className="dock-more-panel dock-shortcuts" id="dock-shortcuts" hidden={!shortcutsOpen} ref={shortcutPanel}
+        onKeyDown={event => {
+          if (event.key === 'Escape') { event.preventDefault(); setShortcutsOpen(false); addButton.current?.focus(); }
+        }}>
+        {shortcuts.map(({ label, icon: Icon, onSelect }) => (
+          <MotionButton type="button" key={label} className="dock-menu-entry" onClick={() => {
+            setShortcutsOpen(false);
+            addButton.current?.focus();
+            onSelect();
+          }}><Icon size={18} aria-hidden="true" />{label}</MotionButton>
+        ))}
+      </div>
     </nav>
   );
 }

@@ -114,8 +114,8 @@ export function AccountSettings({ accountId, photo, saving, onPhoto, onDeleted }
     return <p className={feedback.error ? 'danger-text' : 'green-text'} role={feedback.error ? 'alert' : 'status'}>{feedback.message}</p>;
   }
 
-  return <div className="settings-grid account-settings">
-    <section className="card padded-card">
+  return <>
+    <section className="card padded-card account-settings">
       <h2>Foto profil</h2>
       <div className="profile-photo-controls">
         <span className="avatar settings-avatar">{photo ? <img src={photo} alt="" /> : <UserRound size={24} aria-hidden="true" />}</span>
@@ -134,7 +134,7 @@ export function AccountSettings({ accountId, photo, saving, onPhoto, onDeleted }
       {busy === 'photo' && <p role="status">Menyimpan foto…</p>}
       {message('photo')}
     </section>
-    <section className="card padded-card">
+    <section className="card padded-card account-settings">
       <h2>Keamanan akun</h2>
       {loadFailed ? <><p role="alert">Pengaturan keamanan belum dapat dimuat.</p><MotionButton className="button button-outline" type="button" onClick={() => { setLoadFailed(false); setLoadAttempt(value => value + 1); }}>Coba lagi</MotionButton></>
         : hasPassword === undefined ? <p role="status">Memuat pengaturan keamanan…</p> : <>
@@ -161,5 +161,5 @@ export function AccountSettings({ accountId, photo, saving, onPhoto, onDeleted }
           </details>
         </>}
     </section>
-  </div>;
+  </>;
 }

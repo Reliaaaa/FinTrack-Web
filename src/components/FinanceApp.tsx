@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type TouchEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type TouchEvent } from 'react';
 import { Activity, ArrowDownLeft, ArrowDownRight, ArrowLeftRight, ArrowRight, ArrowUpRight, Banknote, BarChart3, Bell, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, CreditCard, Download, FileText, Filter, LayoutDashboard, Moon, Plus, Power, PiggyBank, Repeat2, Search, Settings, ShieldCheck, Smartphone, Sun, Target, Trash2, TrendingUp, Wallet as WalletIcon, X, type LucideIcon } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Budget, BUDGET_MONTH_MIN, BUDGET_MONTH_MAX, MONTHLY_BUDGET_REPEAT_MARKER, budgetsOverlap, categoryColors, digitalWalletBalances, Entry, EntryType, expenseCategories, FinanceData, goldHoldingGrams, incomeCategories, investmentMovement, InvestmentMovement, monthKey, budgetsForMonth, addDays, budgetRange, budgetSpent, countDays, monthRange, newFinanceData, Recurring, seedData, Wallet, walletBalance, walletMarketValue, isBudgetMonth } from '@/lib/finance';
@@ -9,6 +9,7 @@ import { byCategory, cashflow, byCategoryForDateRange, cashflowForDateRange, dat
 import { compact, dateLabel, goldGrams, monthLabel, rupiah, rupiahAxisTick } from '@/lib/format';
 import { download, downloadCsv, downloadIcs, downloadXlsx, transactionTotals } from '@/lib/export';
 import { MotionButton, RollingLabel } from './MotionButton';
+import { NumberMotion } from './NumberMotion';
 import { MoneyInput } from './MoneyInput';
 import { PasswordField } from './PasswordField';
 import { PrintReport } from './PrintReport';
@@ -45,6 +46,7 @@ const id = () => crypto.randomUUID();
 const money = (value: string) => Number(value.replace(/[^\d]/g, '')) || 0;
 const demoKey = 'fintrack-demo-v1';
 const localModeKey = 'fintrack-local-mode';
+const numberMotionKey = 'fintrack-minimal-number-motion';
 const sessionChangeKey = 'fintrack-session-change';
 const draftKey = (accountId: string) => `fintrack-pending-change:${accountId}`;
 
@@ -79,6 +81,21 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
   const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
   const savingRef = useRef(false);
   const [tab, setTabState] = useState<Tab>('dashboard');
+  const sectionView = useRef<HTMLDivElement>(null);
+  const [minimalNumberMotion, setMinimalNumberMotion] = useState(false);
+
+  useLayoutEffect(() => {
+    const view = sectionView.current;
+    if (!view || checkingSession || !window.matchMedia('screen and (prefers-reduced-motion: no-preference)').matches) return;
+    const cards = [...view.querySelectorAll<HTMLElement>('.card, .report-controls, .schedule-row')]
+      .map(element => ({ element, top: element.getBoundingClientRect().top }))
+      .sort((a, b) => a.top - b.top);
+    const step = Math.min(24, 96 / Math.max(1, cards.length - 1));
+    cards.forEach(({ element }, index) => {
+      element.style.setProperty('--card-enter-delay', `${index * step}ms`);
+      element.dataset.cardEnter = '';
+    });
+  }, [tab, ready, authRequired, checkingSession]);
   const [scrolled, setScrolled] = useState(false);
   const tabTrail = useRef<Tab[]>([]);
   const swipeStart = useRef<{ x: number; y: number } | null>(null);
@@ -218,7 +235,10 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
     if (nav.some(n => n.id === savedTab)) setTabState(savedTab);
     const onPop = () => { tabTrail.current = []; const path = location.pathname.slice(1) as Tab; setTabState(nav.some(n => n.id === path) ? path : 'dashboard'); };
     window.addEventListener('popstate', onPop);
-    try { setDark(localStorage.getItem('fintrack-theme') === 'dark'); } catch { /* use the default theme */ }
+    try {
+      setDark(localStorage.getItem('fintrack-theme') === 'dark');
+      setMinimalNumberMotion(localStorage.getItem(numberMotionKey) === '1');
+    } catch { /* use the default appearance */ }
     (async () => {
       try {
         if (!startOnLogin) {
@@ -270,6 +290,10 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
     try { if (ready) localStorage.setItem('fintrack-theme', dark ? 'dark' : 'light'); } catch { /* the current theme still applies */ }
   }, [dark, ready]);
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(null), 3500); return () => clearTimeout(timer); }, [toast]);
+  const updateNumberMotion = (minimal: boolean) => {
+    setMinimalNumberMotion(minimal);
+    try { localStorage.setItem(numberMotionKey, minimal ? '1' : '0'); } catch { /* keep the preference for this visit */ }
+  };
   const setTab = (next: Tab, replacing = false) => {
     if (next !== tab) {
       if (!replacing) tabTrail.current.push(tab);
@@ -486,7 +510,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
   }} onLocal={enterLocalMode} />;
   return <>
   {checkingSession && <div className="loading-screen" role="status">Memeriksa sesi akun…</div>}
-  <div className="app-shell" data-scrolled={scrolled || undefined} style={checkingSession ? { display: 'none' } : undefined}>
+  <div className="app-shell" data-scrolled={scrolled || undefined} data-minimal-number-motion={minimalNumberMotion || undefined} style={checkingSession ? { display: 'none' } : undefined}>
     <div className="main-column">
       <header className="topbar"><div className="topbar-left"><MotionButton className="topbar-brand" onClick={() => setTab('dashboard')} aria-label="FinTrack, buka dasbor"><span className="logo-mark"><TrendingUp size={20} strokeWidth={2.4} aria-hidden="true" /></span>FinTrack</MotionButton><span className="topbar-divider" aria-hidden="true" /><span className="topbar-title">{nav.find(n => n.id === tab)?.label}</span>{saving && <span className="status-pill blue" role="status">Menyimpan…</span>}</div><div className="topbar-actions"><MonthPicker period={period} onChange={setPeriod} /><MotionButton className="icon-button" aria-label={dark ? 'Aktifkan tema terang' : 'Aktifkan tema gelap'} onClick={() => setDark(!dark)}>{dark ? <Sun size={19} /> : <Moon size={19} />}</MotionButton><MotionButton className="icon-button notification" aria-label="Lihat anggaran" onClick={() => setTab('budgets')}><Bell size={19} />{budgetsForMonth(data, period).some(({ budget, range }) => budgetSpent(data, budget, range) >= budget.limit * .8) && <i />}</MotionButton><a className="icon-button topbar-help" href="https://github.com/Reliaaaa/FinTrack-Web#readme" target="_blank" rel="noreferrer" aria-label="Lihat panduan"><CircleHelp size={19} aria-hidden="true" /></a><MotionButton className="avatar header-avatar" type="button" onClick={() => setTab('settings')} aria-label="Buka pengaturan">{profilePhoto ? <img src={profilePhoto} alt="" /> : data.name.charAt(0).toUpperCase()}</MotionButton>{serverMode && <MotionButton type="button" className="button header-logout" aria-label="Keluar" onClick={() => setConfirmLogout(true)}><Power size={18} aria-hidden="true" /> Keluar</MotionButton>}</div></header>
       <main className="content" onTouchStart={startSwipe} onTouchEnd={endSwipe} onTouchCancel={() => { swipeStart.current = null; }}>
@@ -496,7 +520,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
           <a href="/login"><RollingLabel>Masuk / Daftar</RollingLabel> <ArrowRight size={14} /></a>
         </div>}
         {serverMode && conflict && <div className="demo-banner" role="alert"><ShieldCheck size={17} /><span><strong>Konflik data.</strong> Perubahan lokal Anda tersimpan sebagai draf di browser. Unduh salinannya sebelum memakai data server terbaru.</span><MotionButton onClick={saveConflictDraft}>Unduh draf <Download size={14} /></MotionButton><MotionButton onClick={loadLatest}>Muat data terbaru <ArrowRight size={14} /></MotionButton></div>}
-        <div className="section-view" key={tab}>
+        <div className="section-view" ref={sectionView} key={tab}>
           {tab === 'dashboard' && <Dashboard data={data} current={current} categories={categories} trend={trend} period={period} open={openEditor} go={setTab} goldPricePerGramIdr={goldQuote?.pricePerGramIdr} />}
           {tab === 'transactions' && <Transactions searchRef={transactionSearch} data={data} entries={data.entries} open={openEditor} remove={deleteEntry} />}
           {tab === 'wallets' && <Wallets data={data} open={openEditor} remove={deleteWallet} commit={commit} />}
@@ -517,8 +541,9 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
           {tab === 'budgets' && <Budgets data={data} period={period} open={openEditor} commit={commit} />}
           {tab === 'recurring' && <RecurringPage data={data} open={openEditor} commit={commit} serverMode={serverMode} />}
           {tab === 'reports' && <Reports data={data} period={period} range={reportRange} entries={reportEntries} onRangeChange={setReportRange} onExportError={() => showToast('Gagal menyiapkan file Excel. Coba lagi.')} />}
-          {tab === 'settings' && <SettingsPage data={data} dark={dark} setDark={setDark} commit={commit} serverMode={serverMode} saving={saving} conflict={conflict} onRestore={restoreBackup} onLogout={() => setConfirmLogout(true)} />}
-          {tab === 'settings' && serverMode && <AccountSettings key={displayedAccount} accountId={displayedAccount}
+          {tab === 'settings' && <SettingsPage data={data} dark={dark} setDark={setDark} commit={commit} serverMode={serverMode} saving={saving} conflict={conflict} onRestore={restoreBackup} onLogout={() => setConfirmLogout(true)}
+            minimalNumberMotion={minimalNumberMotion} onNumberMotionChange={updateNumberMotion}
+            accountSettings={serverMode && <AccountSettings key={displayedAccount} accountId={displayedAccount}
             photo={profilePhoto} saving={saving}
             onPhoto={image => { if (accountRef.current === displayedAccount) setProfilePhoto(image); }}
             onDeleted={() => {
@@ -526,7 +551,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
               try { sessionStorage.removeItem(draftKey(displayedAccount)); } catch { /* still close the session */ }
               hideAccount('Akun dan data yang tersimpan telah dihapus.');
               signalSessionChange();
-            }} />}
+            }} />} />}
         </div>
       </main>
     </div>
@@ -550,38 +575,9 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
 function PageHeading({ eyebrow, title, description, action }: { eyebrow: string; title: string; description?: string; action?: React.ReactNode }) { return <div className="page-heading"><div><span className="eyebrow">{eyebrow}</span><h1>{title}</h1>{description && <p>{description}</p>}</div>{action && <div className="heading-actions">{action}</div>}</div>; }
 function SectionHeading({ title, subtitle, action }: { title: string; subtitle?: string; action?: React.ReactNode }) { return <div className="section-heading"><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>{action}</div>; }
 function Empty({ title, detail, action }: { title: string; detail: string; action?: React.ReactNode }) { return <div className="empty-state"><span className="empty-icon"><FileText size={24} /></span><h3>{title}</h3><p>{detail}</p>{action}</div>; }
-function BudgetBar({ spent, limit }: { spent: number; limit: number }) { const percent = limit ? Math.round(spent / limit * 100) : 0; return <><div className="progress-track" role="progressbar" aria-valuenow={spent} aria-valuemin={0} aria-valuemax={limit} aria-label="Penggunaan anggaran"><span className={percent >= 100 ? 'danger' : percent >= 80 ? 'warning' : ''} style={{ width: `${Math.min(100, percent)}%` }} /></div><div className="progress-label"><span>Terpakai {rupiah(spent)}</span><span>dari {rupiah(limit)}</span></div></>; }
+function BudgetBar({ spent, limit }: { spent: number; limit: number }) { const percent = limit ? Math.round(spent / limit * 100) : 0; return <><div className="progress-track" role="progressbar" aria-valuenow={spent} aria-valuemin={0} aria-valuemax={limit} aria-label="Penggunaan anggaran"><span className={percent >= 100 ? 'danger' : percent >= 80 ? 'warning' : ''} style={{ width: `${Math.min(100, percent)}%` }} /></div><div className="progress-label"><span>Terpakai <NumberMotion>{rupiah(spent)}</NumberMotion></span><span>dari <NumberMotion>{rupiah(limit)}</NumberMotion></span></div></>; }
 function EntrySymbol({ type }: { type: EntryType }) { return <span className={`entry-symbol ${type}`}>{type === 'income' ? <ArrowDownLeft size={18} /> : type === 'transfer' ? <ArrowLeftRight size={17} /> : <ArrowUpRight size={18} />}</span>; }
 function ChartTip({ active, payload, label }: { active?: boolean; payload?: { name: string; value: number; color: string }[]; label?: string }) { if (!active || !payload?.length) return null; return <div className="chart-tip"><strong>{label}</strong>{payload.map(p => <div key={p.name}><span style={{ background: p.color }} />{p.name}: {rupiah(p.value)}</div>)}</div>; }
-
-function DashboardAmount({ value, className }: { value: number | null; className: string }) {
-  const display = useRef<HTMLElement>(null);
-  const formatted = value === null ? '—' : rupiah(value);
-  const animate = value !== null && value !== 0;
-
-  useEffect(() => {
-    const element = display.current;
-    if (!element || !animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-
-    const scramble = () => {
-      element.dataset.scramble = formatted.replace(/\d/g, () => String(Math.floor(Math.random() * 10)));
-    };
-
-    scramble();
-    const frames = window.setInterval(scramble, 44);
-    const finish = () => {
-      window.clearInterval(frames);
-      delete element.dataset.scramble;
-    };
-    const end = window.setTimeout(finish, 220);
-    return () => {
-      window.clearTimeout(end);
-      finish();
-    };
-  }, [animate, formatted]);
-
-  return <strong ref={display} className={`dashboard-amount ${className}`}><span>{formatted}</span></strong>;
-}
 
 function DashboardCard({ label, value, icon: Icon, detail, primary, tone }: {
   label: string;
@@ -593,7 +589,7 @@ function DashboardCard({ label, value, icon: Icon, detail, primary, tone }: {
 }) {
   return <div className={primary ? 'card kpi-card kpi-primary' : 'card kpi-card'} data-tone={tone}>
     <div className="kpi-head"><span>{label}</span><span className="kpi-icon"><Icon size={19} aria-hidden="true" /></span></div>
-    <DashboardAmount className="kpi-value" value={value} />
+    <NumberMotion as="strong" className="kpi-value">{value === null ? '—' : rupiah(value)}</NumberMotion>
     <p className="kpi-caption">{detail}</p>
   </div>;
 }
@@ -656,7 +652,7 @@ function Dashboard({ data, current, categories, trend, period, open, go, goldPri
       <div className="card kpi-card digital-money-card">
         <div className="digital-money-summary">
           <div className="kpi-head"><span>Uang Digital</span><span className="kpi-icon"><Smartphone size={19} aria-hidden="true" /></span></div>
-          <DashboardAmount className="digital-money-total" value={current.digitalBalance} />
+          <NumberMotion as="strong" className="digital-money-total">{rupiah(current.digitalBalance)}</NumberMotion>
           <p className="kpi-caption">Total saldo rekening bank dan e-wallet</p>
         </div>
         <div className="digital-money-details">
@@ -665,9 +661,9 @@ function Dashboard({ data, current, categories, trend, period, open, go, goldPri
             {digitalWallets.map(({ wallet, balance }) => {
               const percent = current.digitalBalance > 0 ? Math.max(0, balance / current.digitalBalance * 100) : 0;
               return <div className="digital-wallet-row" key={wallet.id}>
-                <div className="digital-wallet-label"><strong>{wallet.name}</strong><span>{percent.toFixed(0)}%</span></div>
+                <div className="digital-wallet-label"><strong>{wallet.name}</strong><span><NumberMotion>{`${percent.toFixed(0)}%`}</NumberMotion></span></div>
                 <div className="progress-track" role="progressbar" aria-label={`Kontribusi ${wallet.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, percent)}><span style={{ width: `${Math.min(100, percent)}%`, background: wallet.color }} /></div>
-                <small>{rupiah(balance)}</small>
+                <small><NumberMotion>{rupiah(balance)}</NumberMotion></small>
               </div>;
             })}
           </div> : <p className="digital-wallet-empty">Belum ada rekening bank atau e-wallet.</p>}
@@ -682,7 +678,7 @@ function Dashboard({ data, current, categories, trend, period, open, go, goldPri
               {recent.map(entry => <div className="recent-row" key={entry.id}>
                 <EntrySymbol type={entry.type} />
                 <div className="recent-details"><strong>{entry.title}</strong><span>{entry.category} · {dateLabel(entry.date)}</span></div>
-                <strong className={`amount ${entry.type}`}>{transactionAmount(entry)}</strong>
+                <strong className={`amount ${entry.type}`}><NumberMotion>{transactionAmount(entry)}</NumberMotion></strong>
               </div>)}
             </div> : <Empty title="Belum ada transaksi" detail="Pilih Catat Transaksi untuk mulai." />}
           </div>
@@ -692,11 +688,11 @@ function Dashboard({ data, current, categories, trend, period, open, go, goldPri
               {savingsWallets.slice(0, 2).map(({ wallet, balance }) => <div className="budget-mini" key={wallet.id}>
                 <div className="budget-title">
                   <span>{wallet.name}</span>
-                  <strong className={wallet.goal && balance >= wallet.goal ? 'green-text' : undefined}>{wallet.investmentAsset === 'gold' ? goldGrams(goldHoldingGrams(data, wallet.id)) : wallet.goal ? `${Math.round(Math.min(balance, wallet.goal) / wallet.goal * 100)}%` : rupiah(balance)}</strong>
+                  <strong className={wallet.goal && balance >= wallet.goal ? 'green-text' : undefined}><NumberMotion>{wallet.investmentAsset === 'gold' ? goldGrams(goldHoldingGrams(data, wallet.id)) : wallet.goal ? `${Math.round(Math.min(balance, wallet.goal) / wallet.goal * 100)}%` : rupiah(balance)}</NumberMotion></strong>
                 </div>
                 {wallet.investmentAsset === 'gold' && !goldPricePerGramIdr
                   ? <p className="small-note">Estimasi nilai belum tersedia</p>
-                  : wallet.goal ? <GoalBar balance={balance} goal={wallet.goal} /> : <p className="small-note">{wallet.investmentAsset === 'gold' ? `Estimasi ${rupiah(balance)}` : 'Belum ada goal untuk simpanan ini.'}</p>}
+                  : wallet.goal ? <GoalBar balance={balance} goal={wallet.goal} /> : <p className="small-note">{wallet.investmentAsset === 'gold' ? <>Estimasi <NumberMotion>{rupiah(balance)}</NumberMotion></> : 'Belum ada goal untuk simpanan ini.'}</p>}
               </div>)}
             </div> : <Empty title="Belum ada simpanan" detail="Buat simpanan untuk dana darurat atau tujuan lain." action={<MotionButton className="button button-dark" onClick={() => open({ kind: 'wallet', investment: true })}>Buat simpanan</MotionButton>} />}
           </div>
@@ -710,12 +706,12 @@ function Dashboard({ data, current, categories, trend, period, open, go, goldPri
         {visibleCategories.length ? <div className="donut-layout">
           <div className="donut-wrap">
             <div key={periodKey} className="donut-ring" aria-hidden="true" style={{ background: 'conic-gradient(' + segments.join(',') + ')' }} />
-            <div className="donut-center"><span>Total belanja</span><strong>{compact(current.expense)}</strong></div>
+            <div className="donut-center"><span>Total belanja</span><strong><NumberMotion>{compact(current.expense)}</NumberMotion></strong></div>
           </div>
           <div className="category-legend">
             {visibleCategories.map((item, index) => <div key={item.name}>
               <span><i style={{ background: chartColors[index] }} /><span title={item.name}>{item.name}</span></span>
-              <strong>{rupiah(item.value)}</strong>
+              <strong><NumberMotion>{rupiah(item.value)}</NumberMotion></strong>
             </div>)}
           </div>
         </div> : <Empty title="Belum ada pengeluaran" detail="Kategori akan muncul setelah Anda mencatat pengeluaran." />}
@@ -745,7 +741,7 @@ function Dashboard({ data, current, categories, trend, period, open, go, goldPri
           {upcoming.map(item => <div className="recent-row" key={item.id}>
             <span className="bill-icon"><CalendarDays size={15} /></span>
             <div className="recent-details"><strong>{item.title}</strong><span>{dateLabel(item.nextDate)} · {data.wallets.find(wallet => wallet.id === item.walletId)?.name || 'Dompet tidak tersedia'}</span></div>
-            <strong className="amount">{rupiah(item.amount)}</strong>
+            <strong className="amount"><NumberMotion>{rupiah(item.amount)}</NumberMotion></strong>
           </div>)}
         </div> : <Empty title="Belum ada tagihan terjadwal" detail="Tambahkan jadwal untuk melihat tagihan berikutnya." />}
       </div>
@@ -905,13 +901,13 @@ function Transactions({ data, entries, open, remove, searchRef }: {
   const filtered = useMemo(() => entries.filter(e => (type === 'all' || e.type === type) && (wallet === 'all' || e.walletId === wallet || (e.type === 'transfer' && (e.targetWalletId === wallet || e.goldSourceWalletId === wallet))) && (categoryFilter === 'all' || e.category === categoryFilter) && (!startDate || e.date >= startDate) && (!endDate || e.date <= endDate) && `${e.title} ${e.category} ${e.note || ''} ${e.goldMovement ? goldGrams(e.investmentGrams ?? 0) : e.amount}`.toLowerCase().includes(searchTerm)).sort((a, b) => b.date.localeCompare(a.date)), [entries, type, wallet, categoryFilter, startDate, endDate, searchTerm]);
   const pages = Math.max(1, Math.ceil(filtered.length / 10));
   const visible = filtered.slice((Math.min(page, pages) - 1) * 10, Math.min(page, pages) * 10);
-  return <><PageHeading eyebrow="BUKU BESAR" title="Semua Transaksi" description="Cari, saring, dan kelola catatan transaksi Anda." action={<MotionButton className="button button-dark transaction-action" onClick={() => open({ kind: 'transaction' })}><Plus size={18} /> Catat Transaksi</MotionButton>} /><div className="card filter-card"><div className="field-search"><Search size={18} /><input ref={searchRef} aria-label="Cari transaksi" placeholder="Cari transaksi, kategori, nominal..." value={query} onChange={e => { setQuery(e.target.value); setPage(1); }} /></div><MotionButton className="button button-outline filter-export" onClick={() => downloadCsv(data, filtered)}><Download size={16} /> CSV</MotionButton><TransactionFilterPanel data={data} wallet={wallet} setWallet={value => { setWallet(value); setPage(1); }} type={type} setType={value => { setType(value); setPage(1); }} categoryFilter={categoryFilter} setCategoryFilter={value => { setCategoryFilter(value); setPage(1); }} startDate={startDate} setStartDate={value => { setStartDate(value); setPage(1); }} endDate={endDate} setEndDate={value => { setEndDate(value); setPage(1); }} entries={entries} /></div><div className="card table-card"><div className="table-top"><div><h2>Riwayat Transaksi</h2><p>{filtered.length} transaksi ditemukan</p></div><span className="subtle-badge">Terbaru dulu</span></div>{visible.length ? <><div className="table-scroll"><table><thead><tr><th>TANGGAL</th><th>TRANSAKSI</th><th>KATEGORI</th><th>DOMPET</th><th className="align-right">NOMINAL</th><th className="align-right">AKSI</th></tr></thead><tbody>{visible.map(entry => <tr key={entry.id}><td className="muted-cell">{dateLabel(entry.date)}</td><td><div className="table-title"><EntrySymbol type={entry.type} /><span><strong>{entry.title}</strong><small>{entry.note || (entry.goldMovement === 'deposit' ? `Sumber: ${data.wallets.find(w => w.id === entry.goldSourceWalletId)?.name || 'tanpa sumber'}` : entry.goldMovement ? 'Tabungan emas' : entry.type === 'transfer' ? `Ke ${data.wallets.find(w => w.id === entry.targetWalletId)?.name || 'dompet lain'}` : entry.type === 'income' ? 'Pemasukan' : 'Pengeluaran')}</small></span></div></td><td><span className="category-badge"><i style={{ background: categoryColors[entry.category] || '#94a3b8' }} />{entry.category}</span></td><td className="muted-cell">{data.wallets.find(w => w.id === entry.walletId)?.name || 'Dompet dihapus'}</td><td className={`align-right amount ${entry.type}`}>{transactionAmount(entry)}</td><td className="align-right"><MotionButton className="row-action" onClick={() => open({ kind: 'transaction', item: entry })} aria-label={`Ubah ${entry.title}`}>Ubah</MotionButton><MotionButton className="row-action delete" onClick={() => remove(entry)} aria-label={`Hapus ${entry.title}`}><Trash2 size={16} /></MotionButton></td></tr>)}</tbody></table></div><div className="table-bottom"><span>Menampilkan {visible.length} dari {filtered.length} transaksi</span><div><MotionButton disabled={page <= 1} onClick={() => setPage(page - 1)}>Sebelumnya</MotionButton><span>{Math.min(page, pages)} / {pages}</span><MotionButton disabled={page >= pages} onClick={() => setPage(page + 1)}>Berikutnya</MotionButton></div></div></> : <Empty title="Tidak ada transaksi" detail="Coba ubah filter atau catat transaksi baru." action={<MotionButton className="button button-dark transaction-action" onClick={() => open({ kind: 'transaction' })}>Catat transaksi</MotionButton>} />}</div></>;
+  return <><PageHeading eyebrow="BUKU BESAR" title="Semua Transaksi" description="Cari, saring, dan kelola catatan transaksi Anda." action={<MotionButton className="button button-dark transaction-action" onClick={() => open({ kind: 'transaction' })}><Plus size={18} /> Catat Transaksi</MotionButton>} /><div className="card filter-card"><div className="field-search"><Search size={18} /><input ref={searchRef} aria-label="Cari transaksi" placeholder="Cari transaksi, kategori, nominal..." value={query} onChange={e => { setQuery(e.target.value); setPage(1); }} /></div><MotionButton className="button button-outline filter-export" onClick={() => downloadCsv(data, filtered)}><Download size={16} /> CSV</MotionButton><TransactionFilterPanel data={data} wallet={wallet} setWallet={value => { setWallet(value); setPage(1); }} type={type} setType={value => { setType(value); setPage(1); }} categoryFilter={categoryFilter} setCategoryFilter={value => { setCategoryFilter(value); setPage(1); }} startDate={startDate} setStartDate={value => { setStartDate(value); setPage(1); }} endDate={endDate} setEndDate={value => { setEndDate(value); setPage(1); }} entries={entries} /></div><div className="card table-card"><div className="table-top"><div><h2>Riwayat Transaksi</h2><p>{filtered.length} transaksi ditemukan</p></div><span className="subtle-badge">Terbaru dulu</span></div>{visible.length ? <><div className="table-scroll"><table><thead><tr><th>TANGGAL</th><th>TRANSAKSI</th><th>KATEGORI</th><th>DOMPET</th><th className="align-right">NOMINAL</th><th className="align-right">AKSI</th></tr></thead><tbody>{visible.map(entry => <tr key={entry.id}><td className="muted-cell">{dateLabel(entry.date)}</td><td><div className="table-title"><EntrySymbol type={entry.type} /><span><strong>{entry.title}</strong><small>{entry.note || (entry.goldMovement === 'deposit' ? `Sumber: ${data.wallets.find(w => w.id === entry.goldSourceWalletId)?.name || 'tanpa sumber'}` : entry.goldMovement ? 'Tabungan emas' : entry.type === 'transfer' ? `Ke ${data.wallets.find(w => w.id === entry.targetWalletId)?.name || 'dompet lain'}` : entry.type === 'income' ? 'Pemasukan' : 'Pengeluaran')}</small></span></div></td><td><span className="category-badge"><i style={{ background: categoryColors[entry.category] || '#94a3b8' }} />{entry.category}</span></td><td className="muted-cell">{data.wallets.find(w => w.id === entry.walletId)?.name || 'Dompet dihapus'}</td><td className={`align-right amount ${entry.type}`}><NumberMotion>{transactionAmount(entry)}</NumberMotion></td><td className="align-right"><MotionButton className="row-action" onClick={() => open({ kind: 'transaction', item: entry })} aria-label={`Ubah ${entry.title}`}>Ubah</MotionButton><MotionButton className="row-action delete" onClick={() => remove(entry)} aria-label={`Hapus ${entry.title}`}><Trash2 size={16} /></MotionButton></td></tr>)}</tbody></table></div><div className="table-bottom"><span>Menampilkan {visible.length} dari {filtered.length} transaksi</span><div><MotionButton disabled={page <= 1} onClick={() => setPage(page - 1)}>Sebelumnya</MotionButton><span>{Math.min(page, pages)} / {pages}</span><MotionButton disabled={page >= pages} onClick={() => setPage(page + 1)}>Berikutnya</MotionButton></div></div></> : <Empty title="Tidak ada transaksi" detail="Coba ubah filter atau catat transaksi baru." action={<MotionButton className="button button-dark transaction-action" onClick={() => open({ kind: 'transaction' })}>Catat transaksi</MotionButton>} />}</div></>;
 }
 
 function Wallets({ data, open, remove, commit }: { data: FinanceData; open: (editor: Editor) => void; remove: (wallet: Wallet) => void; commit: (next: FinanceData, message: string) => void }) {
   const wallets = data.wallets.filter(w => w.type !== 'investment');
   const active = wallets.filter(w => !w.archived);
-  return <><PageHeading eyebrow="SUMBER DANA" title="Dompet & Akun" description="Semua saldo Anda, tersusun dalam satu tempat." action={<MotionButton className="button button-dark" onClick={() => open({ kind: 'wallet' })}><Plus size={18} /> Tambah Dompet</MotionButton>} /><div className="wallet-summary card"><div><span>Total saldo gabungan</span><strong>{rupiah(active.reduce((a, w) => a + walletBalance(data, w.id), 0))}</strong><small>Dari {active.length} dompet aktif</small></div><div className="wallet-summary-icon"><WalletIcon size={29} /></div></div><div className="wallet-grid">{active.map((wallet, index) => <div className={`wallet-card card ${index === 0 ? 'featured' : ''}`} key={wallet.id}><div className="wallet-card-top"><span className="wallet-card-icon" style={{ color: wallet.color }}><CreditCard size={21} /></span><span className="wallet-type">{wallet.type === 'bank' ? 'REKENING BANK' : wallet.type === 'ewallet' ? 'E-WALLET' : wallet.type === 'credit' ? 'KARTU KREDIT' : 'TUNAI'}</span></div><div><h2>{wallet.name}</h2><span>Saldo saat ini</span><strong>{rupiah(walletBalance(data, wallet.id))}</strong></div><div className="wallet-card-actions"><MotionButton onClick={() => open({ kind: 'wallet', item: wallet })}>Ubah</MotionButton><MotionButton onClick={() => commit({ ...data, wallets: data.wallets.map(w => w.id === wallet.id ? { ...w, archived: true } : w) }, 'Dompet diarsipkan')}>Arsipkan</MotionButton><MotionButton className="delete" onClick={() => remove(wallet)}>Hapus</MotionButton></div></div>)}<MotionButton className="add-wallet-card" onClick={() => open({ kind: 'wallet' })}><span><Plus size={24} /></span><strong><RollingLabel>Tambah Dompet Baru</RollingLabel></strong><small>Pisahkan dana sesuai kebutuhan</small></MotionButton></div>{wallets.some(w => w.archived) && <div className="archived-section"><h2>Dompet diarsipkan</h2>{wallets.filter(w => w.archived).map(w => <div className="archived-row" key={w.id}><span>{w.name}</span><MotionButton onClick={() => commit({ ...data, wallets: data.wallets.map(x => x.id === w.id ? { ...x, archived: false } : x) }, 'Dompet diaktifkan')}>Aktifkan kembali</MotionButton></div>)}</div>}</>;
+  return <><PageHeading eyebrow="SUMBER DANA" title="Dompet & Akun" description="Semua saldo Anda, tersusun dalam satu tempat." action={<MotionButton className="button button-dark" onClick={() => open({ kind: 'wallet' })}><Plus size={18} /> Tambah Dompet</MotionButton>} /><div className="wallet-summary card"><div><span>Total saldo gabungan</span><strong><NumberMotion>{rupiah(active.reduce((a, w) => a + walletBalance(data, w.id), 0))}</NumberMotion></strong><small>Dari {active.length} dompet aktif</small></div><div className="wallet-summary-icon"><WalletIcon size={29} /></div></div><div className="wallet-grid">{active.map((wallet, index) => <div className={`wallet-card card ${index === 0 ? 'featured' : ''}`} key={wallet.id}><div className="wallet-card-top"><span className="wallet-card-icon" style={{ color: wallet.color }}><CreditCard size={21} /></span><span className="wallet-type">{wallet.type === 'bank' ? 'REKENING BANK' : wallet.type === 'ewallet' ? 'E-WALLET' : wallet.type === 'credit' ? 'KARTU KREDIT' : 'TUNAI'}</span></div><div><h2>{wallet.name}</h2><span>Saldo saat ini</span><strong><NumberMotion>{rupiah(walletBalance(data, wallet.id))}</NumberMotion></strong></div><div className="wallet-card-actions"><MotionButton onClick={() => open({ kind: 'wallet', item: wallet })}>Ubah</MotionButton><MotionButton onClick={() => commit({ ...data, wallets: data.wallets.map(w => w.id === wallet.id ? { ...w, archived: true } : w) }, 'Dompet diarsipkan')}>Arsipkan</MotionButton><MotionButton className="delete" onClick={() => remove(wallet)}>Hapus</MotionButton></div></div>)}<MotionButton className="add-wallet-card" onClick={() => open({ kind: 'wallet' })}><span><Plus size={24} /></span><strong><RollingLabel>Tambah Dompet Baru</RollingLabel></strong><small>Pisahkan dana sesuai kebutuhan</small></MotionButton></div>{wallets.some(w => w.archived) && <div className="archived-section"><h2>Dompet diarsipkan</h2>{wallets.filter(w => w.archived).map(w => <div className="archived-row" key={w.id}><span>{w.name}</span><MotionButton onClick={() => commit({ ...data, wallets: data.wallets.map(x => x.id === w.id ? { ...x, archived: false } : x) }, 'Dompet diaktifkan')}>Aktifkan kembali</MotionButton></div>)}</div>}</>;
 }
 
 function Budgets({ data, period, open, commit }: { data: FinanceData; period: Date; open: (editor: Editor) => void; commit: (next: FinanceData, message: string) => void }) {
@@ -926,9 +922,9 @@ function Budgets({ data, period, open, commit }: { data: FinanceData; period: Da
       action={<MotionButton className="button button-dark" onClick={() => open({ kind: 'budget' })}><Plus size={18} /> Atur Anggaran</MotionButton>}
     />
     <div className="budget-summary card">
-      <div><span>Total dianggarkan</span><strong>{rupiah(budgetLimit)}</strong></div>
-      <div><span>Total terpakai</span><strong>{rupiah(spending)}</strong></div>
-      <div><span>Sisa tersedia</span><strong className={budgetRemaining < 0 ? 'danger-text' : 'green-text'}>{rupiah(budgetRemaining)}</strong></div>
+      <div><span>Total dianggarkan</span><strong><NumberMotion>{rupiah(budgetLimit)}</NumberMotion></strong></div>
+      <div><span>Total terpakai</span><strong><NumberMotion>{rupiah(spending)}</NumberMotion></strong></div>
+      <div><span>Sisa tersedia</span><strong className={budgetRemaining < 0 ? 'danger-text' : 'green-text'}><NumberMotion>{rupiah(budgetRemaining)}</NumberMotion></strong></div>
       <div className="budget-summary-progress"><BudgetBar spent={spending} limit={budgetLimit} /></div>
     </div>
     {budgets.length ? <div className="budget-grid">{budgets.map(({ budget, range }) => {
@@ -944,7 +940,7 @@ function Budgets({ data, period, open, commit }: { data: FinanceData; period: Da
         <h2 className="budget-name">{name}</h2>
         {budget.title && <small className="budget-category">{budget.category}</small>}
         <small className="budget-range">{budgetRangeLabel(budget, range)}</small>
-        <div className="budget-figures"><strong>{rupiah(spent)}</strong><span> / {rupiah(budget.limit)}</span></div>
+        <div className="budget-figures"><strong><NumberMotion>{rupiah(spent)}</NumberMotion></strong><span> / <NumberMotion>{rupiah(budget.limit)}</NumberMotion></span></div>
         <BudgetBar spent={spent} limit={budget.limit} />
         <div className="budget-card-footer">
           <span>{percent}% digunakan</span>
@@ -975,8 +971,8 @@ function RecurringPage({ data, open, commit, serverMode }: { data: FinanceData; 
   return <>
     <PageHeading eyebrow="OTOMATISASI" title="Tagihan Berulang" description="Pantau pemasukan dan tagihan yang datang secara rutin." action={<MotionButton className="button button-dark" onClick={() => open({ kind: 'recurring' })}><Plus size={18} /> Buat Jadwal</MotionButton>} />
     <div className="recurring-stats">
-      <div className="card"><span>Tagihan rutin</span><strong>{rupiah(expense)}</strong><small>Per siklus jadwal aktif</small></div>
-      <div className="card"><span>Pemasukan terjadwal</span><strong>{rupiah(income)}</strong><small>Per siklus jadwal aktif</small></div>
+      <div className="card"><span>Tagihan rutin</span><strong><NumberMotion>{rupiah(expense)}</NumberMotion></strong><small>Per siklus jadwal aktif</small></div>
+      <div className="card"><span>Pemasukan terjadwal</span><strong><NumberMotion>{rupiah(income)}</NumberMotion></strong><small>Per siklus jadwal aktif</small></div>
       <div className="card"><span>Jadwal berikutnya</span><strong className="date-stat">{upcoming ? dateLabel(upcoming.nextDate) : '—'}</strong><small>{upcoming?.title || 'Belum ada jadwal aktif'}</small></div>
     </div>
     <div className="card table-card">
@@ -992,7 +988,7 @@ function RecurringPage({ data, open, commit, serverMode }: { data: FinanceData; 
         <div className="schedule-list">{visible.map(item => <div className="schedule-row" key={item.id}>
           <EntrySymbol type={item.type} />
           <div className="schedule-details"><strong>{item.title}</strong><span>{item.frequency === 'weekly' ? 'Mingguan' : item.frequency === 'yearly' ? 'Tahunan' : 'Bulanan'} · {data.wallets.find(w => w.id === item.walletId)?.name || 'Dompet'} · Berikutnya {dateLabel(item.nextDate)}</span></div>
-          <strong className={`amount ${item.type}`}>{item.type === 'income' ? '+' : '-'}{rupiah(item.amount)}</strong>
+          <strong className={`amount ${item.type}`}>{item.type === 'income' ? '+' : '-'}<NumberMotion>{rupiah(item.amount)}</NumberMotion></strong>
           <label className="switch" aria-label={`${item.active ? 'Jeda' : 'Aktifkan'} ${item.title}`}><input type="checkbox" checked={item.active} onChange={e => commit({ ...data, recurring: data.recurring.map(r => r.id === item.id ? { ...r, active: e.target.checked } : r) }, e.target.checked ? 'Jadwal diaktifkan' : 'Jadwal dijeda')} /><span /></label>
           <div className="schedule-actions">
             <MotionButton onClick={() => downloadIcs(item)} title="Unduh kalender" aria-label={`Unduh jadwal ${item.title} ke kalender`}><CalendarDays size={17} /></MotionButton>
@@ -1038,7 +1034,7 @@ function Reports({ data, period, range, entries, onRangeChange, onExportError }:
       <div key={category.name}>
         <div className="category-report-name">
           <span><i style={{ background: color }} />{category.name}</span>
-          <strong>{rupiah(category.value)}</strong>
+          <strong><NumberMotion>{rupiah(category.value)}</NumberMotion></strong>
         </div>
         <div className="mini-bars">
           <span style={{ width: `${Math.min(100, category.value / categoryScale * 100)}%`, background: color }} />
@@ -1096,9 +1092,9 @@ function Reports({ data, period, range, entries, onRangeChange, onExportError }:
       {!validRange && <p className="report-range-error" role="alert">Tanggal mulai harus lebih awal atau sama dengan tanggal akhir.</p>}
       <div className="report-period-caption">Periode laporan: <strong>{periodLabel}</strong> · {validRange ? `${days} hari · ${entries.length} transaksi` : 'Periksa kembali tanggal yang dipilih'}</div>
       <div className="report-stats">
-        <div className="card"><span>Rata-rata pemasukan / bulan</span><strong>{rupiah(averageIncome)}</strong></div>
-        <div className="card"><span>Rata-rata pengeluaran / bulan</span><strong>{rupiah(averageExpense)}</strong></div>
-        <div className="card"><span>Rasio tabungan periode ini</span><strong>{savingsRate}%</strong></div>
+        <div className="card"><span>Rata-rata pemasukan / bulan</span><strong><NumberMotion>{rupiah(averageIncome)}</NumberMotion></strong></div>
+        <div className="card"><span>Rata-rata pengeluaran / bulan</span><strong><NumberMotion>{rupiah(averageExpense)}</NumberMotion></strong></div>
+        <div className="card"><span>Rasio tabungan periode ini</span><strong><NumberMotion>{`${savingsRate}%`}</NumberMotion></strong></div>
       </div>
       <div className="card chart-card report-chart">
         <SectionHeading title="Pergerakan Arus Kas" subtitle={`${cashflowLabel} · ${periodLabel}`} />
@@ -1122,7 +1118,7 @@ function Reports({ data, period, range, entries, onRangeChange, onExportError }:
           <div className="category-report-list">
             {categoryRows.length ? categoryRows : <Empty title="Belum ada data" detail="Catat pengeluaran untuk melihat analitik." />}
           </div>
-          <p className="small-note">Total pengeluaran periode sebelumnya: {rupiah(previousExpense)}</p>
+          <p className="small-note">Total pengeluaran periode sebelumnya: <NumberMotion>{rupiah(previousExpense)}</NumberMotion></p>
         </div>
         <div className="card padded-card">
           <SectionHeading title="Pengeluaran Terbesar" subtitle={`Lima transaksi teratas · ${periodLabel}`} />
@@ -1131,7 +1127,7 @@ function Reports({ data, period, range, entries, onRangeChange, onExportError }:
               <div key={entry.id}>
                 <span className="rank">{String(index + 1).padStart(2, '0')}</span>
                 <div><strong>{entry.title}</strong><small>{entry.category} · {dateLabel(entry.date)}</small></div>
-                <strong>{rupiah(entry.amount)}</strong>
+                <strong><NumberMotion>{rupiah(entry.amount)}</NumberMotion></strong>
               </div>
             ))}
             {!top.length && <Empty title="Belum ada pengeluaran" detail="Tidak ada transaksi pengeluaran pada periode ini." />}
@@ -1141,11 +1137,11 @@ function Reports({ data, period, range, entries, onRangeChange, onExportError }:
     </>
   );
 }
-function SettingsPage({ data, dark, setDark, commit, serverMode, saving, conflict, onRestore, onLogout }: { data: FinanceData; dark: boolean; setDark: (next: boolean) => void; commit: (next: FinanceData, message: string) => void; serverMode: boolean; saving: boolean; conflict: boolean; onRestore: (data: FinanceData, theme: 'light' | 'dark') => Promise<boolean>; onLogout: () => void }) {
+function SettingsPage({ data, dark, setDark, commit, serverMode, saving, conflict, onRestore, onLogout, minimalNumberMotion, onNumberMotionChange, accountSettings }: { data: FinanceData; dark: boolean; setDark: (next: boolean) => void; commit: (next: FinanceData, message: string) => void; serverMode: boolean; saving: boolean; conflict: boolean; onRestore: (data: FinanceData, theme: 'light' | 'dark') => Promise<boolean>; onLogout: () => void; minimalNumberMotion: boolean; onNumberMotionChange: (minimal: boolean) => void; accountSettings: React.ReactNode }) {
   const [name, setName] = useState(data.name);
   const [categoryName, setCategoryName] = useState('');
   useEffect(() => setName(data.name), [data.name]);
-  return <><PageHeading eyebrow="PREFERENSI" title="Pengaturan" description="Sesuaikan pengalaman FinTrack untuk kebutuhan Anda." /><div className="settings-grid"><div className="card padded-card"><SectionHeading title="Profil" subtitle="Nama yang ditampilkan pada dasbor" /><form className="settings-form" onSubmit={e => { e.preventDefault(); if (name.trim()) commit({ ...data, name: name.trim() }, 'Profil diperbarui'); }}><label>Nama tampilan<input value={name} onChange={e => setName(e.target.value)} required maxLength={60} /></label><MotionButton className="button button-dark" type="submit">Simpan perubahan</MotionButton></form></div><div className="card padded-card"><SectionHeading title="Tampilan" subtitle="Pilih tema yang nyaman untuk Anda" /><div className="setting-toggle"><div><Moon size={19} /><span><strong>Mode gelap</strong><small>Warna lebih redup untuk malam hari</small></span></div><label className="switch" aria-label="Mode gelap"><input type="checkbox" checked={dark} onChange={e => setDark(e.target.checked)} /><span /></label></div></div><div className="card padded-card"><SectionHeading title="Data & Privasi" subtitle={serverMode ? 'Data tersimpan di akun Anda' : 'Mode demo menyimpan data hanya di browser ini'} /><p className="setting-description">{serverMode ? 'Sesi terlindungi cookie HTTP-only. Data disimpan dalam PostgreSQL.' : 'Data demo dapat hilang jika penyimpanan browser dibersihkan. Ekspor CSV sebelum berpindah perangkat.'}</p><MotionButton className="button button-outline" onClick={() => downloadCsv(data, data.entries)}><Download size={17} /> Ekspor semua transaksi</MotionButton>{serverMode && <MotionButton className="button button-outline logout-button" onClick={onLogout}><Power size={17} aria-hidden="true" /> Keluar</MotionButton>}</div><div className="card padded-card"><SectionHeading title="Backup & Pemulihan" subtitle="Cadangkan atau pulihkan seluruh data keuangan" /><BackupPanel data={data} theme={dark ? 'dark' : 'light'} disabled={saving || conflict} onRestore={onRestore} /></div><div className="card padded-card"><SectionHeading title="Kategori" subtitle="Kategori khusus untuk pencatatan Anda" /><div className="setting-categories">{[...new Set([...expenseCategories, ...incomeCategories, ...data.entries.map(e => e.category)])].map(category => <span key={category}><i style={{ background: categoryColors[category] || '#94a3b8' }} />{category}</span>)}</div><form className="settings-form inline" onSubmit={e => { e.preventDefault(); if (categoryName.trim()) { commit({ ...data, budgets: [...data.budgets, { id: id(), category: categoryName.trim(), limit: 1_000_000, period: monthKey(new Date()) }] }, 'Kategori dan anggaran dibuat'); setCategoryName(''); } }}><label>Kategori baru<input value={categoryName} onChange={e => setCategoryName(e.target.value)} placeholder="Nama kategori" maxLength={40} /></label><MotionButton className="button button-outline" type="submit">Tambah</MotionButton></form></div></div></>;
+  return <><PageHeading eyebrow="PREFERENSI" title="Pengaturan" description="Sesuaikan pengalaman FinTrack untuk kebutuhan Anda." /><div className="settings-grid"><div className="card padded-card"><SectionHeading title="Profil" subtitle="Nama yang ditampilkan pada dasbor" /><form className="settings-form" onSubmit={e => { e.preventDefault(); if (name.trim()) commit({ ...data, name: name.trim() }, 'Profil diperbarui'); }}><label>Nama tampilan<input value={name} onChange={e => setName(e.target.value)} required maxLength={60} /></label><MotionButton className="button button-dark" type="submit">Simpan perubahan</MotionButton></form></div>{accountSettings}<div className="card padded-card"><SectionHeading title="Tampilan" subtitle="Pilih tema yang nyaman untuk Anda" /><div className="setting-toggle"><div><Moon size={19} /><span><strong>Mode gelap</strong><small>Warna lebih redup untuk malam hari</small></span></div><label className="switch" aria-label="Mode gelap"><input type="checkbox" checked={dark} onChange={e => setDark(e.target.checked)} /><span /></label></div><div className="setting-toggle"><div><Activity size={19} aria-hidden="true" /><span><strong>Animasi angka minimal</strong><small>Tampilkan angka langsung tanpa efek acak</small></span></div><label className="switch" aria-label="Animasi angka minimal"><input type="checkbox" checked={minimalNumberMotion} onChange={e => onNumberMotionChange(e.target.checked)} /><span /></label></div></div><div className="card padded-card"><SectionHeading title="Data & Privasi" subtitle={serverMode ? 'Data tersimpan di akun Anda' : 'Mode demo menyimpan data hanya di browser ini'} /><p className="setting-description">{serverMode ? 'Sesi terlindungi cookie HTTP-only. Data disimpan dalam PostgreSQL.' : 'Data demo dapat hilang jika penyimpanan browser dibersihkan. Ekspor CSV sebelum berpindah perangkat.'}</p><MotionButton className="button button-outline" onClick={() => downloadCsv(data, data.entries)}><Download size={17} /> Ekspor semua transaksi</MotionButton>{serverMode && <MotionButton className="button button-outline logout-button" onClick={onLogout}><Power size={17} aria-hidden="true" /> Keluar</MotionButton>}</div><div className="card padded-card"><SectionHeading title="Backup & Pemulihan" subtitle="Cadangkan atau pulihkan seluruh data keuangan" /><BackupPanel data={data} theme={dark ? 'dark' : 'light'} disabled={saving || conflict} onRestore={onRestore} /></div><div className="card padded-card"><SectionHeading title="Kategori" subtitle="Kategori khusus untuk pencatatan Anda" /><div className="setting-categories">{[...new Set([...expenseCategories, ...incomeCategories, ...data.entries.map(e => e.category)])].map(category => <span key={category}><i style={{ background: categoryColors[category] || '#94a3b8' }} />{category}</span>)}</div><form className="settings-form inline" onSubmit={e => { e.preventDefault(); if (categoryName.trim()) { commit({ ...data, budgets: [...data.budgets, { id: id(), category: categoryName.trim(), limit: 1_000_000, period: monthKey(new Date()) }] }, 'Kategori dan anggaran dibuat'); setCategoryName(''); } }}><label>Kategori baru<input value={categoryName} onChange={e => setCategoryName(e.target.value)} placeholder="Nama kategori" maxLength={40} /></label><MotionButton className="button button-outline" type="submit">Tambah</MotionButton></form></div></div></>;
 }
 
 function EditorDialog({ editor, data, period, saving, opener, onClose, onSave }: { editor: Exclude<NonNullable<Editor>, { kind: 'investment-transfer' }>; data: FinanceData; period: Date; saving: boolean; opener: HTMLElement | null; onClose: () => void; onSave: (item: Entry | Wallet | Budget | Recurring, initialEntry?: Omit<Entry, 'id'>) => void }) {

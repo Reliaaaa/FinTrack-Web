@@ -16,6 +16,12 @@ test('pengaturan akun menyimpan foto dan meminta konfirmasi sebelum menghapus', 
   });
 
   await page.goto('/settings');
+  const nameCard = page.locator('.settings-grid > .card').filter({ has: page.getByRole('heading', { name: 'Profil', exact: true }) });
+  const photoCard = page.locator('.settings-grid > .card').filter({ has: page.getByRole('heading', { name: 'Foto profil' }) });
+  await expect(photoCard).toBeVisible();
+  const nameBounds = (await nameCard.boundingBox())!;
+  const photoBounds = (await photoCard.boundingBox())!;
+  expect(photoBounds.x).toBeGreaterThan(nameBounds.x);
   await page.getByLabel('Tambahkan foto profil').setInputFiles({
     name: 'profile.png',
     mimeType: 'image/png',

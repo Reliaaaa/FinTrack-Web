@@ -90,6 +90,10 @@ Konten aplikasi berada di tengah dengan lebar sekitar 70% pada desktop, hingga b
 | Desktop | Delapan menu dan tombol **Tambah** untuk mencatat transaksi. |
 | Ponsel dan tablet hingga 800 px | Dasbor, Transaksi, Anggaran, Investasi, dan Dompet. Buka **Lainnya** untuk Tagihan Berulang, Laporan, Pengaturan, dan panduan. Tombol tambah mengambang di atas dock. |
 
+Interaksi memakai animasi ease-out singkat, sekitar 200–300 ms. Tombol mengecil ke skala 0,96 saat ditekan lalu kembali dengan efek pegas. Daftar tampil bertahap dan menu terbuka dari sisi tombol pemicunya. Angka memakai tabular agar lebar digit konsisten sejak tampilan awal. Preferensi **Kurangi Gerakan** mengikuti pengaturan perangkat.
+
+Formulir kata sandi memakai ikon mata untuk menampilkan atau menyembunyikan isinya. Ikon tetap memiliki label yang dapat dibaca pembaca layar.
+
 [Buka dasbor terbaru tanpa akun](https://fintrack-web671.vercel.app/?mode=lokal)
 
 ## 🧭 Cara pakai
@@ -106,6 +110,8 @@ Konten aplikasi berada di tengah dengan lebar sekitar 70% pada desktop, hingga b
 > Data mode lokal hilang jika kamu membersihkan data browser. Unduh backup JSON dari **Pengaturan** sebelum berganti perangkat. Ekspor CSV hanya berisi transaksi.
 
 > [!NOTE]
+> Setelah mendaftar, masuk melalui formulir login. Jika verifikasi email diaktifkan oleh pengelola, buka tautan yang dikirim ke alamat email sebelum masuk. Respons pendaftaran dibuat seragam untuk menjaga privasi alamat email yang sudah terdaftar.
+>
 > Pemulihan kata sandi lewat email belum tersedia.
 
 **3 langkah pertama:**
@@ -173,8 +179,13 @@ Buka [localhost:3000](http://localhost:3000). Aplikasi berjalan dengan penyimpan
 | `APP_URL` | URL publik kanonis untuk Better Auth dan Google OAuth (wajib untuk mode akun, HTTPS di Vercel) |
 | `BETTER_AUTH_SECRET` | Kunci privat Better Auth, minimal 32 karakter (wajib untuk mode akun). Buat dengan `openssl rand -base64 32`. |
 | `BETTER_AUTH_API_KEY` | Kunci server opsional untuk verifikasi kepemilikan Better Auth Dash. Tambahkan ke environment Production di Vercel, deploy ulang, lalu verifikasi menggunakan `APP_URL/api/auth`. |
+| `FINTRACK_VERIFY_EMAIL` | Set `true` untuk mewajibkan verifikasi email saat login dengan kata sandi. Default nonaktif. |
+| `FINTRACK_FROM_EMAIL` | Alamat pengirim terverifikasi untuk email verifikasi, wajib jika `FINTRACK_VERIFY_EMAIL=true` |
+| `RESEND_API_KEY` | Kunci server Resend untuk pengiriman email, wajib jika verifikasi email diaktifkan |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Login Google (opsional) |
 | `GOLDPRICE_API_KEY` | Secret server untuk mengambil harga spot emas dari Goldprice (opsional; dibutuhkan untuk harga live) |
+
+Atur `APP_URL` dan `BETTER_AUTH_SECRET` pada setiap environment Vercel yang menjalankan mode akun. Untuk Preview, gunakan secret tersendiri dan URL HTTPS kanonis sesuai branch `feature` atau `dev`. Variabel Production tidak otomatis tersedia di Preview. Deploy ulang setelah mengubah konfigurasi.
 
 - **Google OAuth:** daftarkan callback `APP_URL/api/v1/auth/google/callback`. Akun kata sandi yang sudah ada tidak otomatis tertaut ke Google.
 

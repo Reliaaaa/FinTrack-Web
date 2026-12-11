@@ -219,7 +219,7 @@ test('animasi transaksi menyesuaikan layar dan pengaturan Kurangi Gerakan', asyn
   await expect(indicator).toHaveCSS('transition-duration', '0s');
   await create.hover();
   await page.mouse.down();
-  await expect(create).toHaveCSS('scale', '0.94 0.92');
+  await expect(create).toHaveCSS('scale', '0.96');
   await page.mouse.up();
   await expect(dialog).toHaveCSS('animation-name', 'transaction-enter');
   await expect(dialog).toHaveCSS('animation-duration', '0.18s');

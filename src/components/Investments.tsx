@@ -5,6 +5,7 @@ import { dateLabel, formatGramInput, goldGrams, normalizeGramInput, parseGramInp
 import type { GoldQuote } from '@/lib/gold';
 import { EditorModal } from './EditorModal';
 import { MotionButton } from './MotionButton';
+import { NumberMotion } from './NumberMotion';
 import { MoneyInput } from './MoneyInput';
 
 const depositPercent = new Intl.NumberFormat('id-ID', { style: 'percent', maximumFractionDigits: 1 });
@@ -18,7 +19,7 @@ export function GoalBar({ balance, goal }: { balance: number; goal: number }) {
     </div>
     <div className="progress-label">
       <span>{reached ? 'Target tercapai' : `${percent}% dari target`}</span>
-      <span>{rupiah(balance)} / {rupiah(goal)}</span>
+      <span><NumberMotion>{rupiah(balance)}</NumberMotion> / <NumberMotion>{rupiah(goal)}</NumberMotion></span>
     </div>
   </>;
 }
@@ -64,7 +65,7 @@ export function SavingsCards({ data, onCreate, onRename, onRemove, onTransfer, o
     <div className="wallet-summary card">
       <div>
         <span>Total dana tersimpan</span>
-        <strong>{rupiah(savings.reduce((total, item) => total + item.marketValue, 0))}</strong>
+        <strong><NumberMotion>{rupiah(savings.reduce((total, item) => total + item.marketValue, 0))}</NumberMotion></strong>
         <small>{savings.length} simpanan</small>
         {!goldQuote && savings.some(({ wallet }) => wallet.investmentAsset === 'gold' && goldHoldingGrams(data, wallet.id) > 0) && <small>Sebagian nilai emas belum dapat dihitung.</small>}
       </div>
@@ -102,11 +103,11 @@ export function SavingsCards({ data, onCreate, onRename, onRemove, onTransfer, o
             </div>
             <div className="savings-balance">
               <h2>{wallet.name}</h2>
-              <strong>{gold ? goldGrams(grams) : rupiah(marketValue)}</strong>
+              <strong><NumberMotion>{gold ? goldGrams(grams) : rupiah(marketValue)}</NumberMotion></strong>
             </div>
             {gold && <div className="savings-valuation">
-              <span>{goldQuote ? `Estimasi nilai ${rupiah(marketValue)}` : 'Estimasi nilai belum tersedia'}</span>
-              <small>{goldQuote ? `${rupiah(goldQuote.pricePerGramIdr)}/gram${goldQuote.delayedMinutes ? ` · tertunda ${goldQuote.delayedMinutes} menit` : goldQuote.isStale ? ' · harga tertunda' : ''}` : goldQuoteError || 'Memuat harga emas…'}</small>
+              <span>{goldQuote ? <>Estimasi nilai <NumberMotion>{rupiah(marketValue)}</NumberMotion></> : 'Estimasi nilai belum tersedia'}</span>
+              <small>{goldQuote ? <><NumberMotion>{rupiah(goldQuote.pricePerGramIdr)}</NumberMotion>/gram{goldQuote.delayedMinutes ? ` · tertunda ${goldQuote.delayedMinutes} menit` : goldQuote.isStale ? ' · harga tertunda' : ''}</> : goldQuoteError || 'Memuat harga emas…'}</small>
               <small>Sumber harga <a href="https://goldprice.dev" target="_blank" rel="noreferrer">goldprice.dev</a></small>
             </div>}
             {gold && depositedGrams > 0 && <div className="savings-valuation">
@@ -114,11 +115,11 @@ export function SavingsCards({ data, onCreate, onRename, onRemove, onTransfer, o
               <dl className="savings-source-list">
                 {sources.map(([sourceId, weight]) => <div key={sourceId}>
                   <dt>{names.get(sourceId) ?? 'Tanpa sumber'}</dt>
-                  <dd>{depositPercent.format(weight / depositedGrams)}</dd>
+                  <dd><NumberMotion>{depositPercent.format(weight / depositedGrams)}</NumberMotion></dd>
                 </div>)}
               </dl>
             </div>}
-            {wallet.goal ? (gold && !goldQuote ? <p className="small-note">Target {rupiah(wallet.goal)} · menunggu harga emas</p> : <GoalBar balance={marketValue} goal={wallet.goal} />) : <p className="small-note">Belum ada goal. Ubah simpanan untuk mengatur target.</p>}
+            {wallet.goal ? (gold && !goldQuote ? <p className="small-note">Target <NumberMotion>{rupiah(wallet.goal)}</NumberMotion> · menunggu harga emas</p> : <GoalBar balance={marketValue} goal={wallet.goal} />) : <p className="small-note">Belum ada goal. Ubah simpanan untuk mengatur target.</p>}
             <div className="savings-actions">
               <MotionButton className="button button-dark" disabled={!gold && !canDeposit} onClick={() => onTransfer({ investmentId: wallet.id, direction: 'deposit' })}>
                 <ArrowDownLeft size={16} aria-hidden="true" /> Setor
@@ -151,7 +152,7 @@ export function SavingsCards({ data, onCreate, onRename, onRemove, onTransfer, o
                 <strong>{entry.title}</strong>
                 <small>{route} · {dateLabel(entry.date)}</small>
               </div>
-              <strong className={deposit ? 'green-text' : undefined}>{deposit ? '+' : '−'}{entry.investmentGrams !== undefined ? goldGrams(entry.investmentGrams) : rupiah(entry.amount)}</strong>
+              <strong className={deposit ? 'green-text' : undefined}>{deposit ? '+' : '−'}<NumberMotion>{entry.investmentGrams !== undefined ? goldGrams(entry.investmentGrams) : rupiah(entry.amount)}</NumberMotion></strong>
             </li>;
           })}
         </ul> : <p className="small-note">Setoran dan penarikan akan muncul di sini.</p>}

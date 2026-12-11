@@ -93,6 +93,9 @@ test('login dan daftar akun ditawarkan saat layanan akun tersedia', async ({ pag
   await page.getByRole('button', { name: 'Sembunyikan kata sandi' }).click();
   await expect(password).toHaveAttribute('type', 'password');
   await expect(password).toHaveValue('ValidPass123!');
+  const eye = page.getByRole('button', { name: 'Lihat kata sandi' });
+  await expect(eye).toHaveText('');
+  await expect(eye.locator('svg')).toBeVisible();
   await page.getByRole('button', { name: 'Buat Akun' }).click();
   await expect(page.getByRole('status')).toContainText('Permintaan diterima');
   await password.fill('ValidPass123!');

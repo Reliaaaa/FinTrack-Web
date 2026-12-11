@@ -94,6 +94,11 @@ Interaksi memakai animasi ease-out singkat, sekitar 200–300 ms. Tombol mengeci
 
 Formulir kata sandi memakai ikon mata untuk menampilkan atau menyembunyikan isinya. Ikon tetap memiliki label yang dapat dibaca pembaca layar.
 
+<p align="center">
+  <img src="docs/dashboard-desktop.png" alt="Dasbor FinTrack di desktop" width="68%">
+  <img src="docs/dashboard-mobile.png" alt="Dasbor FinTrack di ponsel" width="24%">
+</p>
+
 [Buka dasbor terbaru tanpa akun](https://fintrack-web671.vercel.app/?mode=lokal)
 
 ## 🧭 Cara pakai
@@ -213,7 +218,21 @@ Punya saran, menemukan bug, atau ingin menyumbang kode? [Cek issue yang sudah ad
 
 ### Alur rilis untuk pengelola
 
-Commit dan push ke branch permanen `feature`. Setelah pemeriksaan lulus, gabungkan lewat pull request `feature` → `dev`, lalu `dev` → `main` untuk rilis produksi. [Panduan branch dan rilis](docs/08-devops.md#branch-dan-gate-rilis)
+Perubahan mengalir satu arah. Jangan push langsung ke `dev`, `main`, `windowsapp`, atau `androidapp`.
+
+```mermaid
+flowchart LR
+    F[feature] --> D[dev] --> M[main]
+    M --> W[windowsapp]
+    M --> A[androidapp]
+```
+
+1. Commit dan push ke `feature`. Workflow **Client build** berjalan otomatis.
+2. Setelah semua job lulus, buka pull request `feature` → `dev` dan merge dengan merge commit.
+3. Tunggu Client build di `dev` lulus, lalu buka pull request `dev` → `main`. Merge ini merilis ke produksi.
+4. Sinkronkan `main` ke `windowsapp` dan `androidapp` lewat pull request `main` → `windowsapp` dan `main` → `androidapp`. Workflow **Native branch flow** menolak sumber selain `main`.
+
+Jangan merge saat CI merah. [Panduan branch dan rilis](docs/08-devops.md#branch-dan-gate-rilis)
 
 ## 📚 Dokumentasi
 

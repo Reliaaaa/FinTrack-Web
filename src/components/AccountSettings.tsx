@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { Camera, UserRound } from 'lucide-react';
-import { profilePhotoMaxBytes, profilePhotoTypes } from '@/lib/profile-photo';
+import { inlineProfilePhoto, profilePhotoTypes } from '@/lib/profile-photo';
 import { MotionButton } from './MotionButton';
 import { PasswordField } from './PasswordField';
 
@@ -12,13 +12,27 @@ type AccountAction =
   | { action: 'password'; currentPassword: string; newPassword: string }
   | { action: 'delete'; confirmation: string; password?: string };
 
-function readPhoto(file: File) {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error('Foto tidak dapat dibaca.'));
-    reader.readAsDataURL(file);
+const profilePhotoUploadMaxBytes = 10 * 1024 * 1024;
+
+async function cropPhoto(file: File) {
+  const bitmap = await createImageBitmap(file).catch(() => {
+    throw new Error('Foto tidak dapat dibaca.');
   });
+  try {
+    const side = Math.min(bitmap.width, bitmap.height);
+    const canvas = document.createElement('canvas');
+    // Keep the square PNG below the existing storage limit, including transparency.
+    canvas.width = canvas.height = Math.min(side, 224);
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Foto tidak dapat dipotong.');
+    context.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2,
+      side, side, 0, 0, canvas.width, canvas.height);
+    const photo = inlineProfilePhoto(canvas.toDataURL('image/png'));
+    if (!photo) throw new Error('Foto hasil potong tidak dapat disimpan.');
+    return photo;
+  } finally {
+    bitmap.close();
+  }
 }
 
 export function AccountSettings({ accountId, photo, saving, onPhoto, onDeleted }: {
@@ -70,10 +84,10 @@ export function AccountSettings({ accountId, photo, saving, onPhoto, onDeleted }
   async function updatePhoto(image: File | null) {
     let savedPhoto: string | null = null;
     const saved = await perform('photo', async () => {
-      if (image && (!profilePhotoTypes.includes(image.type) || image.size > profilePhotoMaxBytes)) {
-        throw new Error('Gunakan gambar JPG, PNG, atau WebP hingga 256 KB.');
+      if (image && (!profilePhotoTypes.includes(image.type) || image.size > profilePhotoUploadMaxBytes)) {
+        throw new Error('Gunakan gambar JPG, PNG, atau WebP hingga 10 MB.');
       }
-      savedPhoto = image ? await readPhoto(image) : null;
+      savedPhoto = image ? await cropPhoto(image) : null;
       return { action: 'photo', image: savedPhoto };
     });
     if (saved) {
@@ -130,7 +144,7 @@ export function AccountSettings({ accountId, photo, saving, onPhoto, onDeleted }
         </label>
         {photo && <MotionButton type="button" className="button button-outline" disabled={busy !== null} onClick={() => void updatePhoto(null)}>Hapus foto</MotionButton>}
       </div>
-      <p>JPG, PNG, atau WebP hingga 256 KB.</p>
+      <p>JPG, PNG, atau WebP hingga 10 MB. Foto otomatis dipotong dari tengah menjadi persegi.</p>
       {busy === 'photo' && <p role="status">Menyimpan foto…</p>}
       {message('photo')}
     </section>

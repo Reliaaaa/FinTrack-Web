@@ -60,6 +60,7 @@ function createAuth() {
     } : {},
     user: {
       modelName: 'users',
+      deleteUser: { enabled: true },
       fields: { emailVerified: 'email_verified', createdAt: 'created_at', updatedAt: 'updated_at' },
     },
     session: {

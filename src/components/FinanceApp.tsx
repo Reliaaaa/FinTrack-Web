@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type TouchEvent } from 'react';
 import { Activity, ArrowDownLeft, ArrowDownRight, ArrowLeftRight, ArrowRight, ArrowUpRight, Banknote, BarChart3, Bell, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, CreditCard, Download, FileText, Filter, LayoutDashboard, Moon, Plus, Power, PiggyBank, Repeat2, Search, Settings, ShieldCheck, Smartphone, Sun, Target, Trash2, TrendingUp, Wallet as WalletIcon, X, type LucideIcon } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Budget, BUDGET_MONTH_MIN, BUDGET_MONTH_MAX, MONTHLY_BUDGET_REPEAT_MARKER, budgetsOverlap, categoryColors, digitalWalletBalances, Entry, EntryType, expenseCategories, FinanceData, goldHoldingGrams, incomeCategories, investmentMovement, InvestmentMovement, monthKey, budgetsForMonth, addDays, budgetRange, budgetSpent, countDays, monthRange, newFinanceData, Recurring, seedData, Wallet, walletBalance, walletMarketValue, isBudgetMonth } from '@/lib/finance';
@@ -17,13 +17,14 @@ import { EditorModal } from './EditorModal';
 import { LogoutDialog } from './LogoutDialog';
 import { GoalBar, InvestmentTransferDialog, SavingsCards } from './Investments';
 import { BackupPanel } from './BackupPanel';
+import { AccountSettings } from './AccountSettings';
 import { AuthWelcome } from './AuthWelcome';
 import authStyles from './AuthWelcome.module.css';
 
 type Tab = 'dashboard' | 'transactions' | 'wallets' | 'investments' | 'budgets' | 'recurring' | 'reports' | 'settings';
 type Editor = { kind: 'transaction'; item?: Entry } | { kind: 'wallet'; item?: Wallet; investment?: boolean } | ({ kind: 'investment-transfer'; item?: Entry } & InvestmentMovement) | { kind: 'budget'; item?: Budget } | { kind: 'recurring'; item?: Recurring } | null;
 type AuthOptions = { google: boolean };
-type AccountSnapshot = { user: { id: string }; version: string; data: FinanceData };
+type AccountSnapshot = { user: { id: string; image?: string | null }; version: string; data: FinanceData };
 const nav: DockItem<Tab>[] = [
   { id: 'dashboard', label: 'Dasbor', icon: LayoutDashboard, compact: true },
   { id: 'transactions', label: 'Transaksi', icon: ArrowLeftRight, compact: true },
@@ -75,8 +76,28 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
   const [confirmLogout, setConfirmLogout] = useState(false);
   const versionRef = useRef('1');
   const accountRef = useRef('');
+  const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
   const savingRef = useRef(false);
   const [tab, setTabState] = useState<Tab>('dashboard');
+  const [scrolled, setScrolled] = useState(false);
+  const tabTrail = useRef<Tab[]>([]);
+  const swipeStart = useRef<{ x: number; y: number } | null>(null);
+  const transactionSearch = useRef<HTMLInputElement>(null);
+  const focusSearch = useRef(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(previous => previous ? window.scrollY > 20 : window.scrollY > 44);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
+    if (tab === 'transactions' && focusSearch.current) {
+      focusSearch.current = false;
+      transactionSearch.current?.focus();
+    }
+  }, [tab]);
   const [period, setPeriod] = useState(() => new Date());
   const [reportRange, setReportRange] = useState<ReportDateRange>(initialReportRange);
   const [dark, setDark] = useState(false);
@@ -114,6 +135,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
       return;
     }
     accountRef.current = snapshot.user.id;
+    setProfilePhoto(snapshot.user.image ?? null);
     versionRef.current = snapshot.version;
     let draft: FinanceData | undefined;
     try {
@@ -136,6 +158,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
 
   const hideAccount = useCallback((notice = '') => {
     accountRef.current = '';
+    setProfilePhoto(null);
     setData(seedData());
     setConflict(false);
     setEditor(null);
@@ -193,7 +216,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
   useEffect(() => {
     const savedTab = location.pathname.slice(1) as Tab;
     if (nav.some(n => n.id === savedTab)) setTabState(savedTab);
-    const onPop = () => { const path = location.pathname.slice(1) as Tab; setTabState(nav.some(n => n.id === path) ? path : 'dashboard'); };
+    const onPop = () => { tabTrail.current = []; const path = location.pathname.slice(1) as Tab; setTabState(nav.some(n => n.id === path) ? path : 'dashboard'); };
     window.addEventListener('popstate', onPop);
     try { setDark(localStorage.getItem('fintrack-theme') === 'dark'); } catch { /* use the default theme */ }
     (async () => {
@@ -247,10 +270,41 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
     try { if (ready) localStorage.setItem('fintrack-theme', dark ? 'dark' : 'light'); } catch { /* the current theme still applies */ }
   }, [dark, ready]);
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(null), 3500); return () => clearTimeout(timer); }, [toast]);
-  const setTab = (next: Tab) => {
-    setTabState(next);
-    history.pushState(null, '', next === 'dashboard' ? '/' : `/${next}`);
+  const setTab = (next: Tab, replacing = false) => {
+    if (next !== tab) {
+      if (!replacing) tabTrail.current.push(tab);
+      setTabState(next);
+      const path = next === 'dashboard' ? '/' : `/${next}`;
+      if (replacing) history.replaceState(null, '', path);
+      else history.pushState(null, '', path);
+    }
     window.scrollTo({ top: 0, behavior: 'instant' });
+  };
+  const openSearch = () => {
+    if (tab === 'transactions') transactionSearch.current?.focus();
+    else {
+      focusSearch.current = true;
+      setTab('transactions');
+    }
+  };
+  const startSwipe = (event: TouchEvent<HTMLElement>) => {
+    const target = event.target;
+    swipeStart.current = null;
+    if (event.touches.length !== 1 || !window.matchMedia('(max-width: 800px)').matches
+      || !(target instanceof Element) || target.closest('a, button, input, textarea, select, summary, [contenteditable], .table-scroll, .recharts-wrapper')) return;
+    const { clientX: x, clientY: y } = event.touches[0];
+    swipeStart.current = { x, y };
+  };
+  const endSwipe = (event: TouchEvent<HTMLElement>) => {
+    const start = swipeStart.current;
+    swipeStart.current = null;
+    if (!start || !event.changedTouches.length || editor || confirmLogout) return;
+    const { clientX, clientY } = event.changedTouches[0];
+    const dx = clientX - start.x;
+    if (Math.abs(dx) < 65 || Math.abs(dx) < Math.abs(clientY - start.y) * 1.5) return;
+    const index = nav.findIndex(item => item.id === tab);
+    const next = dx > 0 ? tabTrail.current.pop() ?? nav[index - 1]?.id : nav[index + 1]?.id;
+    if (next) setTab(next, dx > 0);
   };
   const openEditor = (next: Editor) => {
     editorOpener.current = document.activeElement as HTMLElement;
@@ -351,6 +405,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
       return;
     }
     accountRef.current = '';
+    setProfilePhoto(null);
     setData(readDemoData(true));
     setServerMode(false);
     setLocalMode(true);
@@ -411,6 +466,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
     }
     if (saved) closeEditor();
   };
+  const displayedAccount = accountRef.current;
   if (!ready) return <div className="loading-screen" role="status" aria-label="Menyiapkan FinTrack">
     <div className="boot-skeleton" aria-hidden="true">
       <div className="boot-skeleton-brand"><span className="logo-mark"><TrendingUp size={20} /></span><strong>FinTrack</strong><span>Menyiapkan data…</span></div>
@@ -430,10 +486,10 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
   }} onLocal={enterLocalMode} />;
   return <>
   {checkingSession && <div className="loading-screen" role="status">Memeriksa sesi akun…</div>}
-  <div className="app-shell" style={checkingSession ? { display: 'none' } : undefined}>
+  <div className="app-shell" data-scrolled={scrolled || undefined} style={checkingSession ? { display: 'none' } : undefined}>
     <div className="main-column">
-      <header className="topbar"><div className="topbar-left"><MotionButton className="topbar-brand" onClick={() => setTab('dashboard')} aria-label="FinTrack, buka dasbor"><span className="logo-mark"><TrendingUp size={20} strokeWidth={2.4} aria-hidden="true" /></span>FinTrack</MotionButton><span className="topbar-divider" aria-hidden="true" /><span className="topbar-title">{nav.find(n => n.id === tab)?.label}</span>{saving && <span className="status-pill blue" role="status">Menyimpan…</span>}</div><div className="topbar-actions"><MonthPicker period={period} onChange={setPeriod} /><MotionButton className="icon-button" aria-label={dark ? 'Aktifkan tema terang' : 'Aktifkan tema gelap'} onClick={() => setDark(!dark)}>{dark ? <Sun size={19} /> : <Moon size={19} />}</MotionButton><MotionButton className="icon-button notification" aria-label="Lihat anggaran" onClick={() => setTab('budgets')}><Bell size={19} />{budgetsForMonth(data, period).some(({ budget, range }) => budgetSpent(data, budget, range) >= budget.limit * .8) && <i />}</MotionButton><a className="icon-button topbar-help" href="https://github.com/Reliaaaa/FinTrack-Web#readme" target="_blank" rel="noreferrer" aria-label="Lihat panduan"><CircleHelp size={19} aria-hidden="true" /></a><MotionButton className="avatar header-avatar" type="button" onClick={() => setTab('settings')} aria-label="Buka pengaturan">{data.name.charAt(0).toUpperCase()}</MotionButton>{serverMode && <MotionButton type="button" className="button header-logout" aria-label="Keluar" onClick={() => setConfirmLogout(true)}><Power size={18} aria-hidden="true" /> Keluar</MotionButton>}</div></header>
-      <main className="content">
+      <header className="topbar"><div className="topbar-left"><MotionButton className="topbar-brand" onClick={() => setTab('dashboard')} aria-label="FinTrack, buka dasbor"><span className="logo-mark"><TrendingUp size={20} strokeWidth={2.4} aria-hidden="true" /></span>FinTrack</MotionButton><span className="topbar-divider" aria-hidden="true" /><span className="topbar-title">{nav.find(n => n.id === tab)?.label}</span>{saving && <span className="status-pill blue" role="status">Menyimpan…</span>}</div><div className="topbar-actions"><MonthPicker period={period} onChange={setPeriod} /><MotionButton className="icon-button" aria-label={dark ? 'Aktifkan tema terang' : 'Aktifkan tema gelap'} onClick={() => setDark(!dark)}>{dark ? <Sun size={19} /> : <Moon size={19} />}</MotionButton><MotionButton className="icon-button notification" aria-label="Lihat anggaran" onClick={() => setTab('budgets')}><Bell size={19} />{budgetsForMonth(data, period).some(({ budget, range }) => budgetSpent(data, budget, range) >= budget.limit * .8) && <i />}</MotionButton><a className="icon-button topbar-help" href="https://github.com/Reliaaaa/FinTrack-Web#readme" target="_blank" rel="noreferrer" aria-label="Lihat panduan"><CircleHelp size={19} aria-hidden="true" /></a><MotionButton className="avatar header-avatar" type="button" onClick={() => setTab('settings')} aria-label="Buka pengaturan">{profilePhoto ? <img src={profilePhoto} alt="" /> : data.name.charAt(0).toUpperCase()}</MotionButton>{serverMode && <MotionButton type="button" className="button header-logout" aria-label="Keluar" onClick={() => setConfirmLogout(true)}><Power size={18} aria-hidden="true" /> Keluar</MotionButton>}</div></header>
+      <main className="content" onTouchStart={startSwipe} onTouchEnd={endSwipe} onTouchCancel={() => { swipeStart.current = null; }}>
         {!serverMode && <div className="demo-banner" role={serviceIssue ? 'alert' : undefined}>
           <ShieldCheck size={17} />
           <span><strong>{serviceIssue ? 'Server tidak tersedia.' : localMode ? 'Mode lokal.' : 'Mode demo.'}</strong> {serviceIssue || 'Data tersimpan di browser ini.'}</span>
@@ -442,7 +498,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
         {serverMode && conflict && <div className="demo-banner" role="alert"><ShieldCheck size={17} /><span><strong>Konflik data.</strong> Perubahan lokal Anda tersimpan sebagai draf di browser. Unduh salinannya sebelum memakai data server terbaru.</span><MotionButton onClick={saveConflictDraft}>Unduh draf <Download size={14} /></MotionButton><MotionButton onClick={loadLatest}>Muat data terbaru <ArrowRight size={14} /></MotionButton></div>}
         <div className="section-view" key={tab}>
           {tab === 'dashboard' && <Dashboard data={data} current={current} categories={categories} trend={trend} period={period} open={openEditor} go={setTab} goldPricePerGramIdr={goldQuote?.pricePerGramIdr} />}
-          {tab === 'transactions' && <Transactions data={data} entries={data.entries} open={openEditor} remove={deleteEntry} />}
+          {tab === 'transactions' && <Transactions searchRef={transactionSearch} data={data} entries={data.entries} open={openEditor} remove={deleteEntry} />}
           {tab === 'wallets' && <Wallets data={data} open={openEditor} remove={deleteWallet} commit={commit} />}
           {tab === 'investments' && <>
             <PageHeading title="Investasi" eyebrow="SIMPANAN" description="Sisihkan dana dari dompet untuk tabungan atau tujuan keuangan Anda." action={<MotionButton className="button button-dark" onClick={() => openEditor({ kind: 'wallet', investment: true })}><Plus size={18} /> Buat simpanan</MotionButton>} />
@@ -462,10 +518,23 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
           {tab === 'recurring' && <RecurringPage data={data} open={openEditor} commit={commit} serverMode={serverMode} />}
           {tab === 'reports' && <Reports data={data} period={period} range={reportRange} entries={reportEntries} onRangeChange={setReportRange} onExportError={() => showToast('Gagal menyiapkan file Excel. Coba lagi.')} />}
           {tab === 'settings' && <SettingsPage data={data} dark={dark} setDark={setDark} commit={commit} serverMode={serverMode} saving={saving} conflict={conflict} onRestore={restoreBackup} onLogout={() => setConfirmLogout(true)} />}
+          {tab === 'settings' && serverMode && <AccountSettings key={displayedAccount} accountId={displayedAccount}
+            photo={profilePhoto} saving={saving}
+            onPhoto={image => { if (accountRef.current === displayedAccount) setProfilePhoto(image); }}
+            onDeleted={() => {
+              if (accountRef.current !== displayedAccount) return;
+              try { sessionStorage.removeItem(draftKey(displayedAccount)); } catch { /* still close the session */ }
+              hideAccount('Akun dan data yang tersimpan telah dihapus.');
+              signalSessionChange();
+            }} />}
         </div>
       </main>
     </div>
-    <FloatingDock items={nav} active={tab} onSelect={setTab} onCreate={() => openEditor({ kind: 'transaction' })} />
+    <FloatingDock items={nav} active={tab} onSelect={setTab} onCreate={() => openEditor({ kind: 'transaction' })} onSearch={openSearch} shortcuts={[
+      { label: 'Tambah anggaran', icon: BarChart3, onSelect: () => openEditor({ kind: 'budget' }) },
+      { label: 'Tambah dompet', icon: WalletIcon, onSelect: () => openEditor({ kind: 'wallet' }) },
+      { label: 'Tambah tagihan', icon: Repeat2, onSelect: () => openEditor({ kind: 'recurring' }) },
+    ]} />
     {editor?.kind === 'investment-transfer'
       ? <InvestmentTransferDialog movement={editor} entry={editor.item} data={data} initialDate={today()} saving={saving} opener={editorOpener.current} onClose={closeEditor} onSave={saveEditor} goldQuote={goldQuote} goldQuoteError={goldQuoteError} />
       : editor && <EditorDialog editor={editor} data={data} period={period} saving={saving} opener={editorOpener.current} onClose={closeEditor} onSave={saveEditor} />}
@@ -485,6 +554,35 @@ function BudgetBar({ spent, limit }: { spent: number; limit: number }) { const p
 function EntrySymbol({ type }: { type: EntryType }) { return <span className={`entry-symbol ${type}`}>{type === 'income' ? <ArrowDownLeft size={18} /> : type === 'transfer' ? <ArrowLeftRight size={17} /> : <ArrowUpRight size={18} />}</span>; }
 function ChartTip({ active, payload, label }: { active?: boolean; payload?: { name: string; value: number; color: string }[]; label?: string }) { if (!active || !payload?.length) return null; return <div className="chart-tip"><strong>{label}</strong>{payload.map(p => <div key={p.name}><span style={{ background: p.color }} />{p.name}: {rupiah(p.value)}</div>)}</div>; }
 
+function DashboardAmount({ value, className }: { value: number | null; className: string }) {
+  const display = useRef<HTMLElement>(null);
+  const formatted = value === null ? '—' : rupiah(value);
+  const animate = value !== null && value !== 0;
+
+  useEffect(() => {
+    const element = display.current;
+    if (!element || !animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const scramble = () => {
+      element.dataset.scramble = formatted.replace(/\d/g, () => String(Math.floor(Math.random() * 10)));
+    };
+
+    scramble();
+    const frames = window.setInterval(scramble, 44);
+    const finish = () => {
+      window.clearInterval(frames);
+      delete element.dataset.scramble;
+    };
+    const end = window.setTimeout(finish, 220);
+    return () => {
+      window.clearTimeout(end);
+      finish();
+    };
+  }, [animate, formatted]);
+
+  return <strong ref={display} className={`dashboard-amount ${className}`}><span>{formatted}</span></strong>;
+}
+
 function DashboardCard({ label, value, icon: Icon, detail, primary, tone }: {
   label: string;
   value: number | null;
@@ -495,7 +593,7 @@ function DashboardCard({ label, value, icon: Icon, detail, primary, tone }: {
 }) {
   return <div className={primary ? 'card kpi-card kpi-primary' : 'card kpi-card'} data-tone={tone}>
     <div className="kpi-head"><span>{label}</span><span className="kpi-icon"><Icon size={19} aria-hidden="true" /></span></div>
-    <strong className="kpi-value">{value === null ? '—' : rupiah(value)}</strong>
+    <DashboardAmount className="kpi-value" value={value} />
     <p className="kpi-caption">{detail}</p>
   </div>;
 }
@@ -558,7 +656,7 @@ function Dashboard({ data, current, categories, trend, period, open, go, goldPri
       <div className="card kpi-card digital-money-card">
         <div className="digital-money-summary">
           <div className="kpi-head"><span>Uang Digital</span><span className="kpi-icon"><Smartphone size={19} aria-hidden="true" /></span></div>
-          <strong className="digital-money-total">{rupiah(current.digitalBalance)}</strong>
+          <DashboardAmount className="digital-money-total" value={current.digitalBalance} />
           <p className="kpi-caption">Total saldo rekening bank dan e-wallet</p>
         </div>
         <div className="digital-money-details">
@@ -785,7 +883,8 @@ function transactionAmount(entry: Entry) {
   return `${entry.type === 'expense' ? '-' : entry.type === 'income' ? '+' : ''}${rupiah(entry.amount)}`;
 }
 
-function Transactions({ data, entries, open, remove }: {
+function Transactions({ data, entries, open, remove, searchRef }: {
+  searchRef: React.RefObject<HTMLInputElement | null>;
   data: FinanceData;
   entries: Entry[];
   open: (editor: Editor) => void;
@@ -806,7 +905,7 @@ function Transactions({ data, entries, open, remove }: {
   const filtered = useMemo(() => entries.filter(e => (type === 'all' || e.type === type) && (wallet === 'all' || e.walletId === wallet || (e.type === 'transfer' && (e.targetWalletId === wallet || e.goldSourceWalletId === wallet))) && (categoryFilter === 'all' || e.category === categoryFilter) && (!startDate || e.date >= startDate) && (!endDate || e.date <= endDate) && `${e.title} ${e.category} ${e.note || ''} ${e.goldMovement ? goldGrams(e.investmentGrams ?? 0) : e.amount}`.toLowerCase().includes(searchTerm)).sort((a, b) => b.date.localeCompare(a.date)), [entries, type, wallet, categoryFilter, startDate, endDate, searchTerm]);
   const pages = Math.max(1, Math.ceil(filtered.length / 10));
   const visible = filtered.slice((Math.min(page, pages) - 1) * 10, Math.min(page, pages) * 10);
-  return <><PageHeading eyebrow="BUKU BESAR" title="Semua Transaksi" description="Cari, saring, dan kelola catatan transaksi Anda." action={<MotionButton className="button button-dark transaction-action" onClick={() => open({ kind: 'transaction' })}><Plus size={18} /> Catat Transaksi</MotionButton>} /><div className="card filter-card"><div className="field-search"><Search size={18} /><input aria-label="Cari transaksi" placeholder="Cari transaksi, kategori, nominal..." value={query} onChange={e => { setQuery(e.target.value); setPage(1); }} /></div><MotionButton className="button button-outline filter-export" onClick={() => downloadCsv(data, filtered)}><Download size={16} /> CSV</MotionButton><TransactionFilterPanel data={data} wallet={wallet} setWallet={value => { setWallet(value); setPage(1); }} type={type} setType={value => { setType(value); setPage(1); }} categoryFilter={categoryFilter} setCategoryFilter={value => { setCategoryFilter(value); setPage(1); }} startDate={startDate} setStartDate={value => { setStartDate(value); setPage(1); }} endDate={endDate} setEndDate={value => { setEndDate(value); setPage(1); }} entries={entries} /></div><div className="card table-card"><div className="table-top"><div><h2>Riwayat Transaksi</h2><p>{filtered.length} transaksi ditemukan</p></div><span className="subtle-badge">Terbaru dulu</span></div>{visible.length ? <><div className="table-scroll"><table><thead><tr><th>TANGGAL</th><th>TRANSAKSI</th><th>KATEGORI</th><th>DOMPET</th><th className="align-right">NOMINAL</th><th className="align-right">AKSI</th></tr></thead><tbody>{visible.map(entry => <tr key={entry.id}><td className="muted-cell">{dateLabel(entry.date)}</td><td><div className="table-title"><EntrySymbol type={entry.type} /><span><strong>{entry.title}</strong><small>{entry.note || (entry.goldMovement === 'deposit' ? `Sumber: ${data.wallets.find(w => w.id === entry.goldSourceWalletId)?.name || 'tanpa sumber'}` : entry.goldMovement ? 'Tabungan emas' : entry.type === 'transfer' ? `Ke ${data.wallets.find(w => w.id === entry.targetWalletId)?.name || 'dompet lain'}` : entry.type === 'income' ? 'Pemasukan' : 'Pengeluaran')}</small></span></div></td><td><span className="category-badge"><i style={{ background: categoryColors[entry.category] || '#94a3b8' }} />{entry.category}</span></td><td className="muted-cell">{data.wallets.find(w => w.id === entry.walletId)?.name || 'Dompet dihapus'}</td><td className={`align-right amount ${entry.type}`}>{transactionAmount(entry)}</td><td className="align-right"><MotionButton className="row-action" onClick={() => open({ kind: 'transaction', item: entry })} aria-label={`Ubah ${entry.title}`}>Ubah</MotionButton><MotionButton className="row-action delete" onClick={() => remove(entry)} aria-label={`Hapus ${entry.title}`}><Trash2 size={16} /></MotionButton></td></tr>)}</tbody></table></div><div className="table-bottom"><span>Menampilkan {visible.length} dari {filtered.length} transaksi</span><div><MotionButton disabled={page <= 1} onClick={() => setPage(page - 1)}>Sebelumnya</MotionButton><span>{Math.min(page, pages)} / {pages}</span><MotionButton disabled={page >= pages} onClick={() => setPage(page + 1)}>Berikutnya</MotionButton></div></div></> : <Empty title="Tidak ada transaksi" detail="Coba ubah filter atau catat transaksi baru." action={<MotionButton className="button button-dark transaction-action" onClick={() => open({ kind: 'transaction' })}>Catat transaksi</MotionButton>} />}</div></>;
+  return <><PageHeading eyebrow="BUKU BESAR" title="Semua Transaksi" description="Cari, saring, dan kelola catatan transaksi Anda." action={<MotionButton className="button button-dark transaction-action" onClick={() => open({ kind: 'transaction' })}><Plus size={18} /> Catat Transaksi</MotionButton>} /><div className="card filter-card"><div className="field-search"><Search size={18} /><input ref={searchRef} aria-label="Cari transaksi" placeholder="Cari transaksi, kategori, nominal..." value={query} onChange={e => { setQuery(e.target.value); setPage(1); }} /></div><MotionButton className="button button-outline filter-export" onClick={() => downloadCsv(data, filtered)}><Download size={16} /> CSV</MotionButton><TransactionFilterPanel data={data} wallet={wallet} setWallet={value => { setWallet(value); setPage(1); }} type={type} setType={value => { setType(value); setPage(1); }} categoryFilter={categoryFilter} setCategoryFilter={value => { setCategoryFilter(value); setPage(1); }} startDate={startDate} setStartDate={value => { setStartDate(value); setPage(1); }} endDate={endDate} setEndDate={value => { setEndDate(value); setPage(1); }} entries={entries} /></div><div className="card table-card"><div className="table-top"><div><h2>Riwayat Transaksi</h2><p>{filtered.length} transaksi ditemukan</p></div><span className="subtle-badge">Terbaru dulu</span></div>{visible.length ? <><div className="table-scroll"><table><thead><tr><th>TANGGAL</th><th>TRANSAKSI</th><th>KATEGORI</th><th>DOMPET</th><th className="align-right">NOMINAL</th><th className="align-right">AKSI</th></tr></thead><tbody>{visible.map(entry => <tr key={entry.id}><td className="muted-cell">{dateLabel(entry.date)}</td><td><div className="table-title"><EntrySymbol type={entry.type} /><span><strong>{entry.title}</strong><small>{entry.note || (entry.goldMovement === 'deposit' ? `Sumber: ${data.wallets.find(w => w.id === entry.goldSourceWalletId)?.name || 'tanpa sumber'}` : entry.goldMovement ? 'Tabungan emas' : entry.type === 'transfer' ? `Ke ${data.wallets.find(w => w.id === entry.targetWalletId)?.name || 'dompet lain'}` : entry.type === 'income' ? 'Pemasukan' : 'Pengeluaran')}</small></span></div></td><td><span className="category-badge"><i style={{ background: categoryColors[entry.category] || '#94a3b8' }} />{entry.category}</span></td><td className="muted-cell">{data.wallets.find(w => w.id === entry.walletId)?.name || 'Dompet dihapus'}</td><td className={`align-right amount ${entry.type}`}>{transactionAmount(entry)}</td><td className="align-right"><MotionButton className="row-action" onClick={() => open({ kind: 'transaction', item: entry })} aria-label={`Ubah ${entry.title}`}>Ubah</MotionButton><MotionButton className="row-action delete" onClick={() => remove(entry)} aria-label={`Hapus ${entry.title}`}><Trash2 size={16} /></MotionButton></td></tr>)}</tbody></table></div><div className="table-bottom"><span>Menampilkan {visible.length} dari {filtered.length} transaksi</span><div><MotionButton disabled={page <= 1} onClick={() => setPage(page - 1)}>Sebelumnya</MotionButton><span>{Math.min(page, pages)} / {pages}</span><MotionButton disabled={page >= pages} onClick={() => setPage(page + 1)}>Berikutnya</MotionButton></div></div></> : <Empty title="Tidak ada transaksi" detail="Coba ubah filter atau catat transaksi baru." action={<MotionButton className="button button-dark transaction-action" onClick={() => open({ kind: 'transaction' })}>Catat transaksi</MotionButton>} />}</div></>;
 }
 
 function Wallets({ data, open, remove, commit }: { data: FinanceData; open: (editor: Editor) => void; remove: (wallet: Wallet) => void; commit: (next: FinanceData, message: string) => void }) {

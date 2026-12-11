@@ -252,6 +252,45 @@ test('PostgreSQL: akun terisolasi, snapshot persisten, konflik versi, reset dan 
       assert.equal((await api(base, '/api/v1/data', { cookie: b })).status, 200);
     });
 
+    await t.test('foto, ganti kata sandi, dan penghapusan hanya berlaku untuk pemilik akun', async () => {
+      const path = '/api/v1/auth/account';
+      const update = (cookie, input) => api(base, path, { method: 'POST', cookie, body: { accountId: accountAId, ...input } });
+      assert.equal((await api(base, path)).status, 401);
+      assert.deepEqual((await api(base, path, { cookie: a })).json, { accountId: accountAId, hasPassword: true });
+      const image = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+Xf1sAAAAASUVORK5CYII=';
+      assert.equal((await fetch(base + path, {
+        method: 'POST', headers: { origin: 'https://other.example.test', cookie: a, 'content-type': 'application/json' },
+        body: JSON.stringify({ accountId: accountAId, action: 'photo', image }),
+      })).status, 403);
+      assert.equal((await update(b, { action: 'photo', image })).status, 401);
+      assert.equal((await update(a, { action: 'photo', image: 'data:image/png;base64,PGh0bWw+' })).status, 400);
+      const uploaded = await update(a, { action: 'photo', image });
+      assert.equal(uploaded.status, 200, JSON.stringify(uploaded.json));
+      assert.equal((await api(base, '/api/v1/bootstrap', { cookie: a })).json.user.image, image);
+      assert.equal((await api(base, '/api/v1/bootstrap', { cookie: b })).json.user.image, null);
+
+      const newPassword = 'DifferentPass456!';
+      assert.equal((await update(a, { action: 'password', currentPassword: 'wrong-password', newPassword })).status, 400);
+      const changed = await update(a, { action: 'password', currentPassword: password, newPassword });
+      assert.deepEqual(changed.json, { ok: true });
+      assert.ok(changed.cookie && changed.cookie !== a);
+      assert.equal((await api(base, '/api/v1/data', { cookie: a })).status, 401);
+      assert.equal((await signIn(emailA)).status, 401);
+      assert.equal((await api(base, '/api/v1/auth/login', { method: 'POST', body: { email: emailA, password: newPassword } })).status, 200);
+
+      assert.equal((await update(changed.cookie, { action: 'delete', confirmation: 'HAPUS' })).status, 400);
+      assert.equal((await update(changed.cookie, { action: 'delete', confirmation: 'BATAL', password: newPassword })).status, 400);
+      assert.equal((await update(changed.cookie, { action: 'delete', confirmation: 'HAPUS', password })).status, 400);
+      assert.equal((await update(changed.cookie, { action: 'delete', confirmation: 'HAPUS', password: newPassword })).status, 200);
+      assert.equal((await api(base, '/api/v1/data', { cookie: changed.cookie })).status, 401);
+      const inspection = new pg.Client({ connectionString: dbUrl.toString(), ssl: false });
+      await inspection.connect();
+      try {
+        assert.equal((await inspection.query('SELECT 1 FROM finance_data WHERE user_id=$1', [accountAId])).rowCount, 0);
+      } finally { await inspection.end(); }
+      assert.deepEqual((await api(base, '/api/v1/data', { cookie: b })).json.data, initialB);
+    });
+
     if (process.env.FINTRACK_TEST_BROWSER === '1') await t.test('Chromium nyata: daftar, keluar, lalu masuk lagi pada PostgreSQL', async () => {
       const browser = await chromium.launch({ headless: true, ...(existsSync('/usr/bin/chromium') ? { executablePath: '/usr/bin/chromium' } : {}) });
       try {

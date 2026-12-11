@@ -233,7 +233,7 @@
 
 @media screen and (prefers-reduced-motion: no-preference) {
   .dock-more[open] .dock-menu-entry {
-    animation: dock-entry 160ms cubic-bezier(.2, .8, .2, 1) both;
+    animation: dock-entry 200ms cubic-bezier(.2, .8, .2, 1) both;
   }
   .dock-more[open] .dock-menu-entry:nth-child(2) { animation-delay: 14ms; }
   .dock-more[open] .dock-menu-entry:nth-child(3) { animation-delay: 28ms; }

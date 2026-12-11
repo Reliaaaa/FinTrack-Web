@@ -53,7 +53,7 @@ test('pengaturan akun menyimpan foto dan meminta konfirmasi sebelum menghapus', 
 });
 
 test('unggahan potret dan lanskap dipotong dari tengah menjadi foto persegi', async ({ page }) => {
-  const user = { id: '4a34f99f-899d-4ead-bf9a-1fba1d68320b', name: 'QA' };
+  const user = { id: '4a34f99f-899d-4ead-bf9a-1fba1d68320b', name: 'QA', image: '' };
   const data = { name: user.name, wallets: [], entries: [], budgets: [], recurring: [] };
   await page.route('**/api/v1/bootstrap', route => route.fulfill({ json: { configured: true, user, version: '1', data } }));
   await page.route('**/api/v1/auth/me', route => route.fulfill({ json: { user } }));
@@ -63,6 +63,17 @@ test('unggahan potret dan lanskap dipotong dari tengah menjadi foto persegi', as
   });
 
   await page.goto('/settings');
+  const avatar = page.getByRole('button', { name: 'Buka pengaturan' });
+  const avatarPhoto = avatar.locator('img');
+  async function expectSquareAvatar() {
+    await expect(avatar).toHaveCSS('border-radius', '0px');
+    await expect(avatar).toHaveCSS('overflow', 'hidden');
+    await expect(avatarPhoto).toHaveCSS('object-fit', 'cover');
+    const button = (await avatar.boundingBox())!;
+    const photo = (await avatarPhoto.boundingBox())!;
+    expect(button.width).toBe(button.height);
+    expect(photo).toEqual(button);
+  }
   for (const portrait of [true, false]) {
     const input = await page.evaluate(portrait => {
       const canvas = document.createElement('canvas');
@@ -75,6 +86,12 @@ test('unggahan potret dan lanskap dipotong dari tengah menjadi foto persegi', as
       context.fillRect(portrait ? 0 : 300, portrait ? 300 : 0, 300, 300);
       return canvas.toDataURL('image/png').split(',')[1];
     }, portrait);
+    if (portrait) {
+      user.image = `data:image/png;base64,${input}`;
+      await page.reload();
+      await expect(avatarPhoto).toHaveAttribute('src', user.image);
+      await expectSquareAvatar();
+    }
     const upload = page.waitForRequest(request => request.url().endsWith('/api/v1/auth/account') && request.method() === 'POST');
     await page.locator('.profile-photo-upload input').setInputFiles({
       name: portrait ? 'portrait.png' : 'landscape.png',
@@ -101,6 +118,7 @@ test('unggahan potret dan lanskap dipotong dari tengah menjadi foto persegi', as
     expect(saved.height).toBe(224);
     const center = portrait ? [0, 0, 240, 255] : [0, 240, 0, 255];
     expect(saved.corners).toEqual([center, center, center, center]);
-    await expect(page.locator('.header-avatar img')).toHaveAttribute('src', image);
+    await expect(avatarPhoto).toHaveAttribute('src', image);
+    await expectSquareAvatar();
   }
 });

@@ -37,7 +37,15 @@
   letter-spacing: -.035em;
 }
 .topbar-brand .logo-mark { width: 33px; height: 33px; }
-.header-avatar { border: 0; }
+.header-avatar {
+  position: relative;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+}
+.header-avatar > img { position: absolute; inset: 0; }
 
 .floating-dock, .dock-more-panel {
   background: var(--dock-solid);

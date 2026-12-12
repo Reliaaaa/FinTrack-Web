@@ -92,6 +92,43 @@ Konten aplikasi berada di tengah dengan lebar sekitar 70% pada desktop, hingga b
 
 [Buka dasbor terbaru tanpa akun](https://fintrack-web671.vercel.app/?mode=lokal)
 
+### Galeri halaman
+
+Klik gambar untuk membukanya dalam ukuran penuh. Semua tangkapan layar memakai data contoh.
+
+<table>
+<tr>
+<td width="50%" valign="top">
+  <strong>Transaksi</strong><br>
+  <a href="docs/screenshots/transactions.webp"><img src="docs/screenshots/transactions.webp" alt="Riwayat transaksi dengan pencarian, filter, dan tabel"></a>
+</td>
+<td width="50%" valign="top">
+  <strong>Anggaran</strong><br>
+  <a href="docs/screenshots/budgets.webp"><img src="docs/screenshots/budgets.webp" alt="Ringkasan pemakaian dan kartu anggaran per kategori"></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+  <strong>Dompet &amp; Akun</strong><br>
+  <a href="docs/screenshots/wallets.webp"><img src="docs/screenshots/wallets.webp" alt="Saldo rekening bank, e-wallet, dan uang tunai"></a>
+</td>
+<td width="50%" valign="top">
+  <strong>Investasi</strong><br>
+  <a href="docs/screenshots/investments.webp"><img src="docs/screenshots/investments.webp" alt="Target simpanan dan riwayat setoran"></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+  <strong>Tagihan Berulang</strong><br>
+  <a href="docs/screenshots/recurring.webp"><img src="docs/screenshots/recurring.webp" alt="Ringkasan dan daftar jadwal berulang"></a>
+</td>
+<td width="50%" valign="top">
+  <strong>Laporan Keuangan</strong><br>
+  <a href="docs/screenshots/reports.webp"><img src="docs/screenshots/reports.webp" alt="Filter periode, ekspor, dan grafik arus kas"></a>
+</td>
+</tr>
+</table>
+
 ## 🧭 Cara pakai
 
 | | 💻 Mode lokal | ☁️ Mode akun |

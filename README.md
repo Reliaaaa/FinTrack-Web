@@ -94,12 +94,16 @@ Interaksi memakai animasi ease-out singkat, sekitar 200–300 ms. Tombol mengeci
 
 Formulir kata sandi memakai ikon mata untuk menampilkan atau menyembunyikan isinya. Ikon tetap memiliki label yang dapat dibaca pembaca layar.
 
+### Pratinjau dasbor utama
+
+Tangkapan layar dari FinTrack produksi dalam mode lokal dengan data contoh.
+
 <p align="center">
-  <img src="docs/dashboard-desktop.png" alt="Dasbor FinTrack di desktop" width="68%">
-  <img src="docs/dashboard-mobile.png" alt="Dasbor FinTrack di ponsel" width="24%">
+  <a href="docs/dashboard-desktop.png"><img src="docs/dashboard-desktop.png" alt="Dasbor desktop dengan ringkasan saldo, transaksi terbaru, grafik arus kas, dan dock navigasi" width="68%"></a>
+  <a href="docs/dashboard-mobile.png"><img src="docs/dashboard-mobile.png" alt="Dasbor ponsel dengan ringkasan saldo dalam dua kolom dan dock navigasi di bawah" width="24%"></a>
 </p>
 
-[Buka dasbor terbaru tanpa akun](https://fintrack-web671.vercel.app/?mode=lokal)
+[Buka dasbor utama tanpa akun](https://fintrack-web671.vercel.app/?mode=lokal)
 
 ## 🧭 Cara pakai
 

@@ -221,11 +221,12 @@ test('animasi transaksi menyesuaikan layar dan pengaturan Kurangi Gerakan', asyn
   await page.mouse.down();
   await expect(create).toHaveCSS('scale', '0.96');
   await page.mouse.up();
-  await expect(dialog).toHaveCSS('animation-name', 'transaction-enter');
-  await expect(dialog).toHaveCSS('animation-duration', '0.18s');
+  const surface = dialog.locator('.modal');
+  await expect(surface).toHaveCSS('animation-name', 'popup-sheet-enter');
+  await expect(surface).toHaveCSS('animation-duration', '0.19s');
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(dialog).toHaveCSS('animation-name', 'transaction-enter');
+  await expect(surface).toHaveCSS('animation-name', 'transaction-enter');
 
   await dialog.getByLabel('Judul transaksi').fill('Animasi QA');
   await dialog.getByLabel('Nominal rupiah').fill('15000');
@@ -238,7 +239,7 @@ test('animasi transaksi menyesuaikan layar dan pengaturan Kurangi Gerakan', asyn
   await expect(indicator).toHaveCSS('transition-property', 'none');
   await expect(toast).toHaveCSS('animation-name', 'none');
   await create.click();
-  await expect(dialog).toHaveCSS('animation-name', 'none');
+  await expect(surface).toHaveCSS('animation-name', 'none');
   await expect(submit).toHaveCSS('transition-property', 'none');
 });
 

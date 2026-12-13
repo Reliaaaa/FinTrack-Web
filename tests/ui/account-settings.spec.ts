@@ -35,21 +35,39 @@ test('pengaturan akun menyimpan foto dan meminta konfirmasi sebelum menghapus', 
     buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMwDzX5DwADRwHAnSvEwgAAAABJRU5ErkJggg==', 'base64'),
   });
   await expect(page.locator('.header-avatar img')).toHaveAttribute('src', /^data:image\/png;base64,/);
-  await page.getByText('Ganti kata sandi', { exact: true }).click();
+  const photoRemoval = page.getByRole('dialog', { name: 'Hapus foto profil?' });
+  await page.getByRole('button', { name: 'Hapus foto', exact: true }).click();
+  await expect(photoRemoval).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(photoRemoval).toBeHidden();
+  expect(actions).toEqual(['photo']);
+  await expect(page.locator('.header-avatar img')).toBeVisible();
+  await page.getByRole('button', { name: 'Hapus foto', exact: true }).click();
+  await photoRemoval.getByRole('button', { name: 'Hapus foto', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Foto profil dihapus.' })).toBeVisible();
+  await expect(page.locator('.header-avatar img')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Ubah kata sandi' }).click();
+  await expect(page.getByRole('dialog', { name: 'Ubah kata sandi' })).toBeVisible();
   await page.getByLabel('Kata sandi saat ini', { exact: true }).fill('ValidPass123!');
   await page.getByLabel('Kata sandi baru', { exact: true }).fill('DifferentPass456!');
   await page.getByLabel('Ulangi kata sandi baru').fill('DifferentPass456!');
   await page.getByRole('button', { name: 'Simpan kata sandi' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Kata sandi diperbarui.' })).toBeVisible();
 
-  await page.getByText('Hapus akun', { exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Hapus akun', exact: true }).click();
+  const accountRemoval = page.getByRole('dialog', { name: 'Hapus akun?' });
+  await expect(accountRemoval).toBeVisible();
+  const panel = accountRemoval.locator('.modal');
+  await expect.poll(async () => { const box = await panel.boundingBox(); return box ? Math.round(box.y + box.height) : 0; }).toBe(844);
   await page.getByLabel('Kata sandi untuk hapus akun').fill('DifferentPass456!');
   await page.getByRole('button', { name: 'Hapus akun permanen' }).click();
-  expect(actions).toEqual(['photo', 'password']);
+  expect(actions).toEqual(['photo', 'photo', 'password']);
   await page.getByLabel('Ketik HAPUS untuk mengonfirmasi').fill('HAPUS');
   await page.getByRole('button', { name: 'Hapus akun permanen' }).click();
   await expect(page.getByText('Akun dan data yang tersimpan telah dihapus.')).toBeVisible();
-  expect(actions).toEqual(['photo', 'password', 'delete']);
+  expect(actions).toEqual(['photo', 'photo', 'password', 'delete']);
 });
 
 test('unggahan potret dan lanskap dipotong dari tengah menjadi foto persegi yang tampil bulat di header', async ({ page }) => {

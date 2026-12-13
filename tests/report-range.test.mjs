@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { byCategoryForDateRange, cashflowForDateRange, dateRangeDayCount, dateRangeMonthCount, entriesForDateRange, previousDateRange } from '../src/lib/metrics.ts';
+import { budgetStatus, byCategoryForDateRange, cashflowForDateRange, dateRangeDayCount, dateRangeMonthCount, entriesForDateRange, previousDateRange } from '../src/lib/metrics.ts';
 
 const data = { name: 'Pengguna', wallets: [], budgets: [], recurring: [], entries: [
   { id: 'start', date: '2026-11-01', type: 'income', title: 'Gaji', category: 'Gaji', walletId: 'bank', amount: 100000 },
@@ -36,4 +36,19 @@ test('durasi dan periode pembanding mengikuti jumlah hari kalender', () => {
   assert.equal(dateRangeMonthCount('2026-10-15', '2026-11-14'), 2);
   assert.deepEqual(previousDateRange('2026-11-01', '2026-11-30'), { startDate: '2026-10-02', endDate: '2026-10-31' });
   assert.deepEqual(previousDateRange('invalid', '2026-11-30'), { startDate: '', endDate: '' });
+});
+
+test('grafik satu bulan kalender mencakup semua tanggal dan rentang lebih dari tiga bulan memakai poin bulanan', () => {
+  assert.equal(cashflowForDateRange(data, '2026-12-01', '2026-12-31').length, 31);
+  assert.equal(cashflowForDateRange(data, '2028-02-01', '2028-02-29').length, 29);
+  assert.equal(cashflowForDateRange(data, '2026-10-01', '2026-12-31').length, 14);
+  assert.equal(cashflowForDateRange(data, '2026-09-01', '2026-12-31').length, 4);
+});
+
+test('status anggaran membedakan kurang dari 80%, tepat 100%, dan lebih dari 100% tanpa pembulatan', () => {
+  assert.equal(budgetStatus(0, 0).tone, 'none');
+  assert.equal(budgetStatus(7999, 10000).tone, 'green');
+  assert.equal(budgetStatus(8000, 10000).tone, 'amber');
+  assert.equal(budgetStatus(10000, 10000).tone, 'amber');
+  assert.equal(budgetStatus(10001, 10000).tone, 'rose');
 });

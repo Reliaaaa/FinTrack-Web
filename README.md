@@ -300,3 +300,7 @@ Dibuat oleh [**Reliaaaa**](https://github.com/Reliaaaa)
 ⭐ Beri bintang jika FinTrack membantu kamu.
 
 </div>
+
+## Android Native Beta
+
+[Lihat panduan build APK](apps/native-beta/README.md) dan [dokumentasi animasi Android](docs/android-animation.md).

@@ -360,12 +360,18 @@ public final class MainActivity extends Activity {
             window.setAttributes(attributes);
         }
         if (api >= 30) {
+            View decor = window.getDecorView();
             window.setDecorFitsSystemWindows(false);
-            android.view.WindowInsetsController controller = window.getInsetsController();
+            int lightBars = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            android.view.WindowInsetsController controller = decor.getWindowInsetsController();
             if (controller != null) {
-                int lightBars = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                    | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
                 controller.setSystemBarsAppearance(dark ? 0 : lightBars, lightBars);
+            } else {
+                decor.post(() -> {
+                    android.view.WindowInsetsController attachedController = decor.getWindowInsetsController();
+                    if (attachedController != null) attachedController.setSystemBarsAppearance(data.dark() ? 0 : lightBars, lightBars);
+                });
             }
         } else {
             int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN

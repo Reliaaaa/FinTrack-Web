@@ -4,12 +4,13 @@ Panduan ini berlaku untuk APK beta di apps/native-beta/android. Gerakan programa
 
 | Interaksi | Perilaku | Durasi |
 | --- | --- | --- |
-| Login, kartu halaman, dan lembar transaksi | Konten masuk dari skala 0,97 dan opacity 0 dengan ease-out. Kartu muncul berurutan, dengan batas jeda untuk daftar panjang. | 200 ms per elemen |
+| Login dan kartu halaman | Konten masuk dari skala 0,97 dan opacity 0 dengan ease-out. Kartu muncul berurutan, dengan batas jeda untuk daftar panjang. | 200 ms per elemen |
 | Tombol | Saat ditekan skala menuju 0,97, lalu kembali ke 1 saat dilepas. | 150 ms tiap arah |
 | Indikator dock | Kotak bersudut lembut bergerak di dalam pil kaca dan sedikit melebar saat berpindah. Ketukan berikutnya melanjutkan dari posisi saat itu. Ikon terpilih memantul ringan. | 248 ms untuk indikator, 240 ms untuk ikon |
 | Pergantian tab | Halaman masuk dari arah tujuan. Geser kiri maju satu tab dan geser kanan mundur satu tab utama. Tombol Kembali Android memakai riwayat. | 230 ms |
 | Judul dan dock saat digulir | Judul menyusut dan dock bergeser ringan mengikuti scroll. Label ringkas masuk saat melewati ambang. | Mengikuti scroll, pergantian label 200 ms |
 | Lainnya dan pintasan | Menu memakai titik ketukan sebagai jangkar. Opsi masuk berurutan. | Menu 230 ms, opsi 185 ms dengan jeda 30 ms |
+| Panel tambah transaksi | Formulir membuka dari bawah sambil menggeser halaman. Tab jenis transaksi dan pilihan dompet/kategori memberi umpan balik pendek. Header dan tombol simpan tetap terlihat saat isi digulir. | Panel masuk 200 ms, halaman bergeser 220 ms, panel keluar 160 ms |
 | Pencarian bawah | Panel naik dan menggeser halaman. Ikon pencarian berpindah dari tombol ke judul. Panel keluar lebih cepat saat ditutup. | Masuk 240 ms, keluar 160 ms |
 | Nominal | Digit bukan nol bergulir dari 0 ke digit akhir. Digit memakai lebar tabular dan pembaca layar menyebut nilai akhir. | 230 ms |
 | Grafik dan bar progres | Diagram pengeluaran dan bar mengisi proporsi akhir dengan ease-out. Titik grafik garis laporan bereaksi langsung saat diketuk. | 240 ms |

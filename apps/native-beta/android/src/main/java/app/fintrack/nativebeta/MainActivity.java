@@ -3,6 +3,7 @@ package app.fintrack.nativebeta;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.app.DatePickerDialog;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -517,9 +518,11 @@ public final class MainActivity extends Activity {
             item.setMinimumHeight(dp(52));
             item.setPadding(0, dp(4), 0, dp(4));
             if (i == tab || (i == 5 && tab >= 5)) item.setSelected(true);
-            dockIcons[i] = i == 2 ? imageIcon(R.drawable.lucide_chart_column, moss) : new Glyph(glyphs[i]);
-            item.addView(dockIcons[i], new LinearLayout.LayoutParams(dp(21), dp(22)));
-            TextView caption = text(title, 10, moss, true);
+            int iconColor = item.isSelected() ? ink : moss;
+            dockIcons[i] = i == 2 ? imageIcon(R.drawable.lucide_chart_column, iconColor) : new Glyph(glyphs[i], iconColor);
+            item.addView(dockIcons[i], new LinearLayout.LayoutParams(dp(22), dp(23)));
+            space(item, 2);
+            TextView caption = text(title, 10, iconColor, true);
             caption.setGravity(Gravity.CENTER);
             caption.setIncludeFontPadding(true);
             caption.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
@@ -1747,6 +1750,7 @@ public final class MainActivity extends Activity {
         Spinner source = deposit ? form.choices("Dompet sumber (opsional)", sourceLabels.toArray(new String[0])) : null;
         if (deposit) form.fields.addView(text("Dompet sumber hanya dicatat. Saldo rupiah tidak berkurang.", 12, muted, false));
         String[] date = {defaultDate()};
+        space(form.fields, 10);
         form.label("Tanggal");
         TextView dateButton = button(displayDate(date[0]), false, () -> {});
         dateButton.setOnClickListener(view -> pickDate(date[0], chosen -> { date[0] = chosen; dateButton.setText(displayDate(chosen)); }));
@@ -3075,18 +3079,68 @@ public final class MainActivity extends Activity {
         return today.startsWith(period + "-") ? today : period + "-01";
     }
 
+    private int transactionSheetHeight(int available) {
+        if (available <= dp(24)) return Math.max(0, available);
+        return Math.min(dp(680), available - dp(16) - Math.min(dp(32), (int) (available * .08f)));
+    }
+
+    private final class SheetChoice {
+        final LinearLayout control = row();
+        final TextView value;
+        String caption;
+        final List<String> options;
+        int index;
+
+        SheetChoice(String caption, List<String> options, int selected, int icon) {
+            this.caption = caption;
+            this.options = options;
+            control.setPadding(dp(12), dp(8), dp(12), dp(8));
+            control.setMinimumHeight(dp(52));
+            ImageView symbol = imageIcon(icon, moss);
+            symbol.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            control.addView(symbol, new LinearLayout.LayoutParams(dp(18), dp(18)));
+            gap(control, 10);
+            value = text("", 14, ink, true);
+            value.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            weighted(control, value);
+            gap(control, 6);
+            TextView arrow = text("⌄", 19, moss, true);
+            arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            control.addView(arrow);
+            clickable(control, surface, 13, true, () -> chooseOption(this.caption, options, item -> {
+                select(item);
+                if (motionEnabled) Motion.enter(value, dp(3), 0);
+            }));
+            select(selected);
+        }
+
+        void select(int item) {
+            index = item;
+            value.setText(options.get(index));
+            control.setContentDescription(caption + ", " + options.get(index));
+        }
+
+        String selected() { return options.get(index); }
+    }
+
     private final class Form {
-        private AlertDialog dialog;
+        private Dialog dialog;
         private TextView sheetSubmit;
         final LinearLayout fields = column();
+        final boolean transaction;
 
-        Form() {
+        Form() { this(false); }
+
+        Form(boolean transaction) {
+            this.transaction = transaction;
             fields.setPadding(dp(22), dp(12), dp(22), dp(2));
         }
 
-        void label(String caption) {
-            TextView label = text(caption, 13, rgb("#375534"), true);
+        TextView label(String caption) {
+            TextView label = text(caption, 13, transaction ? moss : rgb("#375534"), true);
             fields.addView(label);
+            if (transaction) space(fields, 4);
+            return label;
         }
 
         EditText field(String caption, String initial, int type) {
@@ -3113,44 +3167,126 @@ public final class MainActivity extends Activity {
         }
 
         void enableSubmit(boolean enabled) {
-            View control = sheetSubmit == null ? dialog.getButton(AlertDialog.BUTTON_POSITIVE) : sheetSubmit;
+            View control = sheetSubmit == null ? ((AlertDialog) dialog).getButton(AlertDialog.BUTTON_POSITIVE) : sheetSubmit;
             if (control != null) control.setEnabled(enabled);
         }
 
-        void showSheet(String title, Save save) {
+        void showSheet(String title, String submit, Save save) {
             LinearLayout sheet = column();
-            sheet.setPadding(dp(18), dp(17), dp(18), dp(12));
-            sheet.setBackground(shape(surface, 16, true));
+            sheet.setBackground(shape(data.dark() ? rgb("#23382D") : rgb("#F6FAF0"), 24, true));
+            sheet.setElevation(dp(12));
+            FrameLayout scene = new FrameLayout(MainActivity.this);
+            View shade = new View(MainActivity.this);
+            shade.setBackgroundColor(0x580F2A1D);
+            shade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            scene.addView(shade, new FrameLayout.LayoutParams(-1, -1));
+
             LinearLayout header = row();
-            LinearLayout summary = column();
-            summary.addView(text("DATA BARU", 11, moss, true));
-            TextView headline = text(title, 23, ink, true);
+            header.setPadding(dp(16), dp(14), dp(12), dp(8));
+            LinearLayout copy = column();
+            copy.addView(text("TRANSAKSI", 10, moss, true));
+            space(copy, 4);
+            TextView headline = text(title, 22, ink, true);
             headline.setTypeface(headingFont);
-            summary.addView(headline);
-            weighted(header, summary);
-            TextView close = button("×", false, () -> dialog.dismiss());
+            if (android.os.Build.VERSION.SDK_INT >= 28) headline.setAccessibilityHeading(true);
+            copy.addView(headline);
+            weighted(header, copy);
+            gap(header, 6);
+            TextView close = button("×", false, () -> {});
+            close.setTextSize(22);
+            close.setPadding(0, 0, 0, 0);
             close.setContentDescription("Tutup formulir transaksi");
-            header.addView(close);
+            header.addView(close, new LinearLayout.LayoutParams(dp(48), dp(48)));
             sheet.addView(header);
-            divider(sheet);
+            View divider = new View(MainActivity.this);
+            divider.setBackgroundColor(line);
+            sheet.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
+
+            fields.setPadding(dp(16), dp(12), dp(16), dp(12));
             ScrollView scroll = new ScrollView(MainActivity.this);
-            scroll.setFillViewport(false);
+            scroll.setClipToPadding(false);
             scroll.addView(fields, new ScrollView.LayoutParams(-1, -2));
             sheet.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-            space(sheet, 8);
-            sheetSubmit = button("Simpan transaksi", true, () -> { if (save.run()) dialog.dismiss(); });
-            sheet.addView(sheetSubmit);
-            dialog = new AlertDialog.Builder(MainActivity.this).setView(sheet).create();
-            dialog.show();
-            if (dialog.getWindow() != null) {
-                dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-                dialog.getWindow().setLayout(-1, -1);
-                dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+
+            LinearLayout footer = column();
+            footer.setPadding(dp(16), dp(6), dp(16), dp(12));
+            sheetSubmit = button(submit, true, () -> {});
+            footer.addView(sheetSubmit);
+            sheet.addView(footer);
+
+            int width = getResources().getConfiguration().screenWidthDp >= 600 ? dp(520) : -1;
+            int viewport = navigationScreen == null ? getResources().getDisplayMetrics().heightPixels : navigationScreen.getHeight();
+            scene.addView(sheet, overlay(width, transactionSheetHeight(viewport), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 10, 8));
+            scene.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+                int height = transactionSheetHeight(b - t);
+                ViewGroup.LayoutParams size = sheet.getLayoutParams();
+                if (height > 0 && size.height != height) {
+                    size.height = height;
+                    sheet.setLayoutParams(size);
+                }
+            });
+
+            dialog = new Dialog(MainActivity.this);
+            dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+            dialog.setContentView(scene);
+            dialog.setCanceledOnTouchOutside(false);
+            android.view.Window window = dialog.getWindow();
+            if (window != null) {
+                window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+                window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                window.setWindowAnimations(0);
+                window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
                     | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             }
-            fields.setFocusableInTouchMode(true);
-            fields.requestFocus();
-            if (motionEnabled) Motion.enter(sheet, dp(8), 0);
+
+            View underlying = pageLayer;
+            boolean animate = motionEnabled;
+            boolean[] closing = {false};
+            Runnable dismiss = () -> {
+                if (closing[0] || !dialog.isShowing()) return;
+                closing[0] = true;
+                View focus = dialog.getCurrentFocus();
+                InputMethodManager keyboard = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                if (focus != null && keyboard != null) keyboard.hideSoftInputFromWindow(focus.getWindowToken(), 0);
+                if (!animate) { dialog.dismiss(); return; }
+                sheet.animate().cancel();
+                shade.animate().cancel();
+                if (underlying != null) {
+                    underlying.animate().cancel();
+                    underlying.animate().translationY(0).setDuration(160).setInterpolator(Motion.ENTER).start();
+                }
+                shade.animate().alpha(0).setDuration(150).setInterpolator(Motion.ENTER).start();
+                sheet.animate().translationY(dp(38)).alpha(0).setDuration(160).setInterpolator(Motion.ENTER)
+                    .withEndAction(() -> dialog.dismiss()).start();
+            };
+            close.setOnClickListener(view -> dismiss.run());
+            shade.setOnClickListener(view -> dismiss.run());
+            sheetSubmit.setOnClickListener(view -> {
+                if (!closing[0] && save.run()) {
+                    sheetSubmit.setEnabled(false);
+                    dismiss.run();
+                }
+            });
+            dialog.setOnDismissListener(ignored -> {
+                if (underlying != null && underlying == pageLayer) {
+                    underlying.animate().cancel();
+                    underlying.setTranslationY(0);
+                }
+            });
+            dialog.show();
+            if (window != null) window.setLayout(-1, -1);
+            sheet.setFocusableInTouchMode(true);
+            sheet.requestFocus();
+            if (animate) {
+                Motion.enter(sheet, dp(58), 0);
+                shade.setAlpha(0);
+                shade.animate().alpha(1).setDuration(200).setInterpolator(Motion.ENTER).start();
+                if (underlying != null) {
+                    underlying.animate().cancel();
+                    underlying.animate().translationY(-Math.min(dp(72), viewport * .16f))
+                        .setDuration(220).setInterpolator(Motion.ENTER).start();
+                }
+            }
         }
 
         void show(String title, Save action) { show(title, "Simpan", action); }
@@ -3158,10 +3294,11 @@ public final class MainActivity extends Activity {
         void show(String title, String submit, Save action) {
             ScrollView scroll = new ScrollView(MainActivity.this);
             scroll.addView(fields, new ScrollView.LayoutParams(-1, -2));
-            dialog = new AlertDialog.Builder(MainActivity.this).setTitle(title).setView(scroll)
+            AlertDialog alert = new AlertDialog.Builder(MainActivity.this).setTitle(title).setView(scroll)
                 .setNegativeButton("Batal", null).setPositiveButton(submit, null).create();
-            dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                if (action.run()) dialog.dismiss();
+            dialog = alert;
+            alert.setOnShowListener(d -> alert.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                if (action.run()) alert.dismiss();
             }));
             if (dialog.getWindow() != null) {
                 dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
@@ -3219,53 +3356,82 @@ public final class MainActivity extends Activity {
             notice("Tambahkan dompet sumber terlebih dahulu.");
             return;
         }
-        Form form = new Form();
+        Form form = new Form(true);
         final int[] kind = {current == null ? 1 : Math.max(0, java.util.Arrays.asList(TYPES).indexOf(current.optString("type")))};
-        final Runnable[] refreshType = {() -> {}};
+        LinearLayout selector = row();
+        int[] order = {1, 0, 2};
         if (savingsWallet == null) {
-            LinearLayout selector = row();
-            selector.setBackground(shape(pale, 12, false));
-            int[] order = {1, 0, 2};
-            for (int item : order) weighted(selector, button(TYPE_LABELS[item], false, () -> {
-                kind[0] = item;
-                refreshType[0].run();
-            }));
+            selector.setPadding(dp(3), dp(3), dp(3), dp(3));
+            selector.setBackground(shape(pale, 15, false));
             form.fields.addView(selector);
         }
         EditText title = form.field("Judul transaksi", current != null ? current.optString("title") : savingsWallet == null ? "" : "Setoran " + savingsWallet.optString("name"),
             InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         title.setHint("Contoh: Belanja makan siang");
         EditText amount = form.field("Nominal", current == null ? "" : current.optString("amount"), InputType.TYPE_CLASS_NUMBER);
-        amount.setHint("Rp   0");
-        Spinner from = form.choices("Dompet asal", names(wallets));
-        int destinationStart = form.fields.getChildCount();
-        Spinner to = savingsWallet == null ? form.choices("Dompet tujuan", names(wallets)) : null;
-        int destinationEnd = form.fields.getChildCount();
+        amount.setHint("Rp 0");
+        amount.setTextSize(19);
+        List<String> names = java.util.Arrays.asList(names(wallets));
+        space(form.fields, 10);
+        TextView walletLabel = form.label(kind[0] == 0 ? "Dompet penerima" : "Dompet asal");
+        SheetChoice from = new SheetChoice(walletLabel.getText().toString(), names,
+            current == null ? 0 : walletIndex(wallets, current.optString("walletId")), R.drawable.lucide_credit_card);
+        form.fields.addView(from.control);
+        LinearLayout destination = column();
+        space(destination, 10);
+        destination.addView(text("Dompet tujuan", 13, moss, true));
+        space(destination, 4);
+        SheetChoice to = new SheetChoice("Dompet tujuan", names,
+            current == null ? Math.min(1, wallets.size() - 1) : walletIndex(wallets, current.optString("targetWalletId")),
+            R.drawable.lucide_credit_card);
+        destination.addView(to.control);
+        destination.setVisibility(savingsWallet == null && kind[0] == 2 ? View.VISIBLE : View.GONE);
+        form.fields.addView(destination);
         List<String> categories = categories();
-        Spinner category = form.choices("Kategori", categories.toArray(new String[0]));
-        category.setSelection(Math.max(0, categories.indexOf(current != null ? current.optString("category") : savingsWallet != null ? "Investasi" : "Makanan & Minuman")));
-        if (current != null && to != null) {
-            from.setSelection(walletIndex(wallets, current.optString("walletId")));
-            to.setSelection(walletIndex(wallets, current.optString("targetWalletId")));
-        }
-        if (to != null) {
-            LinearLayout selector = (LinearLayout) form.fields.getChildAt(0);
-            refreshType[0] = () -> {
-                for (int index = destinationStart; index < destinationEnd; index++) {
-                    form.fields.getChildAt(index).setVisibility(kind[0] == 2 ? View.VISIBLE : View.GONE);
-                }
-                int[] order = {1, 0, 2};
-                for (int index = 0; index < order.length; index++) {
-                    TextView segment = (TextView) selector.getChildAt(index);
-                    boolean selected = order[index] == kind[0];
-                    segment.setSelected(selected);
-                    segment.setTextColor(selected && kind[0] == 1 ? negative : moss);
-                    segment.setBackground(shape(selected ? surface : pale, 10, false));
+        String categoryName = current != null ? current.optString("category")
+            : savingsWallet != null || kind[0] == 2 ? "Investasi" : kind[0] == 0 ? "Gaji" : "Makanan & Minuman";
+        space(form.fields, 10);
+        form.label("Kategori");
+        SheetChoice category = new SheetChoice("Kategori", categories, Math.max(0, categories.indexOf(categoryName)),
+            R.drawable.lucide_chart_column);
+        form.fields.addView(category.control);
+        if (savingsWallet == null) {
+            TextView[] segments = new TextView[order.length];
+            Runnable highlight = () -> {
+                for (int i = 0; i < order.length; i++) {
+                    boolean selected = order[i] == kind[0];
+                    segments[i].setSelected(selected);
+                    segments[i].setTextColor(selected ? (kind[0] == 1 ? negative : ink) : moss);
+                    segments[i].setBackground(shape(selected ? surface : pale, 11, false));
                 }
             };
-            refreshType[0].run();
+            for (int i = 0; i < order.length; i++) {
+                int type = order[i];
+                TextView segment = button(TYPE_LABELS[type], false, () -> {
+                    if (kind[0] == type) return;
+                    String previousDefault = kind[0] == 0 ? "Gaji" : kind[0] == 1 ? "Makanan & Minuman" : "Investasi";
+                    kind[0] = type;
+                    String label = type == 0 ? "Dompet penerima" : "Dompet asal";
+                    walletLabel.setText(label);
+                    from.caption = label;
+                    from.select(from.index);
+                    destination.setVisibility(type == 2 ? View.VISIBLE : View.GONE);
+                    if (motionEnabled && type == 2) Motion.enter(destination, dp(4), 0);
+                    if (category.selected().equals(previousDefault)) {
+                        category.select(categories.indexOf(type == 0 ? "Gaji" : type == 1 ? "Makanan & Minuman" : "Investasi"));
+                    }
+                    highlight.run();
+                    if (motionEnabled) Motion.enter(segments[type == 0 ? 1 : type == 1 ? 0 : 2], 0, 0);
+                });
+                segment.setTextSize(12);
+                segment.setPadding(dp(3), dp(8), dp(3), dp(8));
+                segments[i] = segment;
+                weighted(selector, segment);
+            }
+            highlight.run();
         }
         String[] dayChoice = {current == null ? defaultDate() : current.optString("date")};
+        space(form.fields, 10);
         form.label("Tanggal");
         TextView date = button(displayDate(dayChoice[0]), false, () -> {});
         date.setGravity(Gravity.CENTER_VERTICAL);
@@ -3280,19 +3446,20 @@ public final class MainActivity extends Activity {
         note.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(500)});
         note.setHint("Tambahkan detail transaksi…");
         String transactionId = UUID.randomUUID().toString();
-        form.showSheet(current != null ? "Ubah transaksi" : savingsWallet == null ? "Catat Transaksi Baru" : "Setor dana", () -> {
+        form.showSheet(current != null ? "Ubah transaksi" : savingsWallet == null ? "Tambah transaksi" : "Setor dana",
+            savingsWallet == null ? "Simpan transaksi" : "Simpan setoran", () -> {
             if (!required(title)) return false;
             long value = amount(amount, false);
             if (value < 0) return false;
             String day = dayChoice[0];
-            String categoryName = categories.get(category.getSelectedItemPosition());
+            String selectedCategory = category.selected();
             String type = savingsWallet != null ? "transfer" : TYPES[kind[0]];
-            JSONObject source = wallets.get(from.getSelectedItemPosition());
+            JSONObject source = wallets.get(from.index);
             String sourceId = source.optString("id");
             String destinationId = "";
             if (type.equals("transfer")) {
-                JSONObject destination = savingsWallet == null ? wallets.get(to.getSelectedItemPosition()) : savingsWallet;
-                destinationId = destination.optString("id");
+                JSONObject targetWallet = savingsWallet == null ? wallets.get(to.index) : savingsWallet;
+                destinationId = targetWallet.optString("id");
                 if (destinationId.equals(sourceId)) {
                     notice("Pilih dompet tujuan yang berbeda.");
                     return false;
@@ -3306,14 +3473,14 @@ public final class MainActivity extends Activity {
                 try {
                     JSONObject entry = new JSONObject().put("id", transactionId).put("title", value(title))
                         .put("type", type).put("amount", value).put("walletId", sourceId)
-                        .put("category", categoryName).put("date", day).put("note", value(note));
+                        .put("category", selectedCategory).put("date", day).put("note", value(note));
                     if (type.equals("transfer")) entry.put("targetWalletId", destinationId);
                     saveWebTransaction(entry, form);
                 } catch (org.json.JSONException invalid) { notice("Transaksi belum bisa disiapkan."); }
                 return false;
             }
             Object[] fields = {"title", value(title), "type", type, "amount", value,
-                "walletId", sourceId, "targetWalletId", destinationId, "category", categoryName, "date", day, "note", value(note)};
+                "walletId", sourceId, "targetWalletId", destinationId, "category", selectedCategory, "date", day, "note", value(note)};
             boolean added = current == null ? data.add("entries", fields)
                 : data.changeEntry(current.optString("id"), false, fields);
             if (added) period = day.substring(0, 7);
@@ -3441,11 +3608,15 @@ public final class MainActivity extends Activity {
     }
     private final class Glyph extends View {
         final String name;
+        final int color;
         final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-        Glyph(String name) {
+        Glyph(String name) { this(name, moss); }
+
+        Glyph(String name, int color) {
             super(MainActivity.this);
             this.name = name;
+            this.color = color;
             setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
 
@@ -3467,7 +3638,7 @@ public final class MainActivity extends Activity {
         void paintIcon(Canvas canvas, float width, float height) {
             canvas.save();
             canvas.scale(width / 24f, height / 24f);
-            brush.setColor(moss);
+            brush.setColor(color);
             brush.setStyle(Paint.Style.STROKE);
             brush.setStrokeCap(Paint.Cap.ROUND);
             brush.setStrokeJoin(Paint.Join.ROUND);

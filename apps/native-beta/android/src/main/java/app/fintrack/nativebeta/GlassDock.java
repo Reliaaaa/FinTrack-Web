@@ -149,7 +149,7 @@ final class GlassDock extends LinearLayout {
         if (from.getWidth() <= 0) return;
         float fraction = position - leftIndex;
         float center = mix((from.getLeft() + from.getRight()) / 2f, (to.getLeft() + to.getRight()) / 2f, fraction);
-        float inset = Math.min(dp(2.5f), from.getWidth() * .05f);
+        float inset = dp(.5f);
         float halfWidth = mix(from.getWidth(), to.getWidth(), fraction) / 2f - inset + dp(2.25f) * stretch;
         float squeeze = dp(1.7f) * stretch;
         marker.set(center - halfWidth, getPaddingTop() + squeeze,
@@ -158,7 +158,8 @@ final class GlassDock extends LinearLayout {
         int light = dark ? (0x70000000 | hue) : 0x795F9D72;
         int shade = dark ? (0x33000000 | hue) : 0x355F9D72;
         paint.setShader(new LinearGradient(0, marker.top, 0, marker.bottom, light, shade, Shader.TileMode.CLAMP));
-        canvas.drawRoundRect(marker, marker.height() / 2f, marker.height() / 2f, paint);
+        float radius = Math.min(dp(11), Math.min(marker.width(), marker.height()) / 4f);
+        canvas.drawRoundRect(marker, radius, radius, paint);
         paint.setShader(null);
     }
 

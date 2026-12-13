@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="app.fintrack.nativebeta" android:versionCode="9" android:versionName="0.9.0-beta">
+    package="app.fintrack.nativebeta" android:versionCode="10" android:versionName="0.9.1-beta">
     <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="34" />
     <uses-permission android:name="android.permission.INTERNET" />
     <application android:label="FinTrack Beta" android:icon="@android:drawable/ic_menu_sort_by_size"

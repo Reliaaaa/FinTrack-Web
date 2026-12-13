@@ -149,7 +149,7 @@ final class GlassDock extends LinearLayout {
         if (from.getWidth() <= 0) return;
         float fraction = position - leftIndex;
         float center = mix((from.getLeft() + from.getRight()) / 2f, (to.getLeft() + to.getRight()) / 2f, fraction);
-        float inset = dp(1);
+        float inset = dp(.5f);
         float halfWidth = mix(from.getWidth(), to.getWidth(), fraction) / 2f - inset + dp(2.25f) * stretch;
         float squeeze = dp(1.7f) * stretch;
         marker.set(center - halfWidth, getPaddingTop() + squeeze,

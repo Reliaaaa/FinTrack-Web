@@ -331,7 +331,10 @@ test('header ponsel menempatkan kalender, tema, dan Keluar setelah merek', async
   await expect(page.getByText('Ringkasan · Februari 2025')).toBeVisible();
 
   const more = page.getByRole('navigation', { name: 'Navigasi utama' }).locator('summary');
-  for (const control of [brand.locator('svg'), month, theme, logout, more]) {
+  const logo = brand.locator('.fintrack-brand-light');
+  await expect(logo).toBeVisible();
+  await expect(logo).toHaveJSProperty('complete', true);
+  for (const control of [logo, month, theme, logout, more]) {
     await expect(control).toHaveCSS('-webkit-tap-highlight-color', 'rgba(0, 0, 0, 0)');
   }
 

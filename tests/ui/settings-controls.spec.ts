@@ -37,7 +37,7 @@ test('kategori hanya dihapus setelah konfirmasi dan riwayat yang memakai kategor
     }));
   });
   await page.goto('/settings?mode=lokal');
-  await page.getByRole('button', { name: 'Hapus kategori Perjalanan' }).click();
+  await page.getByRole('button', { name: 'Hapus kategori Perjalanan', exact: true }).click();
   const used = page.getByRole('dialog', { name: 'Hapus kategori “Perjalanan”?' });
   await expect(used.getByRole('button', { name: 'Hapus kategori', exact: true })).toBeDisabled();
   await expect(used.getByText(/masih digunakan/)).toBeVisible();

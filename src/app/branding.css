@@ -8,6 +8,7 @@
   width: 73%;
   height: auto;
   display: block;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .fintrack-brand-mark .fintrack-brand-dark,

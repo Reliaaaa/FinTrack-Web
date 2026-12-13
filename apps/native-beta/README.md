@@ -32,3 +32,9 @@ bash apps/native-beta/build-android.sh
 Pasang `apps/native-beta/build/android/FinTrack-Native-Beta-Android.apk` di Android 6 atau lebih baru. APK ini memakai tanda tangan uji dan ID `app.fintrack.nativebeta`, sehingga bisa dipasang berdampingan dengan FinTrack reguler.
 
 Lihat [panduan animasi Android](../../docs/android-animation.md).
+
+## Pemeriksaan pembaruan
+
+**Cek pembaruan** membaca aset dari GitHub Releases FinTrack. Rilis Android yang menawarkan pembaruan beta perlu menyertakan APK dan aset `FinTrack-Android-Update.json` dengan properti `channel` bernilai `native-beta`, `packageName`, `versionCode` (angka), `versionName`, `signerSha256`, `apkName`, dan `apkSha256`. Ambil nilai dari APK yang sudah dibangun dan ditandatangani. GitHub juga harus menyediakan digest SHA-256 untuk kedua aset.
+
+APK untuk memperbarui instalasi beta memakai paket `app.fintrack.nativebeta`, sertifikat yang sama dengan instalasi sebelumnya, dan `versionCode` yang lebih tinggi. Jika metadata resmi belum tersedia, aplikasi menampilkan status dan menyediakan pemeriksaan ulang. Saat ada pembaruan terverifikasi, **Update APK** membuka halaman rilis GitHub agar pengguna dapat memilih unduhan dan mengonfirmasi pemasangan di Android.

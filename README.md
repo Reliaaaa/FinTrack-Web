@@ -338,6 +338,6 @@ Dibuat oleh [**Reliaaaa**](https://github.com/Reliaaaa)
 
 </div>
 
-## Android Native Beta
+## FinTrack Android
 
-[Lihat panduan build APK](apps/native-beta/README.md) dan [dokumentasi animasi Android](docs/android-animation.md).
+[Unduh APK Android](https://github.com/Reliaaaa/FinTrack-Web/releases/tag/android-v1.1.0) · [Panduan build APK](apps/native-beta/README.md) · [Dokumentasi animasi](docs/android-animation.md)

@@ -1,6 +1,6 @@
-# FinTrack Native Beta
+# FinTrack Android
 
-Prototipe FinTrack Android dengan UI native yang mengikuti [dasbor web](../../docs/dashboard-desktop.png). Mode lokal memakai [data contoh](shared/demo.json).
+Aplikasi FinTrack Android dengan UI native yang mengikuti [dasbor web](../../docs/dashboard-desktop.png). Mode lokal memakai [data contoh](shared/demo.json).
 
 | Halaman | Alur beta |
 | --- | --- |
@@ -29,6 +29,8 @@ Gunakan JDK 17 atau yang lebih baru, Android SDK Platform 35, dan Build-Tools 35
 bash apps/native-beta/build-android.sh
 ```
 
-Pasang `apps/native-beta/build/android/FinTrack-Native-Beta-Android.apk` di Android 6 atau lebih baru. APK ini memakai tanda tangan uji dan ID `app.fintrack.nativebeta`, sehingga bisa dipasang berdampingan dengan FinTrack reguler.
+Pasang `apps/native-beta/build/android/FinTrack-Native-Beta-Android.apk` di Android 6 atau lebih baru. Build lokal memakai ID `app.fintrack.nativebeta`, sehingga bisa dipasang berdampingan dengan FinTrack reguler.
 
 Lihat [panduan animasi Android](../../docs/android-animation.md).
+
+Rilis Android resmi memakai nama FinTrack dan ID paket yang sama dengan native beta. Unduh APK dari [GitHub Releases](https://github.com/Reliaaaa/FinTrack-Web/releases/tag/android-v1.1.0). APK WebView lama dipasang dengan ID paket terpisah. Untuk memindahkan data lokal, ekspor backup JSON melalui Pengaturan di WebView, lalu pulihkan di FinTrack Android. Data akun FinTrack Web tersedia setelah masuk kembali.

@@ -126,7 +126,7 @@ public final class MainActivity extends Activity {
             data = new Ledger(this);
         } catch (IOException error) {
             TextView failure = new TextView(this);
-            failure.setText("FinTrack Beta belum dapat memuat data contoh.");
+            failure.setText("FinTrack belum dapat memuat data contoh.");
             failure.setPadding(dp(24), dp(24), dp(24), dp(24));
             setContentView(failure);
             return;
@@ -486,8 +486,10 @@ public final class MainActivity extends Activity {
         scroll.setFillViewport(true);
         chrome.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout page = column();
-        page.setPadding(dp(16), dp(20), dp(16), dp(142));
-        int pageWidth = getResources().getConfiguration().screenWidthDp >= 760 ? dp(720) : -1;
+        int screenWidth = getResources().getConfiguration().screenWidthDp;
+        int pageGutter = Math.max(20, Math.min(28, Math.round(screenWidth * .062f)));
+        page.setPadding(dp(pageGutter), dp(20), dp(pageGutter), dp(142));
+        int pageWidth = screenWidth >= 760 ? dp(720) : -1;
         scroll.addView(page, new ScrollView.LayoutParams(pageWidth, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
 
         switch (tab) {
@@ -539,7 +541,8 @@ public final class MainActivity extends Activity {
             item.setOnLongClickListener(view -> { showShortcuts(view, index); return true; });
             floatingDock.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
         }
-        layer.addView(floatingDock, overlay(roomy ? dp(415) : -1, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 10, 9));
+        int dockMargin = Math.min(pageGutter - 6, Math.max(10, (screenWidth - 300) / 2));
+        layer.addView(floatingDock, overlay(roomy ? dp(415) : -1, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, dockMargin, 9));
         if (changedTab && motionEnabled) floatingDock.post(() -> {
             if (floatingDock != glassDock) return;
             floatingDock.select(destination);
@@ -578,12 +581,12 @@ public final class MainActivity extends Activity {
         add.setContentDescription("Tambah transaksi");
         add.setElevation(dp(9));
         add.setOnLongClickListener(view -> { showShortcuts(view, 1); return true; });
-        layer.addView(add, overlay(dp(50), dp(50), Gravity.BOTTOM | Gravity.RIGHT, 14, 80));
+        layer.addView(add, overlay(dp(50), dp(50), Gravity.BOTTOM | Gravity.RIGHT, pageGutter, 80));
         View search = toolsButton("search", "Cari transaksi", () -> {});
         int accentWash = data.dark() ? 0xEC284235 : 0xF2F5FAF1;
         clickable(search, accentWash, 24, true, () -> showSearch(search));
         search.setElevation(dp(9));
-        layer.addView(search, overlay(dp(48), dp(48), Gravity.BOTTOM | Gravity.LEFT, 14, 80));
+        layer.addView(search, overlay(dp(48), dp(48), Gravity.BOTTOM | Gravity.LEFT, pageGutter, 80));
         floatingDock.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) -> {
             int height = b - t;
             if (height == oldB - oldT) return;

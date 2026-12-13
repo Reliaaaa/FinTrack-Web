@@ -1,0 +1,3546 @@
+package app.fintrack.nativebeta;
+
+import android.animation.ValueAnimator;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.DatePickerDialog;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.RectF;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.content.res.ColorStateList;
+import android.os.Bundle;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.accessibility.AccessibilityManager;
+import android.view.inputmethod.InputMethodManager;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.widget.ArrayAdapter;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.PopupWindow;
+import android.widget.TextView;
+import android.widget.Toast;
+import java.io.IOException;
+import java.text.NumberFormat;
+import java.text.ParsePosition;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Collections;
+import java.util.Date;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.json.JSONObject;
+
+public final class MainActivity extends Activity {
+    private static final Locale ID = new Locale("id", "ID");
+    private static final String[] TABS = {"Dasbor", "Transaksi", "Anggaran", "Investasi", "Dompet",
+        "Tagihan Berulang", "Laporan", "Pengaturan"};
+    private static final String[] TYPES = {"income", "expense", "transfer"};
+    private static final String[] TYPE_LABELS = {"Pemasukan", "Pengeluaran", "Transfer"};
+    private static final String[] WALLET_TYPES = {"bank", "cash", "ewallet"};
+    private static final String[] WALLET_LABELS = {"Bank", "Tunai", "Dompet digital"};
+    private static final String[] MONTHS = {"Januari", "Februari", "Maret", "April", "Mei", "Juni",
+        "Juli", "Agustus", "September", "Oktober", "November", "Desember"};
+    private Ledger data;
+    private String period, query = "";
+    private int tab, filter, scheduleFilter;
+    private String reportPeriod, reportStart, reportEnd;
+    private static final int SAVE_REPORT = 83, OPEN_BACKUP = 84, SAVE_BACKUP = 85;
+    private BackupExport pendingBackup;
+    private static final class BackupExport {
+        final byte[] payload;
+        final FinanceBackup restore;
+        final JSONObject account;
+        BackupExport(byte[] payload, FinanceBackup restore, JSONObject account) {
+            this.payload = payload;
+            this.restore = restore;
+            this.account = account;
+        }
+    }
+    private boolean exportingExcel;
+    private List<Object[]> exportRows;
+    private String walletFilter = "", categoryFilter = "", fromDate = "", toDate = "";
+    private boolean entered;
+    private final java.util.ArrayDeque<Integer> tabHistory = new java.util.ArrayDeque<>();
+    private int slideDirection;
+    private ScrollView renderedScroll;
+    private int renderedTab = -1;
+    private TextView pageHeadline;
+    private FrameLayout navigationScreen, searchOverlay;
+    private View pageLayer, searchPanel, searchShade, searchOpener;
+    private boolean drawerClosing;
+    private float touchX, touchY;
+    private boolean trackSwipe;
+    private static final String KEEP_HORIZONTAL_TOUCH = "fintrack.horizontal-touch";
+    private GlassDock glassDock;
+    private int previousDock = -1;
+    private long touchStartedAt;
+    private Bitmap avatarBitmap;
+    private Typeface bodyFont, bodyStrong, headingFont;
+    private static final int PICK_AVATAR = 82;
+    private boolean enterPage = true, motionEnabled, animatePage, webBusy;
+    private final List<View> animatedCards = new ArrayList<>();
+    private final ExecutorService webRequests = Executors.newSingleThreadExecutor();
+    private final ExecutorService marketRequests = Executors.newSingleThreadExecutor();
+    private WebAccount web = new WebAccount();
+    private JSONObject accountResponse;
+    private GoldQuote goldQuote;
+    private long goldRequestedAt = -30_000;
+    private boolean goldLoading, goldQuoteOutdated;
+    private static final class AccountState {
+        final WebAccount client;
+        final JSONObject response;
+        AccountState(WebAccount client, JSONObject response) { this.client = client; this.response = response; }
+    }
+    private int ink, muted, moss, pageStart, pageEnd, surface, line, pale, negative, onAction;
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        bodyFont = font("Regular", 400);
+        bodyStrong = font("Semibold", 600);
+        headingFont = font("Heading", 720);
+        try {
+            data = new Ledger(this);
+        } catch (IOException error) {
+            TextView failure = new TextView(this);
+            failure.setText("FinTrack Beta belum dapat memuat data contoh.");
+            failure.setPadding(dp(24), dp(24), dp(24), dp(24));
+            setContentView(failure);
+            return;
+        }
+        Object retained = getLastNonConfigurationInstance();
+        if (retained instanceof AccountState) {
+            AccountState account = (AccountState) retained;
+            try {
+                data.showAccount(account.response);
+                accountResponse = account.response;
+                avatarBitmap = Pictures.avatar(account.response.getJSONObject("user").optString("image"));
+                web = account.client;
+            } catch (org.json.JSONException invalid) { data.closeAccount(); }
+        }
+        if (!data.inAccount()) avatarBitmap = Pictures.avatar(data.photo());
+        period = state == null ? data.period() : state.getString("period", data.period());
+        tab = state == null ? 0 : state.getInt("tab", 0);
+        query = state == null ? "" : state.getString("query", "");
+        filter = state == null ? 0 : state.getInt("filter", 0);
+        entered = data.inAccount() || state != null && state.getBoolean("enteredLocal");
+        if (entered) render(); else showWelcome();
+        if (data.recovered) notice("Data lokal tidak terbaca. Data contoh dibuka.");
+    }
+
+    @Override public Object onRetainNonConfigurationInstance() {
+        return !webBusy && accountResponse != null ? new AccountState(web, accountResponse) : null;
+    }
+
+    @Override protected void onDestroy() {
+        webRequests.shutdownNow();
+        marketRequests.shutdownNow();
+        super.onDestroy();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putString("period", period);
+        state.putInt("tab", tab);
+        if (data != null && !data.inAccount()) state.putString("query", query);
+        state.putInt("filter", filter);
+        state.putBoolean("enteredLocal", entered && data != null && !data.inAccount());
+    }
+
+    @Override public void onBackPressed() {
+        if (searchOverlay != null) { closeSearch(true); return; }
+        if (!goBackTab()) super.onBackPressed();
+    }
+
+    private boolean goBackTab() {
+        if (!entered) return false;
+        Integer previous = tabHistory.pollLast();
+        if (previous == null && tab == 0) return false;
+        navigate(previous == null ? 0 : previous, -1, false);
+        return true;
+    }
+
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                touchStartedAt = event.getEventTime();
+                touchX = event.getRawX();
+                touchY = event.getRawY();
+                AccessibilityManager accessibility = (AccessibilityManager) getSystemService(ACCESSIBILITY_SERVICE);
+                trackSwipe = entered
+                    && (accessibility == null || !accessibility.isTouchExplorationEnabled())
+                    && !horizontalInputAt(searchOverlay == null ? navigationScreen : searchOverlay, touchX, touchY);
+                break;
+            case MotionEvent.ACTION_POINTER_DOWN:
+            case MotionEvent.ACTION_CANCEL:
+                trackSwipe = false;
+                break;
+            case MotionEvent.ACTION_MOVE:
+                float deltaX = Math.abs(event.getRawX() - touchX);
+                float deltaY = Math.abs(event.getRawY() - touchY);
+                if (deltaY > dp(18) && deltaY > deltaX) trackSwipe = false;
+                break;
+            case MotionEvent.ACTION_UP:
+                if (trackSwipe) {
+                    trackSwipe = false;
+                    NavigationGesture.Direction direction = NavigationGesture.swipe(event.getRawX() - touchX,
+                        event.getRawY() - touchY, getResources().getDisplayMetrics().density, event.getEventTime() - event.getDownTime());
+                    int adjacent = searchOverlay == null ? NavigationGesture.adjacent(tab, direction) : -1;
+                    boolean closeDrawer = direction == NavigationGesture.Direction.RIGHT && searchOverlay != null;
+                    if (closeDrawer || adjacent >= 0) {
+                        MotionEvent cancel = MotionEvent.obtain(event);
+                        cancel.setAction(MotionEvent.ACTION_CANCEL);
+                        super.dispatchTouchEvent(cancel);
+                        cancel.recycle();
+                        if (closeDrawer) closeSearch(true);
+                        else navigate(adjacent, direction == NavigationGesture.Direction.LEFT ? 1 : -1, true);
+                        return true;
+                    }
+                }
+                break;
+            default: break;
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
+    private boolean horizontalInputAt(View view, float x, float y) {
+        if (view == null || !view.isShown()) return false;
+        int[] position = new int[2];
+        view.getLocationOnScreen(position);
+        if (x < position[0] || x >= position[0] + view.getWidth()
+            || y < position[1] || y >= position[1] + view.getHeight()) return false;
+        if (view instanceof EditText || KEEP_HORIZONTAL_TOUCH.equals(view.getTag())) return true;
+        if (!(view instanceof ViewGroup)) return false;
+        ViewGroup parent = (ViewGroup) view;
+        for (int index = parent.getChildCount() - 1; index >= 0; index--) {
+            if (horizontalInputAt(parent.getChildAt(index), x, y)) return true;
+        }
+        return false;
+    }
+
+    private Typeface font(String fallback, int weight) {
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            Typeface variable = new Typeface.Builder(getAssets(), "fonts/Geist.ttf")
+                .setFontVariationSettings("'wght' " + weight).build();
+            if (variable != null) return variable;
+        }
+        return Typeface.createFromAsset(getAssets(), "fonts/Geist-" + fallback + ".ttf");
+    }
+
+    private void showWelcome() {
+        palette();
+        motionEnabled = Motion.enabled(this);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{pageStart, pageEnd}));
+        LinearLayout content = column();
+        content.setPadding(dp(22), dp(36), dp(22), dp(30));
+        content.setGravity(Gravity.CENTER_VERTICAL);
+        scroll.addView(content);
+        TextView brand = text("↗  FinTrack", 25, moss, true);
+        brand.setTypeface(headingFont);
+        content.addView(brand);
+        space(content, 24);
+        LinearLayout welcome = panel();
+        TextView eyebrow = text("KEUANGAN LEBIH JELAS", 12, moss, true);
+        eyebrow.setLetterSpacing(.12f);
+        welcome.addView(eyebrow);
+        space(welcome, 12);
+        TextView title = text("Selamat datang kembali", 35, ink, true);
+        title.setTypeface(headingFont);
+        welcome.addView(title);
+        space(welcome, 10);
+        welcome.addView(text("Kelola arus kas, anggaran, dan tabungan Anda dalam satu dasbor.", 15, muted, false));
+        space(welcome, 20);
+        EditText email = edit("nama@email.com", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        EditText password = edit("Minimal 8 karakter", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        welcome.addView(text("Alamat email", 14, moss, true));
+        space(welcome, 7);
+        welcome.addView(email);
+        space(welcome, 15);
+        welcome.addView(text("Kata sandi", 14, moss, true));
+        space(welcome, 7);
+        LinearLayout passwordRow = row();
+        weighted(passwordRow, password);
+        gap(passwordRow, 7);
+        boolean[] visible = {false};
+        TextView reveal = button("Lihat", false, () -> {});
+        reveal.setContentDescription("Lihat kata sandi");
+        reveal.setOnClickListener(view -> {
+            visible[0] = !visible[0];
+            password.setTransformationMethod(visible[0] ? null : android.text.method.PasswordTransformationMethod.getInstance());
+            password.setSelection(password.length());
+            reveal.setText(visible[0] ? "Tutup" : "Lihat");
+            reveal.setContentDescription(visible[0] ? "Sembunyikan kata sandi" : "Lihat kata sandi");
+        });
+        passwordRow.addView(reveal);
+        welcome.addView(passwordRow);
+        space(welcome, 18);
+        welcome.addView(button("Masuk ke Dasbor   →", true, () -> startLogin(email, password)));
+        space(welcome, 16);
+        welcome.addView(button("Belum punya akun?  Daftar gratis", false, () -> openTrustedWeb("/login")));
+        divider(welcome);
+        welcome.addView(button("Gunakan tanpa akun   →", false, () -> {
+            if (webBusy) { notice("Tunggu proses akun selesai."); return; }
+            entered = true;
+            tab = 0;
+            enterPage = true;
+            render();
+        }));
+        content.addView(welcome, new LinearLayout.LayoutParams(-1, -2));
+        content.setFocusableInTouchMode(true);
+        content.requestFocus();
+        setContentView(scroll);
+        if (motionEnabled) Motion.enter(welcome, dp(8), 0);
+    }
+
+    private int dp(float value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+    private int rgb(String hex) { return android.graphics.Color.parseColor(hex); }
+
+    private void palette() {
+        boolean dark = data.dark();
+        ink = rgb(dark ? "#E3EED4" : "#0F2A1D");
+        muted = rgb(dark ? "#BED0B5" : "#48624B");
+        moss = rgb(dark ? "#A4C89A" : "#375534");
+        onAction = rgb(dark ? "#102C1F" : "#F8FBF2");
+        pageStart = rgb(dark ? "#102C1F" : "#DBE8D4");
+        pageEnd = rgb(dark ? "#183629" : "#E8F0D8");
+        surface = rgb(dark ? "#213D2D" : "#F4F8ED");
+        line = rgb(dark ? "#43604E" : "#CBD9C3");
+        pale = dark ? PaletteColor.oklch(.39, .048, 154) : PaletteColor.oklch(.92, .041, 140);
+        negative = rgb(dark ? "#FFB2C3" : "#A83D58");
+        getWindow().setStatusBarColor(surface);
+        getWindow().setNavigationBarColor(android.os.Build.VERSION.SDK_INT >= 26 ? pageEnd : rgb("#183629"));
+        int flags = dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        if (!dark && android.os.Build.VERSION.SDK_INT >= 26) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        getWindow().getDecorView().setSystemUiVisibility(flags);
+    }
+
+    private GradientDrawable shape(int color, int radius, boolean bordered) {
+        GradientDrawable draw = new GradientDrawable();
+        draw.setColor(color);
+        draw.setCornerRadius(dp(radius));
+        if (bordered) draw.setStroke(dp(1), line);
+        return draw;
+    }
+
+    private void clickable(View view, int color, int radius, boolean bordered, Runnable action) {
+        view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x2A6B9071),
+            shape(color, radius, bordered), null));
+        view.setOnClickListener(v -> action.run());
+        view.setFocusable(true);
+        if (motionEnabled) Motion.press(view);
+    }
+
+    private LinearLayout column() {
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        return layout;
+    }
+
+    private LinearLayout row() {
+        LinearLayout layout = new LinearLayout(this);
+        layout.setGravity(Gravity.CENTER_VERTICAL);
+        return layout;
+    }
+
+    private TextView text(String value, int size, int color, boolean bold) {
+        TextView label = new TextView(this);
+        label.setText(value);
+        label.setTextSize(size);
+        label.setTextColor(color);
+        label.setIncludeFontPadding(false);
+        label.setTypeface(bold ? bodyStrong : bodyFont);
+        label.setFontFeatureSettings("'kern' 1, 'tnum' 1");
+        label.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED);
+        label.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE);
+        return label;
+    }
+
+    private TextView button(String label, boolean primary, Runnable action) {
+        TextView view = text(label, 13, primary ? onAction : moss, true);
+        view.setGravity(Gravity.CENTER);
+        view.setPadding(dp(14), dp(9), dp(14), dp(9));
+        view.setMinHeight(dp(48));
+        clickable(view, primary ? moss : surface, 12, !primary, action);
+        return view;
+    }
+
+    private void space(LinearLayout view, int size) {
+        view.addView(new View(this), new LinearLayout.LayoutParams(1, dp(size)));
+    }
+
+    private void weighted(LinearLayout owner, View child) {
+        owner.addView(child, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+    }
+
+    private void gap(LinearLayout owner, int size) {
+        owner.addView(new View(this), new LinearLayout.LayoutParams(dp(size), 1));
+    }
+
+    private LinearLayout panel() {
+        LinearLayout card = column();
+        card.setPadding(dp(14), dp(14), dp(14), dp(14));
+        card.setBackground(shape(surface, 16, true));
+        card.setElevation(dp(1));
+        return card;
+    }
+
+    private void card(LinearLayout page, View panel) {
+        if (animatePage) animatedCards.add(panel);
+        LinearLayout.LayoutParams position = new LinearLayout.LayoutParams(-1, -2);
+        position.bottomMargin = dp(12);
+        page.addView(panel, position);
+    }
+
+    private FrameLayout.LayoutParams overlay(int width, int height, int gravity, int side, int bottom) {
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(width, height, gravity);
+        params.setMargins(dp(side), 0, dp(side), dp(bottom));
+        return params;
+    }
+
+    private void render() {
+        closeSearch(false);
+        int rememberedScroll = renderedScroll != null && renderedTab == tab ? renderedScroll.getScrollY() : 0;
+        int direction = slideDirection;
+        slideDirection = 0;
+        pageHeadline = null;
+        motionEnabled = Motion.enabled(this);
+        animatePage = enterPage && motionEnabled;
+        enterPage = false;
+        animatedCards.clear();
+        palette();
+        FrameLayout screen = new FrameLayout(this);
+        screen.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            new int[]{pageStart, pageEnd}));
+        navigationScreen = screen;
+        FrameLayout layer = new FrameLayout(this);
+        pageLayer = layer;
+        screen.addView(layer, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout chrome = column();
+        layer.addView(chrome, new FrameLayout.LayoutParams(-1, -1));
+
+        LinearLayout bar = row();
+        bar.setPadding(dp(16), dp(8), dp(16), dp(8));
+        bar.setBackgroundColor(surface);
+        bar.setElevation(dp(4));
+        TextView icon = text("↗", 24, onAction, true);
+        icon.setGravity(Gravity.CENTER);
+        icon.setBackground(shape(moss, 11, false));
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        boolean compactHeader = getResources().getConfiguration().screenWidthDp < 360;
+        if (!compactHeader) {
+            bar.addView(icon, new LinearLayout.LayoutParams(dp(36), dp(36)));
+            gap(bar, 9);
+        }
+        String compactTitle = tab == 0 ? "FinTrack" : TABS[tab];
+        String expandedTitle = tab == 2 || tab == 3 || tab == 5 ? compactTitle : "FinTrack";
+        TextView brand = text(expandedTitle, 17, ink, true);
+        brand.setTypeface(headingFont);
+        brand.setSingleLine(true);
+        brand.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        weighted(bar, brand);
+        int controls = dp(48);
+        boolean roomy = getResources().getConfiguration().screenWidthDp >= 440;
+        View month = iconButton(R.drawable.lucide_calendar_days, moss, surface, true,
+            "Pilih bulan. Periode " + monthLabel(period), this::chooseMonth);
+        bar.addView(month, new LinearLayout.LayoutParams(controls, controls));
+        gap(bar, 5);
+        bar.addView(toolsButton(data.dark() ? "sun" : "moon", "Ganti tema", () -> saved(data.setting("dark", !data.dark()))),
+            new LinearLayout.LayoutParams(controls, controls));
+        gap(bar, 5);
+        bar.addView(avatar(48), new LinearLayout.LayoutParams(controls, controls));
+        gap(bar, 5);
+        View exit = iconButton(R.drawable.lucide_power, android.graphics.Color.WHITE, rgb("#A82930"), false,
+            data.inAccount() ? "Keluar dari akun" : "Keluar dari mode lokal", data.inAccount() ? this::logoutWeb : this::closeAccountView);
+        bar.addView(exit, new LinearLayout.LayoutParams(controls, controls));
+        chrome.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+
+        ScrollView scroll = new ScrollView(this);
+        renderedScroll = scroll;
+        renderedTab = tab;
+        scroll.setClipToPadding(false);
+        scroll.setFillViewport(true);
+        chrome.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        LinearLayout page = column();
+        page.setPadding(dp(16), dp(20), dp(16), dp(142));
+        int pageWidth = getResources().getConfiguration().screenWidthDp >= 760 ? dp(720) : -1;
+        scroll.addView(page, new ScrollView.LayoutParams(pageWidth, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+
+        switch (tab) {
+            case 1: transactions(page); break;
+            case 2: budgets(page); break;
+            case 3: investments(page); break;
+            case 4: wallets(page); break;
+            case 5: recurring(page); break;
+            case 6: reports(page); break;
+            case 7: settings(page); break;
+            default: dashboard(page); break;
+        }
+
+        int destination = Math.min(tab, 5);
+        float initial = glassDock == null ? destination : glassDock.position();
+        float initialStretch = glassDock == null ? 0f : glassDock.stretch();
+        boolean changedTab = previousDock != destination;
+        previousDock = destination;
+        GlassDock floatingDock = new GlassDock(this, chrome, data.dark(), motionEnabled, pale, initial, initialStretch);
+        glassDock = floatingDock;
+        String[] glyphs = {"dashboard", "transactions", "budget", "savings", "wallet", "more"};
+        View[] dockIcons = new View[glyphs.length];
+        for (int i = 0; i < glyphs.length; i++) {
+            final int index = i;
+            String title = i < 5 ? TABS[i] : "Lainnya";
+            LinearLayout item = column();
+            item.setGravity(Gravity.CENTER);
+            item.setMinimumHeight(dp(52));
+            item.setPadding(0, dp(4), 0, dp(4));
+            if (i == tab || (i == 5 && tab >= 5)) item.setSelected(true);
+            dockIcons[i] = i == 2 ? imageIcon(R.drawable.lucide_chart_column, moss) : new Glyph(glyphs[i]);
+            item.addView(dockIcons[i], new LinearLayout.LayoutParams(dp(21), dp(22)));
+            TextView caption = text(title, 10, moss, true);
+            caption.setGravity(Gravity.CENTER);
+            caption.setIncludeFontPadding(true);
+            caption.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
+            caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            item.addView(caption, new LinearLayout.LayoutParams(-1, -2));
+            item.setContentDescription(title);
+            item.setFocusable(true);
+            item.setOnClickListener(view -> {
+                if (index < 5) {
+                    if (index != tab) open(index);
+                    else Motion.dockIcon(dockIcons[index], dp(1), motionEnabled);
+                } else showMore(item);
+            });
+            item.setOnLongClickListener(view -> { showShortcuts(view, index); return true; });
+            floatingDock.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        layer.addView(floatingDock, overlay(roomy ? dp(415) : -1, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 12, 9));
+        if (changedTab && motionEnabled) floatingDock.post(() -> {
+            if (floatingDock != glassDock) return;
+            floatingDock.select(destination);
+            if (Math.abs(initial - destination) > .001f) Motion.dockIcon(dockIcons[destination], dp(2), true);
+        });
+        else floatingDock.select(destination);
+        TextView heading = pageHeadline;
+        scroll.setOnScrollChangeListener((view, x, y, oldX, oldY) -> {
+            float folded = Math.min(1f, Math.max(0f, y / (float) dp(92)));
+            floatingDock.setTranslationY(motionEnabled ? dp(2) * folded : 0f);
+            floatingDock.backdropChanged();
+            if (motionEnabled) {
+                if (heading != null) {
+                    heading.setAlpha(1f - .65f * folded);
+                    heading.setPivotX(0);
+                    heading.setScaleX(1f - .11f * folded);
+                    heading.setScaleY(1f - .11f * folded);
+                }
+            }
+            String title = folded < .55f ? expandedTitle : compactTitle;
+            if (!title.contentEquals(brand.getText())) {
+                brand.animate().cancel();
+                brand.setText(title);
+                if (motionEnabled) {
+                    brand.setAlpha(.6f);
+                    brand.setTranslationY(dp(3));
+                    brand.animate().alpha(1).translationY(0).setDuration(200).setInterpolator(Motion.ENTER).start();
+                }
+            }
+        });
+
+        TextView add = button("+", true, () -> editEntry(null));
+        add.setTextSize(27);
+        add.setPadding(0, 0, 0, dp(2));
+        clickable(add, moss, 25, false, () -> editEntry(null));
+        add.setContentDescription("Tambah transaksi");
+        add.setElevation(dp(9));
+        add.setOnLongClickListener(view -> { showShortcuts(view, 1); return true; });
+        layer.addView(add, overlay(dp(50), dp(50), Gravity.BOTTOM | Gravity.RIGHT, 14, 80));
+        View search = toolsButton("search", "Cari transaksi", () -> {});
+        int accentWash = data.dark() ? 0xEC284235 : 0xF2F5FAF1;
+        clickable(search, accentWash, 24, true, () -> showSearch(search));
+        search.setElevation(dp(9));
+        layer.addView(search, overlay(dp(48), dp(48), Gravity.BOTTOM | Gravity.LEFT, 14, 80));
+        floatingDock.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+            int height = b - t;
+            if (height == oldB - oldT) return;
+            int aboveDock = height + dp(16);
+            add.setTranslationY(dp(80) - aboveDock);
+            search.setTranslationY(dp(80) - aboveDock);
+            page.setPadding(page.getPaddingLeft(), page.getPaddingTop(), page.getPaddingRight(), aboveDock + dp(62));
+        });
+        setContentView(screen);
+        if (rememberedScroll > 0) scroll.post(() -> scroll.scrollTo(0, rememberedScroll));
+        if (motionEnabled && direction != 0) {
+            scroll.setTranslationX(direction * dp(34));
+            scroll.setAlpha(.78f);
+            scroll.animate().translationX(0).alpha(1f).setDuration(230).setInterpolator(Motion.ENTER)
+                .setUpdateListener(animation -> floatingDock.backdropChanged()).start();
+        }
+        if (animatePage) {
+            int step = Math.min(18, 81 / Math.max(1, animatedCards.size() - 1));
+            for (int index = 0; index < animatedCards.size(); index++) {
+                Motion.enter(animatedCards.get(index), dp(8), index * step);
+            }
+        }
+    }
+
+    private void openTrustedWeb(String path) {
+        try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(WebAccount.ORIGIN + path))); }
+        catch (android.content.ActivityNotFoundException unavailable) { notice("Browser belum tersedia."); }
+    }
+
+    private void showMore(View anchor) {
+        anchoredMenu(anchor, new String[]{"Tagihan Berulang", "Laporan & Analitik", "Pengaturan", "Lihat panduan"},
+            new Runnable[]{() -> open(5), () -> open(6), () -> open(7), () -> {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/Reliaaaa/FinTrack-Web#cara-pakai"))); }
+                catch (android.content.ActivityNotFoundException unavailable) { notice("Browser belum tersedia."); }
+            }});
+    }
+
+    private void showShortcuts(View anchor, int index) {
+        if (index == 5) { showMore(anchor); return; }
+        String primary = index == 2 ? "Atur anggaran" : index == 3 ? "Buat tabungan emas"
+            : index == 4 ? "Tambah dompet" : "Catat transaksi";
+        Runnable action = index == 2 ? () -> editBudget(null) : index == 3 ? this::createGoldWallet
+            : index == 4 ? () -> editWallet(null) : () -> editEntry(null);
+        anchoredMenu(anchor, new String[]{primary, "Cari transaksi", "Pilih bulan"},
+            new Runnable[]{action, () -> showSearch(anchor), this::chooseMonth});
+    }
+
+    private void anchoredMenu(View anchor, String[] labels, Runnable[] actions) {
+        LinearLayout menu = panel();
+        menu.setBackground(shape(data.dark() ? 0xF2213D2D : 0xF2F4F8ED, 22, true));
+        int width = dp(222);
+        PopupWindow popup = new PopupWindow(menu, width, -2, true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        popup.setAnimationStyle(0);
+        popup.setElevation(dp(12));
+        popup.setOutsideTouchable(true);
+        for (int index = 0; index < labels.length; index++) {
+            Runnable select = actions[index];
+            menu.addView(button(labels[index], false, () -> { popup.dismiss(); select.run(); }));
+            if (index + 1 < labels.length) space(menu, 4);
+        }
+        menu.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        int[] origin = new int[2];
+        int[] boundary = new int[2];
+        anchor.getLocationInWindow(origin);
+        navigationScreen.getLocationInWindow(boundary);
+        int center = origin[0] + anchor.getWidth() / 2;
+        int left = Math.max(boundary[0] + dp(8), Math.min(center - width / 2,
+            boundary[0] + navigationScreen.getWidth() - dp(8) - width));
+        popup.showAsDropDown(anchor, left - origin[0], -anchor.getHeight() - menu.getMeasuredHeight() - dp(7));
+        if (motionEnabled) {
+            int[] screen = new int[2];
+            anchor.getLocationOnScreen(screen);
+            float pivot = center - left;
+            if (android.os.SystemClock.uptimeMillis() - touchStartedAt < 950
+                && touchX >= screen[0] && touchX <= screen[0] + anchor.getWidth()
+                && touchY >= screen[1] && touchY <= screen[1] + anchor.getHeight()) {
+                pivot += touchX - (screen[0] + anchor.getWidth() / 2f);
+            }
+            Motion.reveal(menu, pivot, menu.getMeasuredHeight());
+            for (int i = 0; i < labels.length; i++) Motion.menuItem(menu.getChildAt(i * 2), dp(4), i * 30);
+        }
+    }
+
+    private void showSearch(View anchor) {
+        if (navigationScreen == null || searchOverlay != null) return;
+        FrameLayout host = navigationScreen;
+        FrameLayout overlay = new FrameLayout(this);
+        searchOverlay = overlay;
+        searchOpener = anchor;
+        drawerClosing = false;
+        View shade = new View(this);
+        shade.setBackgroundColor(0x580F2A1D);
+        shade.setContentDescription("Tutup pencarian");
+        shade.setOnClickListener(view -> closeSearch(true));
+        overlay.addView(shade, new FrameLayout.LayoutParams(-1, -1));
+        searchShade = shade;
+        LinearLayout panel = panel();
+        panel.setElevation(dp(14));
+        searchPanel = panel;
+        LinearLayout title = row();
+        View lens = new Glyph("search");
+        title.addView(lens, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        gap(title, 10);
+        weighted(title, text("Cari transaksi", 20, ink, true));
+        TextView close = button("×", false, () -> closeSearch(true));
+        close.setContentDescription("Tutup pencarian");
+        title.addView(close, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        panel.addView(title);
+        space(panel, 8);
+        String[] enteredQuery = {query};
+        EditText input = edit("Judul, kategori, dompet, atau nominal", query, InputType.TYPE_CLASS_TEXT);
+        input.setContentDescription("Cari transaksi");
+        input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        panel.addView(input);
+        space(panel, 7);
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout results = column();
+        scroll.addView(results);
+        panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        Runnable submit = () -> openSearchResults(enteredQuery[0]);
+        panel.addView(button("Buka hasil di Transaksi", true, submit));
+        input.setOnEditorActionListener((view, action, event) -> {
+            if (action != android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) return false;
+            submit.run();
+            return true;
+        });
+        updateSearchResults(results, query);
+        input.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
+                enteredQuery[0] = value.toString();
+                updateSearchResults(results, enteredQuery[0]);
+            }
+            @Override public void afterTextChanged(Editable value) {}
+        });
+        int initialHeight = Math.min(dp(395), Math.max(dp(240), host.getHeight() - dp(16)));
+        overlay.addView(panel, overlay(-1, initialHeight, Gravity.BOTTOM, 10, 8));
+        // Keep the drawer and its scrolling results inside the available window, including when the IME resizes it.
+        overlay.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+            int height = Math.min(dp(395), Math.max(0, b - t - dp(16)));
+            if (height > 0 && panel.getLayoutParams().height != height) {
+                ViewGroup.LayoutParams size = panel.getLayoutParams();
+                size.height = height;
+                panel.setLayoutParams(size);
+            }
+        });
+        host.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
+        pageLayer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        panel.setFocusableInTouchMode(true);
+        panel.requestFocus();
+        panel.announceForAccessibility("Pencarian transaksi dibuka");
+        float push = Math.min(dp(125), host.getHeight() * .24f);
+        if (motionEnabled) {
+            int[] source = new int[2];
+            anchor.getLocationOnScreen(source);
+            pageLayer.animate().cancel();
+            pageLayer.animate().translationY(-push).setDuration(240).setInterpolator(Motion.ENTER).start();
+            panel.setTranslationY(dp(70));
+            panel.setAlpha(0f);
+            panel.setScaleX(.97f);
+            panel.setScaleY(.97f);
+            panel.animate().translationY(0).alpha(1f).scaleX(1f).scaleY(1f).setDuration(240).setInterpolator(Motion.ENTER).start();
+            shade.setAlpha(0f);
+            shade.animate().alpha(1f).setDuration(220).setInterpolator(Motion.ENTER).start();
+            lens.post(() -> {
+                if (overlay == searchOverlay && !drawerClosing) Motion.handoff(lens,
+                    source[0] + anchor.getWidth() / 2f, source[1] + anchor.getHeight() / 2f);
+            });
+        } else pageLayer.setTranslationY(-push);
+    }
+
+    private void updateSearchResults(LinearLayout target, String keyword) {
+        target.removeAllViews();
+        List<JSONObject> matches = matchingTransactions(keyword, false);
+        if (matches.isEmpty()) { empty(target, "Tidak ada transaksi yang cocok."); return; }
+        target.addView(text(keyword.trim().isEmpty() ? "Transaksi terbaru" : matches.size() + " transaksi ditemukan", 12, muted, true));
+        for (int index = 0; index < Math.min(matches.size(), 6); index++) {
+            JSONObject result = matches.get(index);
+            TextView option = secondaryAction(result.optString("title") + " · " + entryAmount(result), false,
+                () -> openSearchResults(result.optString("title")));
+            option.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            target.addView(option);
+        }
+    }
+
+    private void openSearchResults(String text) {
+        query = text;
+        categoryFilter = walletFilter = fromDate = toDate = "";
+        filter = 0;
+        if (tab == 1) renderedScroll = null;
+        open(1);
+    }
+
+    private void closeSearch(boolean animate) {
+        if (searchOverlay == null) return;
+        FrameLayout overlay = searchOverlay;
+        View underlying = pageLayer;
+        View panel = searchPanel;
+        View shade = searchShade;
+        View opener = searchOpener;
+        InputMethodManager keyboard = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        View focused = overlay.findFocus();
+        if (!drawerClosing && keyboard != null && focused instanceof EditText) keyboard.hideSoftInputFromWindow(focused.getWindowToken(), 0);
+
+        Runnable complete = () -> {
+            if (overlay != searchOverlay) return;
+            ViewGroup parent = (ViewGroup) overlay.getParent();
+            if (parent != null) parent.removeView(overlay);
+            underlying.setTranslationY(0);
+            underlying.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+            searchOverlay = null;
+            searchPanel = searchShade = searchOpener = null;
+            drawerClosing = false;
+            if (animate && opener != null) opener.requestFocus();
+        };
+
+        if (animate && drawerClosing) return;
+        underlying.animate().cancel();
+        panel.animate().cancel();
+        shade.animate().cancel();
+        if (!animate || !motionEnabled) { complete.run(); return; }
+        drawerClosing = true;
+        underlying.animate().translationY(0).setDuration(160).setInterpolator(Motion.ENTER).start();
+        shade.animate().alpha(0).setDuration(150).setInterpolator(Motion.ENTER).start();
+        panel.animate().translationY(dp(42)).alpha(0).setDuration(160).setInterpolator(Motion.ENTER).withEndAction(complete).start();
+    }
+
+    private ImageView imageIcon(int resource, int color) {
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(resource);
+        icon.setColorFilter(color);
+        return icon;
+    }
+
+    private View iconButton(int resource, int tint, int background, boolean bordered, String label, Runnable action) {
+        FrameLayout target = new FrameLayout(this);
+        target.addView(imageIcon(resource, tint), new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+        target.setContentDescription(label);
+        clickable(target, background, 13, bordered, action);
+        return target;
+    }
+
+    private View colorBadge(int resource, int tint) {
+        FrameLayout badge = new FrameLayout(this);
+        int wash = (tint & 0xFFFFFF) | (data.dark() ? 0x44000000 : 0x18000000);
+        badge.setBackground(shape(wash, 11, false));
+        badge.addView(imageIcon(resource, tint), new FrameLayout.LayoutParams(dp(21), dp(21), Gravity.CENTER));
+        return badge;
+    }
+
+    private int categoryColor(String name) {
+        switch (name) {
+            case "Makanan & Minuman": return rgb("#10b981");
+            case "Transportasi": return rgb("#3b82f6");
+            case "Tagihan & Utilitas": return rgb("#f59e0b");
+            case "Belanja": return rgb("#f43f5e");
+            case "Hiburan": case "Investasi": return rgb("#8b5cf6");
+            case "Kesehatan": return rgb("#14b8a6");
+            case "Pendidikan": return rgb("#6366f1");
+            case "Gaji": return rgb("#22c55e");
+            case "Bonus": return rgb("#eab308");
+            case "Usaha": return rgb("#0ea5e9");
+            default: return rgb("#64748b");
+        }
+    }
+
+    private static final String[] WALLET_COLORS = {"#10b981", "#3b82f6", "#f59e0b", "#8b5cf6", "#f43f5e", "#14b8a6", "#0f172a"};
+    private static final String[] COLOR_LABELS = {"Hijau", "Biru", "Jingga", "Ungu", "Merah", "Toska", "Biru tua"};
+
+    private int walletColor(JSONObject wallet) {
+        String stored = wallet.optString("color");
+        if (stored.matches("#[0-9a-fA-F]{6}")) return rgb(stored);
+        return rgb(walletDefaultColor(wallet.optString("type"), wallet.optString("id")));
+    }
+
+    private String walletDefaultColor(String kind, String id) {
+        if ("cash".equals(kind)) return WALLET_COLORS[0];
+        if ("credit".equals(kind)) return WALLET_COLORS[3];
+        if ("ewallet".equals(kind)) return WALLET_COLORS[2];
+        return WALLET_COLORS[1 + (id.hashCode() & 0x7fffffff) % (WALLET_COLORS.length - 1)];
+    }
+
+    private TextView toolsButton(String name, String description, Runnable action) {
+        TextView view = new TextView(this) {
+            final Glyph glyph = new Glyph(name);
+            @Override protected void onDraw(Canvas canvas) {
+                super.onDraw(canvas);
+                float side = dp(23);
+                canvas.save();
+                canvas.translate((getWidth() - side) / 2, (getHeight() - side) / 2);
+                glyph.paintIcon(canvas, side, side);
+                canvas.restore();
+            }
+        };
+        view.setContentDescription(description);
+        clickable(view, surface, 13, true, action);
+        return view;
+    }
+
+    private void open(int target) {
+        navigate(target, target == tab ? 0 : Integer.signum(target - tab), true);
+    }
+
+    private void navigate(int target, int direction, boolean remember) {
+        if (remember && target != tab) {
+            if (tabHistory.size() >= 24) tabHistory.removeFirst();
+            tabHistory.addLast(tab);
+        }
+        enterPage = target != tab;
+        slideDirection = enterPage ? direction : 0;
+        tab = target;
+        render();
+    }
+
+    private void notice(String message) { Toast.makeText(this, message, Toast.LENGTH_SHORT).show(); }
+
+    private boolean saved(boolean success) {
+        if (success) render();
+        else notice("Perubahan tidak dapat disimpan.");
+        return success;
+    }
+
+    private void heading(LinearLayout page, String label, String title, String subtitle) {
+        TextView eyebrow = text(label, 12, moss, true);
+        eyebrow.setLetterSpacing(.10f);
+        page.addView(eyebrow);
+        space(page, 7);
+        TextView headline = text(title, 27, ink, true);
+        headline.setTypeface(headingFont);
+        headline.setLetterSpacing(-.025f);
+        pageHeadline = headline;
+        page.addView(headline);
+        if (subtitle != null) {
+            space(page, 6);
+            TextView detail = text(subtitle, 14, muted, false);
+            detail.setLineSpacing(dp(3), 1f);
+            LinearLayout.LayoutParams readable = new LinearLayout.LayoutParams(-1, -2);
+            detail.setMaxWidth(dp(560));
+            page.addView(detail, readable);
+        }
+        space(page, 16);
+    }
+
+    private void action(LinearLayout page, String label, Runnable action) {
+        page.addView(button(label, true, action), new LinearLayout.LayoutParams(-2, -2));
+        space(page, 16);
+    }
+
+    private String rupiah(long value) {
+        return (value < 0 ? "−" : "") + "Rp " + NumberFormat.getIntegerInstance(ID).format(Math.abs(value));
+    }
+
+    private String monthLabel(String key) {
+        try { return MONTHS[Integer.parseInt(key.substring(5, 7)) - 1] + " " + key.substring(0, 4); }
+        catch (IndexOutOfBoundsException | NumberFormatException error) { return key; }
+    }
+
+    private void chooseMonth() {
+        int[] year = {Integer.parseInt(period.substring(0, 4))};
+        LinearLayout picker = column();
+        picker.setPadding(dp(18), dp(8), dp(18), dp(12));
+        LinearLayout navigation = row();
+        TextView previous = button("‹", false, () -> {});
+        previous.setContentDescription("Tahun sebelumnya");
+        TextView next = button("›", false, () -> {});
+        next.setContentDescription("Tahun berikutnya");
+        TextView yearLabel = text("", 18, ink, true);
+        yearLabel.setGravity(Gravity.CENTER);
+        navigation.addView(previous);
+        weighted(navigation, yearLabel);
+        navigation.addView(next);
+        picker.addView(navigation);
+        LinearLayout grid = column();
+        picker.addView(grid);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Pilih bulan").setView(picker)
+            .setNegativeButton("Batal", null).create();
+        Runnable update = () -> {
+            yearLabel.setText(Integer.toString(year[0]));
+            previous.setEnabled(year[0] > 1900);
+            next.setEnabled(year[0] < 2199);
+            grid.removeAllViews();
+            for (int week = 0; week < 4; week++) {
+                LinearLayout months = row();
+                for (int column = 0; column < 3; column++) {
+                    int month = week * 3 + column;
+                    String value = String.format(Locale.ROOT, "%04d-%02d", year[0], month + 1);
+                    TextView option = button(MONTHS[month].substring(0, 3), value.equals(period), () -> {
+                        period = value;
+                        dialog.dismiss();
+                        render();
+                    });
+                    option.setContentDescription(MONTHS[month] + " " + year[0]);
+                    option.setSelected(value.equals(period));
+                    if (column > 0) gap(months, 5);
+                    weighted(months, option);
+                }
+                space(grid, 5);
+                grid.addView(months);
+            }
+        };
+        previous.setOnClickListener(view -> { year[0]--; update.run(); });
+        next.setOnClickListener(view -> { year[0]++; update.run(); });
+        update.run();
+        dialog.show();
+    }
+
+    private LinearLayout summary(String title, long amount, String detail, String glyph) {
+        LinearLayout box = panel();
+        box.setMinimumHeight(dp(112));
+        LinearLayout top = row();
+        weighted(top, text(title, 12, moss, true));
+        if (glyph != null) {
+            FrameLayout icon = new FrameLayout(this);
+            icon.setBackground(shape(pale, 9, false));
+            icon.addView(new Glyph(glyph), new FrameLayout.LayoutParams(dp(17), dp(17), Gravity.CENTER));
+            top.addView(icon, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        }
+        box.addView(top);
+        space(box, 8);
+        boolean totalWealth = "Total kekayaan bersih".equals(title);
+        TextView metric = text(rupiah(amount), totalWealth ? 26 : 18, ink, true);
+        if (totalWealth) metric.setTypeface(headingFont);
+        metric.setFontFeatureSettings("'tnum'");
+        box.addView(metric);
+        if (animatePage && !data.minimalMotion()) Motion.number(metric, rupiah(amount));
+        if (detail != null) {
+            space(box, 7);
+            box.addView(text(detail, 12, muted, false));
+        }
+        return box;
+    }
+
+    private void pair(LinearLayout page, View left, View right) {
+        LinearLayout boxes = row();
+        boxes.addView(left, new LinearLayout.LayoutParams(0, -2, 1));
+        gap(boxes, 12);
+        boxes.addView(right, new LinearLayout.LayoutParams(0, -2, 1));
+        card(page, boxes);
+    }
+
+    private void dashboard(LinearLayout page) {
+        TextView banner = text(data.inAccount() ? "Akun web · Transaksi tersinkron ke FinTrack." : "Mode lokal · Data contoh tersimpan di perangkat.", 12, moss, true);
+        clickable(banner, pale, 11, true, () -> open(7));
+        banner.setPadding(dp(14), dp(12), dp(14), dp(12));
+        page.addView(banner);
+        space(page, 24);
+
+        heading(page, "Ringkasan · " + monthLabel(period), "Selamat datang, " + data.name() + "!",
+            "Pantau saldo, pengeluaran, dan tagihan dalam satu tempat.");
+        LinearLayout commands = row();
+        weighted(commands, button("Simpan PDF", false, this::printDashboard));
+        gap(commands, 8);
+        weighted(commands, button("Catat transaksi", true, () -> editEntry(null)));
+        page.addView(commands);
+        space(page, 16);
+        long wealth = 0, cash = 0, digital = 0;
+        List<JSONObject> wallets = data.rows("wallets");
+        for (JSONObject wallet : wallets) {
+            long balance = data.balance(wallet);
+            if ("gold".equals(wallet.optString("investmentAsset"))) {
+                if (goldQuote != null) wealth += Math.round(data.goldGrams(wallet) * goldQuote.idrPerGram);
+                else requestGoldQuote(false);
+            } else wealth += balance;
+            if ("cash".equals(wallet.optString("type"))) cash += balance;
+            else if ("bank".equals(wallet.optString("type")) || "ewallet".equals(wallet.optString("type"))) digital += balance;
+        }
+        long income = data.total(period, "income", null);
+        long expense = data.total(period, "expense", null);
+        long limits = 0, spent = 0;
+        for (JSONObject budget : data.budgets(period)) {
+            limits += budget.optLong("limit");
+            spent += data.budgetSpent(budget, period);
+        }
+
+        card(page, summary("Total kekayaan bersih", wealth, goldQuote == null && hasGoldWallet() ? "Saldo saat ini · harga emas belum tersedia" : "Saldo saat ini · " + wallets.size() + " dompet", "wallet"));
+        pair(page, summary("Pemasukan", income, "Total pada bulan terpilih", "down"),
+            summary("Pengeluaran", expense, "Total pada bulan terpilih", "up"));
+        card(page, summary("Sisa anggaran", limits - spent, "Bulan terpilih", "budget"));
+        LinearLayout digitalCard = summary("Uang Digital", digital, "Total saldo rekening bank dan e-wallet", "wallet");
+        divider(digitalCard);
+        digitalCard.addView(text("Rincian saldo", 14, ink, true));
+        for (JSONObject wallet : wallets) {
+            String type = wallet.optString("type");
+            if (!("bank".equals(type) || "ewallet".equals(type))) continue;
+            long balance = data.balance(wallet);
+            space(digitalCard, 8);
+            lineItem(digitalCard, wallet.optString("name"), walletType(type), rupiah(balance), moss);
+            progress(digitalCard, balance, digital, moss);
+        }
+        space(digitalCard, 8);
+        digitalCard.addView(button("Lihat semua dompet", false, () -> open(4)));
+        card(page, digitalCard);
+        card(page, summary("Uang tunai", cash, "Total saldo kas", null));
+
+        LinearLayout recent = panel();
+        recent.addView(text("Transaksi terbaru", 16, ink, true));
+        List<JSONObject> entries = data.entries(period);
+        if (entries.isEmpty()) empty(recent, "Belum ada transaksi pada bulan ini.");
+        for (JSONObject entry : entries.subList(0, Math.min(4, entries.size()))) {
+            divider(recent);
+            entryRow(recent, entry);
+        }
+        card(page, recent);
+        card(page, spendingDonut(entries, expense));
+        card(page, cashflow(income, expense));
+
+        LinearLayout goals = panel();
+        goals.addView(text("Simpanan & Goals", 16, ink, true));
+        int goalCount = 0;
+        for (JSONObject wallet : wallets) {
+            if (!"savings".equals(wallet.optString("type"))) continue;
+            if (++goalCount > 3) break;
+            divider(goals);
+            boolean gold = "gold".equals(wallet.optString("investmentAsset"));
+            lineItem(goals, wallet.optString("name"), gold ? "Emas" : "Simpanan rupiah",
+                gold ? grams(data.goldGrams(wallet)) : rupiah(data.balance(wallet)), moss);
+        }
+        if (goalCount == 0) empty(goals, "Belum ada simpanan.");
+        space(goals, 8);
+        goals.addView(button("Lihat simpanan", false, () -> open(3)));
+        card(page, goals);
+
+        LinearLayout bills = panel();
+        bills.addView(text("Tagihan Berikutnya", 16, ink, true));
+        List<JSONObject> upcoming = new ArrayList<>(data.rows("recurring"));
+        Collections.sort(upcoming, (first, second) -> first.optString("nextDate").compareTo(second.optString("nextDate")));
+        int billCount = 0;
+        for (JSONObject bill : upcoming) {
+            if (!bill.optBoolean("active") || !"expense".equals(bill.optString("type"))) continue;
+            if (++billCount > 3) break;
+            divider(bills);
+            lineItem(bills, bill.optString("title"), bill.optString("nextDate"), rupiah(bill.optLong("amount")), negative);
+        }
+        if (billCount == 0) empty(bills, "Belum ada tagihan aktif.");
+        space(bills, 8);
+        bills.addView(button("Lihat jadwal", false, () -> open(5)));
+        card(page, bills);
+    }
+
+    private LinearLayout spendingDonut(List<JSONObject> entries, long expense) {
+        LinearLayout card = panel();
+        card.addView(text("Pengeluaran per Kategori", 17, ink, true));
+        space(card, 12);
+        if (expense <= 0) { empty(card, "Belum ada pengeluaran pada bulan ini."); return card; }
+        Map<String, Long> totals = new LinkedHashMap<>();
+        for (JSONObject entry : entries) {
+            if (!"expense".equals(entry.optString("type"))) continue;
+            String category = entry.optString("category", "Lainnya");
+            Long previous = totals.get(category);
+            totals.put(category, (previous == null ? 0L : previous) + entry.optLong("amount"));
+        }
+        List<Map.Entry<String, Long>> categories = new ArrayList<>(totals.entrySet());
+        Collections.sort(categories, (first, second) -> Long.compare(second.getValue(), first.getValue()));
+        final int[] colors = {rgb("#375534"), rgb("#6B9071"), rgb("#B37C42"), rgb("#A83D58"),
+            rgb("#537B85"), rgb("#8070A1"), rgb("#85A65B")};
+        float[] progress = {animatePage ? 0f : 1f};
+        FrameLayout chart = new FrameLayout(this);
+        View circle = new View(this) {
+            final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            final RectF bounds = new RectF();
+            @Override protected void onDraw(Canvas canvas) {
+                float stroke = dp(17);
+                float inset = stroke / 2 + dp(2);
+                bounds.set(inset, inset, getWidth() - inset, getHeight() - inset);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(stroke);
+                paint.setColor(line);
+                canvas.drawOval(bounds, paint);
+                float angle = -90;
+                float remaining = 360f * progress[0];
+                for (int index = 0; index < categories.size() && remaining > 0; index++) {
+                    float sweep = (float) categories.get(index).getValue() / expense * 360;
+                    paint.setColor(colors[index % colors.length]);
+                    canvas.drawArc(bounds, angle, Math.min(sweep, remaining), false, paint);
+                    remaining -= sweep;
+                    angle += sweep;
+                }
+            }
+        };
+        chart.addView(circle, new FrameLayout.LayoutParams(-1, -1));
+        TextView total = text(rupiah(expense), 14, ink, true);
+        total.setGravity(Gravity.CENTER);
+        chart.addView(total, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout.LayoutParams position = new LinearLayout.LayoutParams(dp(164), dp(164));
+        position.gravity = Gravity.CENTER_HORIZONTAL;
+        card.addView(chart, position);
+        if (animatePage) circle.post(() -> {
+            ValueAnimator motion = ValueAnimator.ofFloat(0f, 1f);
+            motion.setDuration(240);
+            motion.setInterpolator(Motion.ENTER);
+            motion.addUpdateListener(frame -> { progress[0] = (float) frame.getAnimatedValue(); circle.invalidate(); });
+            motion.start();
+        });
+        for (int index = 0; index < categories.size(); index++) {
+            Map.Entry<String, Long> item = categories.get(index);
+            space(card, 8);
+            lineItem(card, "● " + item.getKey(), String.format(ID, "%.0f%%", 100.0 * item.getValue() / expense),
+                rupiah(item.getValue()), colors[index % colors.length]);
+        }
+        return card;
+    }
+
+    private void divider(LinearLayout page) {
+        space(page, 10);
+        View separator = new View(this);
+        separator.setBackgroundColor(line);
+        page.addView(separator, new LinearLayout.LayoutParams(-1, dp(1)));
+        space(page, 10);
+    }
+
+    private void empty(LinearLayout owner, String detail) {
+        space(owner, 10);
+        owner.addView(text(detail, 13, muted, false));
+    }
+
+    private void entryRow(LinearLayout list, JSONObject entry) {
+        String type = entry.optString("type");
+        String subtitle = entry.optString("category") + " · " + entry.optString("date") + " · " + data.walletName(entry.optString("walletId"));
+        if (entry.has("goldMovement")) subtitle += " · Emas"
+            + (entry.has("goldSourceWalletId") ? " · " + data.walletName(entry.optString("goldSourceWalletId")) : "");
+        else if (type.equals("transfer")) subtitle += " → " + data.walletName(entry.optString("targetWalletId"));
+        lineItem(list, entry.optString("title"), subtitle, entryAmount(entry),
+            type.equals("expense") ? negative : moss);
+    }
+
+    private String entryAmount(JSONObject entry) {
+        if (entry.has("goldMovement")) {
+            String marker = "deposit".equals(entry.optString("goldMovement")) ? "+" : "−";
+            return marker + grams(entry.optDouble("investmentGrams", 0));
+        }
+        String type = entry.optString("type");
+        String marker = type.equals("income") ? "+" : type.equals("expense") ? "−" : "";
+        return marker + rupiah(entry.optLong("amount"));
+    }
+
+    private void transactionActions(View row, JSONObject entry) {
+        if (!data.inAccount() && !entry.has("goldMovement")) {
+            row.setMinimumHeight(dp(48));
+            clickable(row, surface, 10, false, () -> new AlertDialog.Builder(this)
+                .setTitle(entry.optString("title"))
+                .setItems(new String[]{"Ubah transaksi", "Hapus transaksi"}, (dialog, action) -> {
+                    if (action == 0) editEntry(null, entry);
+                    else new AlertDialog.Builder(this).setTitle("Hapus transaksi?")
+                        .setMessage(entry.optString("title"))
+                        .setNegativeButton("Batal", null)
+                        .setPositiveButton("Hapus", (confirmed, ignored) ->
+                            saved(data.changeEntry(entry.optString("id"), true))).show();
+                }).show());
+        }
+    }
+
+    private void lineItem(LinearLayout page, String title, String detail, String value, int amountColor) {
+        LinearLayout item = row();
+        LinearLayout info = column();
+        info.addView(text(title, 14, ink, true));
+        if (detail != null) {
+            space(info, 4);
+            info.addView(text(detail, 11, muted, false));
+        }
+        weighted(item, info);
+        if (value != null) {
+            gap(item, 8);
+            item.addView(text(value, 13, amountColor, true));
+        }
+        page.addView(item, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private void transactions(LinearLayout page) {
+        heading(page, "Riwayat · " + monthLabel(period), "Semua Transaksi",
+            "Cari dan catat pemasukan, pengeluaran, atau transfer.");
+        action(page, "Catat transaksi", () -> editEntry(null));
+        LinearLayout filters = panel();
+        EditText search = edit("Cari judul, kategori, atau dompet", query, InputType.TYPE_CLASS_TEXT);
+        search.setTextColor(ink);
+        search.setHintTextColor(muted);
+        LinearLayout searchRow = row();
+        weighted(searchRow, search);
+        gap(searchRow, 7);
+        searchRow.addView(button("CSV", false, () -> shareEntries(filteredTransactions(), "Transaksi FinTrack")));
+        filters.addView(searchRow);
+        space(filters, 8);
+        LinearLayout rowFilters = row();
+        weighted(rowFilters, button(walletFilter.isEmpty() ? "Semua dompet" : data.walletName(walletFilter), false, this::chooseWalletFilter));
+        gap(rowFilters, 7);
+        weighted(rowFilters, button(filter == 0 ? "Semua tipe" : TYPE_LABELS[filter - 1], false, () ->
+            new AlertDialog.Builder(this).setTitle("Jenis transaksi")
+                .setSingleChoiceItems(new String[]{"Semua tipe", "Pemasukan", "Pengeluaran", "Transfer"}, filter,
+                    (dialog, selected) -> { filter = selected; dialog.dismiss(); render(); }).show()));
+        filters.addView(rowFilters);
+        space(filters, 7);
+        filters.addView(button(categoryFilter.isEmpty() ? "Semua kategori" : categoryFilter, false, () -> {
+            List<String> options = categories();
+            options.add(0, "Semua kategori");
+            chooseOption("Kategori", options, index -> {
+                categoryFilter = index == 0 ? "" : options.get(index);
+                render();
+            });
+        }));
+        space(filters, 7);
+        LinearLayout dates = row();
+        weighted(dates, transactionDateFilter(true));
+        gap(dates, 7);
+        weighted(dates, transactionDateFilter(false));
+        filters.addView(dates);
+        card(page, filters);
+
+        LinearLayout list = panel();
+        card(page, list);
+        showEntries(list);
+        search.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                query = s.toString();
+                showEntries(list);
+            }
+            public void afterTextChanged(Editable value) {}
+        });
+        page.setFocusableInTouchMode(true);
+        page.requestFocus();
+    }
+
+    private void chooseWalletFilter() {
+        List<JSONObject> wallets = data.rows("wallets");
+        List<String> options = new ArrayList<>();
+        options.add("Semua dompet");
+        for (JSONObject wallet : wallets) options.add(wallet.optString("name"));
+        chooseOption("Dompet", options, index -> {
+            walletFilter = index == 0 ? "" : wallets.get(index - 1).optString("id");
+            render();
+        });
+    }
+
+    private interface OptionSelected { void accept(int index); }
+
+    private void chooseOption(String title, List<String> labels, OptionSelected selection) {
+        LinearLayout panel = column();
+        panel.setPadding(dp(18), dp(8), dp(18), dp(8));
+        panel.setFocusableInTouchMode(true);
+        EditText filter = edit("Cari " + title.toLowerCase(ID), "", InputType.TYPE_CLASS_TEXT);
+        filter.setContentDescription("Cari " + title.toLowerCase(ID));
+        panel.addView(filter);
+        space(panel, 8);
+
+        android.widget.ListView choices = new android.widget.ListView(this);
+        TextView empty = text("Tidak ada pilihan yang cocok.", 14, muted, false);
+        empty.setGravity(Gravity.CENTER);
+        FrameLayout choiceArea = new FrameLayout(this);
+        choiceArea.addView(choices, new FrameLayout.LayoutParams(-1, -1));
+        choiceArea.addView(empty, new FrameLayout.LayoutParams(-1, -1));
+        panel.addView(choiceArea, new LinearLayout.LayoutParams(-1, dp(226)));
+        ArrayAdapter<String> adapter = new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1) {
+            @Override public View getView(int index, View convertView, ViewGroup parent) {
+                TextView option = (TextView) super.getView(index, convertView, parent);
+                option.setTypeface(bodyFont);
+                option.setMinimumHeight(dp(48));
+                return option;
+            }
+        };
+        choices.setAdapter(adapter);
+        choices.setEmptyView(empty);
+        List<Integer> visible = new ArrayList<>();
+        Runnable update = () -> {
+            String term = value(filter).toLowerCase(ID);
+            visible.clear();
+            adapter.setNotifyOnChange(false);
+            adapter.clear();
+            for (int index = 0; index < labels.size(); index++) {
+                String label = labels.get(index);
+                if (label.toLowerCase(ID).contains(term)) {
+                    visible.add(index);
+                    adapter.add(label);
+                }
+            }
+            adapter.notifyDataSetChanged();
+        };
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(title).setView(panel).setNegativeButton("Batal", null).create();
+        choices.setOnItemClickListener((parent, view, position, id) -> {
+            int exactIndex = visible.get(position);
+            dialog.dismiss();
+            selection.accept(exactIndex);
+        });
+        filter.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) { update.run(); }
+            @Override public void afterTextChanged(Editable value) {}
+        });
+        update.run();
+        dialog.show();
+        panel.requestFocus();
+        if (dialog.getWindow() != null) dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+            | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+    }
+
+    private TextView transactionDateFilter(boolean start) {
+        String date = start ? fromDate : toDate;
+        String label = start ? "Dari tanggal" : "Sampai tanggal";
+        return button(date.isEmpty() ? label : displayDate(date), false, () -> {
+            DateSelected update = chosen -> {
+                if (start) fromDate = chosen; else toDate = chosen;
+                if (!fromDate.isEmpty() && !toDate.isEmpty() && fromDate.compareTo(toDate) > 0) {
+                    if (start) toDate = ""; else fromDate = "";
+                }
+                render();
+            };
+            if (date.isEmpty()) pickDate(defaultDate(), update);
+            else new AlertDialog.Builder(this).setTitle(label).setItems(new String[]{"Ubah tanggal", "Hapus filter"},
+                (dialog, index) -> { if (index == 0) pickDate(date, update); else update.accept(""); }).show();
+        });
+    }
+
+    private List<JSONObject> filteredTransactions() { return matchingTransactions(query, true); }
+
+    private List<JSONObject> matchingTransactions(String search, boolean applyFilters) {
+        List<JSONObject> entries = new ArrayList<>();
+        String keyword = search.trim().toLowerCase(ID);
+        Map<String, String> names = new LinkedHashMap<>();
+        if (!keyword.isEmpty()) {
+            for (JSONObject wallet : data.rows("wallets")) names.put(wallet.optString("id"), wallet.optString("name"));
+        }
+        boolean amountSearch = keyword.startsWith("rp") || keyword.matches(".*[0-9].*");
+        for (JSONObject entry : data.rows("entries")) {
+            if (applyFilters && !visibleTransaction(entry)) continue;
+            if (!keyword.isEmpty()) {
+                String words = entry.optString("title") + " " + entry.optString("category") + " " + entry.optString("note") + " "
+                    + entry.optString("amount") + " " + matchingWalletName(names, entry, "walletId")
+                    + " " + matchingWalletName(names, entry, "targetWalletId") + " " + matchingWalletName(names, entry, "goldSourceWalletId");
+                if (!words.toLowerCase(ID).contains(keyword)
+                    && (!amountSearch || !entryAmount(entry).toLowerCase(ID).contains(keyword))) continue;
+            }
+            entries.add(entry);
+        }
+        Collections.sort(entries, (first, second) -> second.optString("date").compareTo(first.optString("date")));
+        return entries;
+    }
+
+    private String matchingWalletName(Map<String, String> names, JSONObject entry, String field) {
+        String name = names.get(entry.optString(field));
+        return name == null ? "" : name;
+    }
+
+    private boolean visibleTransaction(JSONObject entry) {
+        String date = entry.optString("date");
+        if (filter != 0 && !TYPES[filter - 1].equals(entry.optString("type"))) return false;
+        if (!categoryFilter.isEmpty() && !categoryFilter.equals(entry.optString("category"))) return false;
+        if (!walletFilter.isEmpty() && !walletFilter.equals(entry.optString("walletId"))
+            && !walletFilter.equals(entry.optString("targetWalletId")) && !walletFilter.equals(entry.optString("goldSourceWalletId"))) return false;
+        return (fromDate.isEmpty() || date.compareTo(fromDate) >= 0) && (toDate.isEmpty() || date.compareTo(toDate) <= 0);
+    }
+
+    private void transactionTableRow(LinearLayout list, JSONObject entry) {
+        LinearLayout line = row();
+        line.setPadding(dp(8), dp(9), dp(8), dp(9));
+        if (entry == null) line.setBackground(shape(pale, 8, false));
+        TextView date = text(entry == null ? "TANGGAL" : displayDate(entry.optString("date")), 11, muted, entry == null);
+        line.addView(date, new LinearLayout.LayoutParams(dp(70), -2));
+        gap(line, 5);
+        LinearLayout details = column();
+        if (entry == null) details.addView(text("TRANSAKSI", 11, muted, true));
+        else {
+            details.addView(text(entry.optString("title"), 13, ink, true));
+            String note = entry.optString("note");
+            String detail = entry.optString("category") + " · " + data.walletName(entry.optString("walletId"));
+            if (entry.has("goldSourceWalletId")) detail += " · " + data.walletName(entry.optString("goldSourceWalletId"));
+            if (entry.has("targetWalletId")) detail += " → " + data.walletName(entry.optString("targetWalletId"));
+            if (!note.isEmpty()) detail += " · " + note;
+            space(details, 4);
+            details.addView(text(detail, 11, muted, false));
+        }
+        weighted(line, details);
+        gap(line, 6);
+        int color = entry != null && "expense".equals(entry.optString("type")) ? negative : moss;
+        TextView amount = text(entry == null ? "NOMINAL" : entryAmount(entry), entry == null ? 11 : 13, color, true);
+        amount.setGravity(Gravity.END);
+        amount.setMaxWidth(dp(105));
+        line.addView(amount, new LinearLayout.LayoutParams(-2, -2));
+        if (entry != null) transactionActions(line, entry);
+        list.addView(line);
+    }
+
+    private void showEntries(LinearLayout list) {
+        list.removeAllViews();
+        List<JSONObject> entries = filteredTransactions();
+        list.addView(text("Riwayat Transaksi", 16, ink, true));
+        space(list, 5);
+        list.addView(text(entries.size() + " transaksi ditemukan · Terbaru dulu", 12, muted, false));
+        if (entries.isEmpty()) empty(list, "Tidak ada transaksi yang cocok.");
+        int count = Math.min(entries.size(), 40);
+        if (count > 0) {
+            space(list, 10);
+            transactionTableRow(list, null);
+        }
+        for (int index = 0; index < count; index++) {
+            divider(list);
+            transactionTableRow(list, entries.get(index));
+        }
+        if (count < entries.size()) {
+            final int[] loaded = {count};
+            TextView next = button("Tampilkan lebih banyak", false, () -> {});
+            next.setOnClickListener(view -> {
+                list.removeView(next);
+                int stop = Math.min(entries.size(), loaded[0] + 40);
+                while (loaded[0] < stop) { divider(list); transactionTableRow(list, entries.get(loaded[0]++)); }
+                if (stop < entries.size()) list.addView(next);
+            });
+            list.addView(next);
+        }
+    }
+
+    private JSONObject record(Object... pairs) {
+        JSONObject fields = new JSONObject();
+        try {
+            for (int index = 0; index < pairs.length; index += 2) {
+                fields.put((String) pairs[index], pairs[index + 1] == null ? JSONObject.NULL : pairs[index + 1]);
+            }
+        } catch (org.json.JSONException invalid) {
+            throw new IllegalArgumentException("Data tidak valid", invalid);
+        }
+        return fields;
+    }
+
+    private boolean changeRecord(String collection, String id, JSONObject fields) {
+        return changeRecord(collection, id, fields, null);
+    }
+
+    private boolean changeRecord(String collection, String id, JSONObject fields, Form form) {
+        if (webBusy) { notice("Permintaan akun sedang berjalan."); return false; }
+        if (!data.inAccount()) {
+            if (!data.changeRecord(collection, id, fields)) {
+                notice(fields == null && "wallets".equals(collection)
+                    ? "Dompet masih digunakan atau gagal dihapus. Coba arsipkan." : "Perubahan belum tersimpan.");
+                return false;
+            }
+            render();
+            return true;
+        }
+        JSONObject snapshot = accountResponse;
+        if (form != null) form.enableSubmit(false);
+        requestAccount(() -> web.changeRecord(snapshot, collection, id, fields), false, form);
+        return false;
+    }
+
+    private String recordId(JSONObject current) {
+        return current == null ? UUID.randomUUID().toString() : current.optString("id");
+    }
+
+    private void confirmDelete(String collection, JSONObject item, String label) {
+        new AlertDialog.Builder(this).setTitle("Hapus " + label + "?")
+            .setMessage(item.optString("title", item.optString("name", item.optString("category"))))
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Hapus", (dialog, selected) -> changeRecord(collection, item.optString("id"), null)).show();
+    }
+
+    private TextView secondaryAction(String label, boolean destructive, Runnable handler) {
+        TextView action = text(label, 13, destructive ? negative : moss, true);
+        action.setGravity(Gravity.CENTER);
+        action.setMinHeight(dp(48));
+        action.setPadding(dp(9), 0, dp(9), 0);
+        clickable(action, surface, 8, false, handler);
+        return action;
+    }
+
+    private void labelPair(LinearLayout parent, String left, String right) {
+        LinearLayout captions = row();
+        weighted(captions, text(left, 12, muted, false));
+        TextView end = text(right, 12, muted, false);
+        end.setGravity(Gravity.END);
+        weighted(captions, end);
+        parent.addView(captions);
+    }
+
+    private LinearLayout metric(String label, String value, String detail) {
+        LinearLayout metric = column();
+        metric.addView(text(label, 13, muted, false));
+        space(metric, 7);
+        TextView amount = text(value, 19, ink, true);
+        amount.setFontFeatureSettings("'tnum'");
+        metric.addView(amount);
+        if (animatePage && !data.minimalMotion() && value.contains("Rp ")) Motion.number(amount, value);
+        if (detail != null) {
+            space(metric, 6);
+            metric.addView(text(detail, 12, muted, false));
+        }
+        return metric;
+    }
+
+    private String longDate(String date) {
+        try {
+            SimpleDateFormat input = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
+            Date parsed = input.parse(date);
+            return new SimpleDateFormat("d MMM yyyy", ID).format(parsed);
+        } catch (java.text.ParseException | IllegalArgumentException invalid) { return date; }
+    }
+
+    private void budgets(LinearLayout page) {
+        heading(page, "Rencana keuangan", "Anggaran", "Tampilan " + monthLabel(period)
+            + ". Anggaran bulanan dihitung dari tanggal 1 hingga akhir bulan.");
+        action(page, "+ Atur Anggaran", () -> editBudget(null));
+        List<JSONObject> budgets = data.budgets(period);
+        long limit = 0, spent = 0;
+        for (JSONObject budget : budgets) {
+            limit += budget.optLong("limit");
+            spent += data.budgetSpent(budget, period);
+        }
+        LinearLayout totals = panel();
+        LinearLayout top = row();
+        weighted(top, metric("Total dianggarkan", rupiah(limit), null));
+        gap(top, 10);
+        weighted(top, metric("Total terpakai", rupiah(spent), null));
+        totals.addView(top);
+        space(totals, 15);
+        totals.addView(metric("Sisa tersedia", rupiah(limit - spent), null));
+        budgetProgress(totals, spent, limit);
+        card(page, totals);
+
+        if (budgets.isEmpty()) empty(page, "Belum ada anggaran pada bulan ini.");
+        for (JSONObject budget : budgets) {
+            String category = budget.optString("category");
+            long maximum = budget.optLong("limit");
+            long used = data.budgetSpent(budget, period);
+            long percent = maximum > 0 ? Math.round(100.0 * used / maximum) : 0;
+            LinearLayout box = panel();
+            LinearLayout header = row();
+            header.addView(colorBadge(R.drawable.lucide_chart_column, categoryColor(category)),
+                new LinearLayout.LayoutParams(dp(42), dp(42)));
+            weighted(header, new View(this));
+            String status = percent >= 100 ? "Limit tercapai" : percent >= 80 ? "Mendekati limit" : "Terkendali";
+            TextView chip = text(status, 12, percent >= 100 ? negative : moss, true);
+            chip.setPadding(dp(10), dp(7), dp(10), dp(7));
+            chip.setBackground(shape(pale, 13, false));
+            header.addView(chip);
+            box.addView(header);
+            space(box, 10);
+            box.addView(text(budget.optString("title", category), 17, ink, true));
+            space(box, 6);
+            box.addView(text(category, 13, muted, false));
+            String[] range = data.budgetRange(budget, period);
+            if (range == null) range = data.monthRange(period);
+            space(box, 5);
+            box.addView(text(longDate(range[0]) + " sampai " + longDate(range[1])
+                + (budget.optInt("repeatEveryDays") > 0 ? " · Berulang setiap bulan" : ""), 12, muted, false));
+            space(box, 12);
+            box.addView(text(rupiah(used) + " / " + rupiah(maximum), 15, ink, true));
+            budgetProgress(box, used, maximum);
+            divider(box);
+            LinearLayout actions = row();
+            weighted(actions, text(percent + "% digunakan", 12, muted, false));
+            actions.addView(secondaryAction("Ubah", false, () -> editBudget(budget)));
+            actions.addView(secondaryAction("Hapus", true, () -> confirmDelete("budgets", budget, "anggaran")));
+            box.addView(actions);
+            card(page, box);
+        }
+    }
+
+    private void budgetProgress(LinearLayout box, long used, long maximum) {
+        progress(box, used, maximum, maximum > 0 && used >= maximum ? negative : moss);
+        space(box, 7);
+        labelPair(box, "Terpakai " + rupiah(used), "dari " + rupiah(maximum));
+    }
+
+    private void progress(LinearLayout owner, long amount, long limit, int color) {
+        space(owner, 11);
+        float[] fraction = {animatePage && amount > 0 && limit > 0 ? 0f : 1f};
+        View bar = new View(this) {
+            final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(Canvas canvas) {
+                super.onDraw(canvas);
+                float radius = getHeight() / 2f;
+                brush.setColor(line);
+                canvas.drawRoundRect(0, 0, getWidth(), getHeight(), radius, radius, brush);
+                if (limit <= 0 || amount <= 0) return;
+                brush.setColor(color);
+                canvas.drawRoundRect(0, 0, getWidth() * Math.min(1f, (float) amount / limit) * fraction[0],
+                    getHeight(), radius, radius, brush);
+            }
+        };
+        owner.addView(bar, new LinearLayout.LayoutParams(-1, dp(7)));
+        if (fraction[0] == 0f) bar.post(() -> {
+            ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
+            animator.setDuration(240);
+            animator.setInterpolator(Motion.ENTER);
+            animator.addUpdateListener(value -> {
+                fraction[0] = (float) value.getAnimatedValue();
+                bar.invalidate();
+            });
+            animator.start();
+        });
+    }
+
+    private String grams(double value) {
+        NumberFormat format = NumberFormat.getNumberInstance(ID);
+        format.setMaximumFractionDigits(6);
+        return format.format(value) + " gram";
+    }
+
+    private boolean hasGoldWallet() {
+        for (JSONObject wallet : data.rows("wallets")) if ("gold".equals(wallet.optString("investmentAsset"))) return true;
+        return false;
+    }
+
+    private void requestGoldQuote(boolean manually) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (goldLoading || now - goldRequestedAt < 30_000) {
+            if (manually) notice(goldLoading ? "Harga emas sedang dimuat." : "Coba muat ulang setelah 30 detik.");
+            return;
+        }
+        goldRequestedAt = now;
+        goldLoading = true;
+        marketRequests.execute(() -> {
+            GoldQuote quote;
+            try { quote = new WebAccount().goldSpot(); }
+            catch (Exception unavailable) { quote = null; }
+            GoldQuote received = quote;
+            runOnUiThread(() -> {
+                if (isDestroyed() || isFinishing()) return;
+                goldLoading = false;
+                goldQuoteOutdated = received == null;
+                if (received != null) goldQuote = received;
+                if (received == null && manually) notice("Harga emas belum tersedia. Catatan gram tetap bisa digunakan.");
+                if (entered && (tab == 0 || tab == 3) && !webBusy && searchOverlay == null) render();
+            });
+        });
+    }
+
+    private void createGoldWallet() { editSavings(null, true); }
+
+    private void editSavings(JSONObject current, boolean gold) {
+        Form form = new Form();
+        EditText name = form.field("Nama simpanan", current == null ? "" : current.optString("name"),
+            InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        EditText goal = form.field("Target rupiah (opsional)",
+            current == null || current.optLong("goal") <= 0 ? "" : current.optString("goal"), InputType.TYPE_CLASS_NUMBER);
+        String id = recordId(current);
+        form.show(current != null ? "Ubah simpanan" : gold ? "Buat tabungan emas" : "Buat simpanan rupiah", () -> {
+            if (!required(name)) return false;
+            long target = value(goal).isEmpty() ? 0 : amount(goal, false);
+            if (target < 0) return false;
+            JSONObject fields = current != null
+                ? record("name", value(name), "goal", target == 0 ? null : target)
+                : record("name", value(name), "goal", target == 0 ? null : target,
+                    "type", data.inAccount() ? "investment" : "savings", "openingBalance", 0,
+                    "investmentAsset", gold ? "gold" : "money", "color", gold ? "#A87839" : "#6B9071");
+            return changeRecord("wallets", id, fields, form);
+        });
+    }
+
+    private void goldMovement(JSONObject wallet, boolean deposit) {
+        if (webBusy) { notice("Permintaan akun sedang berjalan."); return; }
+        Form form = new Form();
+        double holding = data.goldGrams(wallet);
+        form.fields.addView(text("Tersimpan: " + grams(holding), 14, moss, true));
+        EditText weight = form.field("Jumlah gram", "", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        weight.setHint("0,000000");
+        List<JSONObject> sources = new ArrayList<>();
+        List<String> sourceLabels = new ArrayList<>();
+        sourceLabels.add("Tanpa dompet sumber");
+        if (deposit) for (JSONObject source : data.rows("wallets")) {
+            String type = source.optString("type");
+            if (source.optBoolean("archived") || !("bank".equals(type) || "cash".equals(type) || "ewallet".equals(type))) continue;
+            sources.add(source);
+            sourceLabels.add(source.optString("name"));
+        }
+        Spinner source = deposit ? form.choices("Dompet sumber (opsional)", sourceLabels.toArray(new String[0])) : null;
+        if (deposit) form.fields.addView(text("Dompet sumber hanya dicatat. Saldo rupiah tidak berkurang.", 12, muted, false));
+        String[] date = {defaultDate()};
+        form.label("Tanggal");
+        TextView dateButton = button(displayDate(date[0]), false, () -> {});
+        dateButton.setOnClickListener(view -> pickDate(date[0], chosen -> { date[0] = chosen; dateButton.setText(displayDate(chosen)); }));
+        form.fields.addView(dateButton);
+        String id = UUID.randomUUID().toString();
+        String title = (deposit ? "Setoran " : "Penarikan ") + wallet.optString("name");
+        if (title.length() > 100) title = title.substring(0, 100);
+        final String movementTitle = title;
+        form.show(deposit ? "Setor emas" : "Tarik emas", () -> {
+            double grams = GoldQuote.parseGrams(value(weight));
+            if (grams <= 0 || !deposit && Math.round(grams * 1_000_000) > Math.round(data.goldGrams(wallet) * 1_000_000)) {
+                weight.setError(grams <= 0 ? "Isi berat positif hingga enam desimal." : "Berat melebihi simpanan.");
+                return false;
+            }
+            String direction = deposit ? "deposit" : "withdrawal";
+            String sourceId = source == null || source.getSelectedItemPosition() <= 0
+                ? null : sources.get(source.getSelectedItemPosition() - 1).optString("id");
+            if (data.inAccount()) {
+                try {
+                    JSONObject entry = new JSONObject().put("id", id).put("title", movementTitle).put("category", "Investasi")
+                        .put("walletId", wallet.optString("id")).put("type", "transfer").put("amount", 0).put("date", date[0])
+                        .put("investmentGrams", grams).put("goldMovement", direction);
+                    if (sourceId != null) entry.put("goldSourceWalletId", sourceId);
+                    saveWebTransaction(entry, form);
+                } catch (org.json.JSONException invalid) { notice("Catatan emas belum bisa disiapkan."); }
+                return false;
+            }
+            return saved(data.add("entries", "title", movementTitle, "category", "Investasi", "walletId", wallet.optString("id"),
+                "type", "transfer", "amount", 0, "date", date[0], "investmentGrams", grams,
+                "goldMovement", direction, "goldSourceWalletId", sourceId));
+        });
+    }
+
+    private void investments(LinearLayout page) {
+        heading(page, "Target keuangan", "Investasi",
+            "Pantau tabungan rupiah dan emas.");
+        LinearLayout create = row();
+        weighted(create, button("Buat tabungan emas", true, this::createGoldWallet));
+        gap(create, 8);
+        weighted(create, button("Tambah simpanan", false, () -> editSavings(null, false)));
+        page.addView(create);
+        space(page, 16);
+        if (hasGoldWallet()) requestGoldQuote(false);
+        long savedTotal = 0;
+        int savingsCount = 0;
+        for (JSONObject wallet : data.rows("wallets")) {
+            if (!"savings".equals(wallet.optString("type"))) continue;
+            savingsCount++;
+            savedTotal += "gold".equals(wallet.optString("investmentAsset"))
+                ? goldQuote == null ? 0 : Math.round(data.goldGrams(wallet) * goldQuote.idrPerGram)
+                : data.balance(wallet);
+        }
+        card(page, summary("Total dana tersimpan", savedTotal,
+            savingsCount + " simpanan" + (hasGoldWallet() && goldQuote == null ? " · Harga emas belum tersedia" : ""), "savings"));
+        boolean empty = true;
+        Set<String> goldWalletIds = new LinkedHashSet<>();
+        for (JSONObject wallet : data.rows("wallets")) {
+            if (!"savings".equals(wallet.optString("type"))) continue;
+            empty = false;
+            long balance = data.balance(wallet), goal = wallet.optLong("goal");
+            if ("gold".equals(wallet.optString("investmentAsset"))) {
+                goldWalletIds.add(wallet.optString("id"));
+                LinearLayout gold = panel();
+                double holding = data.goldGrams(wallet);
+                LinearLayout cardHeader = row();
+                weighted(cardHeader, text("Tabungan Emas", 13, moss, true));
+                cardHeader.addView(secondaryAction("Ubah", false, () -> editSavings(wallet, true)));
+                gold.addView(cardHeader);
+                gold.addView(metric(wallet.optString("name"), grams(holding), null));
+                space(gold, 8);
+                if (goldQuote == null) {
+                    gold.addView(text(goldLoading ? "Memuat harga emas…" : "Harga emas belum tersedia.", 12, muted, false));
+                } else {
+                    String status = goldQuoteOutdated || goldQuote.delayed ? " · Harga tertunda" : "";
+                    lineItem(gold, "Estimasi harga pasar", rupiah(Math.round(goldQuote.idrPerGram)) + "/gram" + status,
+                        rupiah(Math.round(holding * goldQuote.idrPerGram)), moss);
+                    gold.addView(text("Sumber harga goldprice.dev", 12, muted, false));
+                }
+                Map<String, Double> contributions = new LinkedHashMap<>();
+                double deposited = 0;
+                for (JSONObject entry : data.rows("entries")) {
+                    String walletId = wallet.optString("id");
+                    boolean explicit = "deposit".equals(entry.optString("goldMovement")) && walletId.equals(entry.optString("walletId"));
+                    boolean legacy = !entry.has("goldMovement") && "transfer".equals(entry.optString("type"))
+                        && walletId.equals(entry.optString("targetWalletId"));
+                    if (!explicit && !legacy) continue;
+                    double contribution = entry.optDouble("investmentGrams", 0);
+                    if (contribution <= 0) continue;
+                    String source = explicit ? entry.optString("goldSourceWalletId") : entry.optString("walletId");
+                    Double previous = contributions.get(source);
+                    contributions.put(source, (previous == null ? 0 : previous) + contribution);
+                    deposited += contribution;
+                }
+                if (deposited > 0) {
+                    divider(gold);
+                    gold.addView(text("Sumber setoran emas", 14, ink, true));
+                    NumberFormat percent = NumberFormat.getPercentInstance(ID);
+                    percent.setMaximumFractionDigits(1);
+                    for (Map.Entry<String, Double> contribution : contributions.entrySet()) {
+                        String source = contribution.getKey();
+                        lineItem(gold, source.isEmpty() ? "Tanpa dompet sumber" : data.walletName(source),
+                            grams(contribution.getValue()), percent.format(contribution.getValue() / deposited), moss);
+                    }
+                }
+                if (goal > 0) {
+                    if (goldQuote == null) {
+                        space(gold, 9);
+                        gold.addView(text("Target " + rupiah(goal) + " · Menunggu harga emas", 12, muted, false));
+                    } else {
+                        long estimated = Math.round(holding * goldQuote.idrPerGram);
+                        progress(gold, estimated, goal, moss);
+                        space(gold, 8);
+                        labelPair(gold, Math.round(100.0 * estimated / goal) + "% dari target", rupiah(estimated) + " / " + rupiah(goal));
+                    }
+                }
+                divider(gold);
+                LinearLayout actions = row();
+                weighted(actions, button("Setor emas", true, () -> goldMovement(wallet, true)));
+                gap(actions, 7);
+                weighted(actions, button("Tarik emas", false, () -> goldMovement(wallet, false)));
+                gold.addView(actions);
+                if (goldQuote == null || goldQuoteOutdated) gold.addView(secondaryAction("Muat ulang harga", false, () -> requestGoldQuote(true)));
+                card(page, gold);
+                continue;
+            }
+            LinearLayout card = panel();
+            lineItem(card, wallet.optString("name"), "Target " + rupiah(goal), rupiah(balance), moss);
+            progress(card, balance, goal, moss);
+            space(card, 12);
+            LinearLayout actions = row();
+            weighted(actions, secondaryAction("Ubah", false, () -> editSavings(wallet, false)));
+            gap(actions, 7);
+            weighted(actions, button("Setor dana", true, () -> editEntry(wallet)));
+            card.addView(actions);
+            card(page, card);
+        }
+        if (empty) empty(page, "Belum ada simpanan.");
+        if (!goldWalletIds.isEmpty()) {
+            LinearLayout history = panel();
+            history.addView(text("Riwayat emas", 18, ink, true));
+            space(history, 5);
+            history.addView(text(monthLabel(period), 12, muted, false));
+            List<JSONObject> movements = new ArrayList<>();
+            for (JSONObject entry : data.entries(period)) {
+                boolean explicit = entry.has("goldMovement") && goldWalletIds.contains(entry.optString("walletId"));
+                boolean legacy = "transfer".equals(entry.optString("type")) && entry.optDouble("investmentGrams", 0) > 0
+                    && (goldWalletIds.contains(entry.optString("walletId")) || goldWalletIds.contains(entry.optString("targetWalletId")));
+                if (explicit || legacy) movements.add(entry);
+            }
+            if (movements.isEmpty()) empty(history, "Belum ada setoran atau penarikan emas pada periode ini.");
+            for (int index = 0; index < Math.min(5, movements.size()); index++) {
+                JSONObject entry = movements.get(index);
+                boolean deposit = entry.has("goldMovement") ? "deposit".equals(entry.optString("goldMovement"))
+                    : goldWalletIds.contains(entry.optString("targetWalletId"));
+                String wallet = entry.has("goldMovement") || !deposit ? entry.optString("walletId") : entry.optString("targetWalletId");
+                String source = entry.optString("goldSourceWalletId");
+                String detail = data.walletName(wallet) + " · " + longDate(entry.optString("date"));
+                if (!source.isEmpty()) detail += " · " + data.walletName(source);
+                divider(history);
+                lineItem(history, entry.optString("title"), detail, (deposit ? "+" : "−") + grams(entry.optDouble("investmentGrams", 0)),
+                    deposit ? moss : negative);
+            }
+            if (movements.size() > 5) history.addView(button("Lihat semua transaksi", false, () -> open(1)));
+            card(page, history);
+        }
+    }
+
+    private void wallets(LinearLayout page) {
+        heading(page, "Sumber dana", "Dompet & Akun", "Semua saldo Anda, tersusun dalam satu tempat.");
+        action(page, "+ Tambah Dompet", () -> editWallet(null));
+        List<JSONObject> wallets = data.rows("wallets");
+        long total = 0;
+        int active = 0;
+        for (JSONObject wallet : wallets) {
+            if ("savings".equals(wallet.optString("type")) || wallet.optBoolean("archived")) continue;
+            total += data.balance(wallet);
+            active++;
+        }
+        card(page, summary("Total saldo gabungan", total, "Dari " + active + " dompet aktif", "wallet"));
+        if (active == 0) empty(page, "Belum ada dompet aktif.");
+        Collections.sort(wallets, (first, second) -> Boolean.compare(first.optBoolean("archived"), second.optBoolean("archived")));
+        for (JSONObject wallet : wallets) {
+            String type = wallet.optString("type");
+            if ("savings".equals(type)) continue;
+            boolean archived = wallet.optBoolean("archived");
+            LinearLayout box = panel();
+            int color = walletColor(wallet);
+            LinearLayout header = row();
+            header.addView(colorBadge(R.drawable.lucide_credit_card, color), new LinearLayout.LayoutParams(dp(42), dp(42)));
+            weighted(header, new View(this));
+            header.addView(text(walletType(type).toUpperCase(ID) + (archived ? " · ARSIP" : ""), 12, muted, true));
+            box.addView(header);
+            space(box, 8);
+            box.addView(text(wallet.optString("name"), 17, ink, true));
+            space(box, 12);
+            box.addView(metric("Saldo saat ini", rupiah(data.balance(wallet)), null));
+            divider(box);
+            LinearLayout actions = row();
+            weighted(actions, secondaryAction("Ubah", false, () -> editWallet(wallet)));
+            weighted(actions, secondaryAction(archived ? "Aktifkan" : "Arsipkan", false,
+                () -> changeRecord("wallets", wallet.optString("id"), record("archived", !archived))));
+            weighted(actions, secondaryAction("Hapus", true, () -> confirmDelete("wallets", wallet, "dompet")));
+            box.addView(actions);
+            card(page, box);
+        }
+    }
+
+    private String walletType(String type) {
+        for (int i = 0; i < WALLET_TYPES.length; i++) if (type.equals(WALLET_TYPES[i])) return WALLET_LABELS[i];
+        return "credit".equals(type) ? "Kartu kredit" : "Simpanan";
+    }
+
+    private void recurring(LinearLayout page) {
+        heading(page, "Otomatisasi", "Tagihan Berulang", "Pantau pemasukan dan tagihan yang datang secara rutin.");
+        action(page, "+ Buat Jadwal", () -> editRecurring(null));
+        List<JSONObject> rows = data.rows("recurring");
+        Collections.sort(rows, (first, second) -> first.optString("nextDate").compareTo(second.optString("nextDate")));
+        long income = 0, expense = 0;
+        JSONObject upcoming = null;
+        List<JSONObject> visible = new ArrayList<>();
+        for (JSONObject item : rows) {
+            String type = item.optString("type");
+            if (scheduleFilter == 0 || (scheduleFilter == 1 ? "expense" : "income").equals(type)) visible.add(item);
+            if (!item.optBoolean("active")) continue;
+            if (upcoming == null) upcoming = item;
+            if ("income".equals(type)) income += item.optLong("amount");
+            else expense += item.optLong("amount");
+        }
+        pair(page, summary("Tagihan rutin", expense, "Per siklus jadwal aktif", null),
+            summary("Pemasukan terjadwal", income, "Per siklus jadwal aktif", null));
+        LinearLayout next = panel();
+        next.addView(metric("Jadwal berikutnya", upcoming == null ? "—" : longDate(upcoming.optString("nextDate")),
+            upcoming == null ? "Belum ada jadwal aktif" : upcoming.optString("title")));
+        card(page, next);
+
+        LinearLayout list = panel();
+        list.addView(text("Daftar Jadwal", 19, ink, true));
+        space(list, 5);
+        list.addView(text(visible.size() + " jadwal tersimpan", 13, muted, false));
+        space(list, 10);
+        LinearLayout filters = row();
+        String[] labels = {"Semua", "Pengeluaran", "Pemasukan"};
+        for (int index = 0; index < labels.length; index++) {
+            int filter = index;
+            weighted(filters, button(labels[index], index == scheduleFilter, () -> { scheduleFilter = filter; render(); }));
+        }
+        list.addView(filters);
+        for (JSONObject item : visible) {
+            divider(list);
+            boolean active = item.optBoolean("active");
+            boolean inflow = "income".equals(item.optString("type"));
+            lineItem(list, item.optString("title"), frequencyLabel(item.optString("frequency")) + " · "
+                + data.walletName(item.optString("walletId")) + " · Berikutnya " + longDate(item.optString("nextDate")),
+                (inflow ? "+" : "−") + rupiah(item.optLong("amount")), inflow ? moss : negative);
+            android.widget.Switch enabled = new android.widget.Switch(this);
+            enabled.setText(active ? "Aktif" : "Dijeda");
+            enabled.setMinHeight(dp(48));
+            enabled.setChecked(active);
+            enabled.setContentDescription("Jadwal " + item.optString("title"));
+            enabled.setOnClickListener(view -> toggleSchedule(item, enabled));
+            list.addView(enabled);
+            LinearLayout actions = row();
+            weighted(actions, secondaryAction("Kalender", false, () -> addToCalendar(item)));
+            weighted(actions, secondaryAction("Ubah", false, () -> editRecurring(item)));
+            weighted(actions, secondaryAction("Hapus", true, () -> confirmDelete("recurring", item, "jadwal")));
+            list.addView(actions);
+        }
+        if (visible.isEmpty()) empty(list, "Belum ada jadwal untuk filter ini.");
+        card(page, list);
+    }
+
+    private void toggleSchedule(JSONObject item, android.widget.Switch control) {
+        boolean original = item.optBoolean("active");
+        if (webBusy) {
+            control.setChecked(original);
+            notice("Permintaan akun sedang berjalan.");
+            return;
+        }
+        boolean active = control.isChecked();
+        control.setText(active ? "Aktif" : "Dijeda");
+        JSONObject fields = record("active", active);
+        String id = item.optString("id");
+        Runnable rollback = () -> {
+            control.setEnabled(true);
+            control.setChecked(original);
+            control.setText(original ? "Aktif" : "Dijeda");
+        };
+        if (!data.inAccount()) {
+            if (!changeRecord("recurring", id, fields)) rollback.run();
+            return;
+        }
+        control.setEnabled(false);
+        JSONObject snapshot = accountResponse;
+        requestAccount(() -> web.changeRecord(snapshot, "recurring", id, fields), false, null, null, rollback);
+    }
+
+    private static final String[] FREQUENCIES = {"weekly", "monthly", "yearly"};
+    private static final String[] FREQUENCY_LABELS = {"Mingguan", "Bulanan", "Tahunan"};
+
+    private String frequencyLabel(String key) {
+        for (int index = 0; index < FREQUENCIES.length; index++) if (FREQUENCIES[index].equals(key)) return FREQUENCY_LABELS[index];
+        return FREQUENCY_LABELS[1];
+    }
+
+    private void addToCalendar(JSONObject item) {
+        try {
+            SimpleDateFormat formatter = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
+            formatter.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+            long start = formatter.parse(item.optString("nextDate")).getTime();
+            String frequency = item.optString("frequency", "monthly").toUpperCase(Locale.ROOT);
+            Intent event = new Intent(Intent.ACTION_INSERT, android.provider.CalendarContract.Events.CONTENT_URI)
+                .putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, start)
+                .putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, start + 86_400_000L)
+                .putExtra(android.provider.CalendarContract.EXTRA_EVENT_ALL_DAY, true)
+                .putExtra(android.provider.CalendarContract.Events.TITLE, item.optString("title"))
+                .putExtra(android.provider.CalendarContract.Events.DESCRIPTION, rupiah(item.optLong("amount")))
+                .putExtra(android.provider.CalendarContract.Events.RRULE, "FREQ=" + frequency);
+            startActivity(event);
+        } catch (android.content.ActivityNotFoundException | java.text.ParseException unavailable) {
+            notice("Kalender belum bisa dibuka.");
+        }
+    }
+
+    private void reports(LinearLayout page) {
+        if (!period.equals(reportPeriod)) {
+            reportPeriod = period;
+            String[] initial = ReportRange.quick(period, 1);
+            reportStart = initial[0];
+            reportEnd = initial[1];
+        }
+        List<JSONObject> all = data.rows("entries");
+        ReportRange report = new ReportRange(reportStart, reportEnd, all);
+        ReportRange previous = report.preceding(all);
+        String range = longDate(report.start) + " – " + longDate(report.end);
+        heading(page, "Analitik", "Laporan Keuangan", "Atur periode laporan, lalu ekspor data transaksi ke PDF, Excel, atau CSV.");
+        LinearLayout exports = row();
+        weighted(exports, button("CSV", false, () -> saveReportFile(report, false)));
+        gap(exports, 6);
+        weighted(exports, button("Excel", false, () -> saveReportFile(report, true)));
+        gap(exports, 6);
+        weighted(exports, button("Simpan PDF", true, () -> printSummary(range, new String[]{
+            range, data.name(), report.entries.size() + " transaksi", "Pemasukan: " + rupiah(report.income),
+            "Pengeluaran: " + rupiah(report.expense), "Arus kas bersih: " + rupiah(report.income - report.expense)}, report.entries)));
+        page.addView(exports);
+        space(page, 12);
+        page.addView(text("Tanggal mulai", 12, moss, true));
+        page.addView(button(displayDate(report.start), false, () -> setReportDate(true)));
+        space(page, 8);
+        page.addView(text("Tanggal akhir", 12, moss, true));
+        page.addView(button(displayDate(report.end), false, () -> setReportDate(false)));
+        space(page, 10);
+        LinearLayout quick = row();
+        for (int count : new int[]{1, 3, 6, 12}) {
+            String[] dates = ReportRange.quick(period, count);
+            weighted(quick, button(count + " bln", dates[0].equals(reportStart) && dates[1].equals(reportEnd), () -> {
+                reportStart = dates[0];
+                reportEnd = dates[1];
+                render();
+            }));
+        }
+        page.addView(quick);
+        space(page, 8);
+        page.addView(text("Periode laporan: " + range + " · " + ReportRange.days(report.start, report.end)
+            + " hari · " + report.entries.size() + " transaksi", 12, muted, false));
+        space(page, 14);
+        pair(page, summary("Rata-rata pemasukan", Math.round((double) report.income / report.months.size()), "Per bulan", null),
+            summary("Rata-rata pengeluaran", Math.round((double) report.expense / report.months.size()), "Per bulan", null));
+        LinearLayout ratio = panel();
+        ratio.addView(metric("Rasio tabungan periode ini",
+            (report.income > 0 ? Math.round(100.0 * (report.income - report.expense) / report.income) + "%" : "—"), null));
+        card(page, ratio);
+        reportChart(page, report, range);
+        LinearLayout categories = panel();
+        categories.addView(text("Pengeluaran per Kategori", 18, ink, true));
+        space(categories, 6);
+        categories.addView(text(range + " dibanding " + longDate(previous.start) + " – " + longDate(previous.end), 12, muted, false));
+        List<Map.Entry<String, Long>> items = new ArrayList<>(report.expenses.entrySet());
+        Collections.sort(items, (first, second) -> Long.compare(second.getValue(), first.getValue()));
+        long max = 1;
+        for (long total : report.expenses.values()) max = Math.max(max, total);
+        for (long total : previous.expenses.values()) max = Math.max(max, total);
+        int[] colors = {moss, rgb("#8763BA"), rgb("#4968AF"), rgb("#B07922")};
+        int index = 0;
+        for (Map.Entry<String, Long> item : items) {
+            space(categories, 12);
+            labelPair(categories, item.getKey(), rupiah(item.getValue()));
+            progress(categories, item.getValue(), max, colors[index++ % colors.length]);
+            Long before = previous.expenses.get(item.getKey());
+            if (before != null) progress(categories, before, max, muted);
+        }
+        if (items.isEmpty()) empty(categories, "Belum ada pengeluaran pada periode ini.");
+        space(categories, 12);
+        categories.addView(text("Total periode sebelumnya: " + rupiah(previous.expense), 12, muted, false));
+        card(page, categories);
+    }
+
+    private void setReportDate(boolean start) {
+        pickDate(start ? reportStart : reportEnd, date -> {
+            String from = start ? date : reportStart;
+            String to = start ? reportEnd : date;
+            int days = ReportRange.days(from, to);
+            if (days < 1 || days > 3660) { notice("Pilih rentang laporan antara 1 hari dan 10 tahun."); return; }
+            reportStart = from;
+            reportEnd = to;
+            render();
+        });
+    }
+
+    private void reportChart(LinearLayout page, ReportRange report, String range) {
+        LinearLayout chart = panel();
+        chart.addView(text("Pergerakan Arus Kas", 18, ink, true));
+        space(chart, 6);
+        chart.addView(text("Ringkasan bulanan · " + range, 12, muted, false));
+        List<Map.Entry<String, long[]>> points = new ArrayList<>(report.months.entrySet());
+        TextView detail = text("", 12, muted, false);
+        View plot = new View(this) {
+            final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
+            int selected = points.size() - 1;
+            final int startX = dp(42), endPadding = dp(9);
+            @Override protected void onDraw(Canvas canvas) {
+                float top = dp(12), bottom = getHeight() - dp(26), width = getWidth() - startX - endPadding;
+                if (width <= 0) return;
+                long ceiling = 1;
+                for (Map.Entry<String, long[]> point : points) for (long amount : point.getValue()) ceiling = Math.max(ceiling, amount);
+                pen.setTypeface(bodyFont);
+                pen.setTextSize(dp(10));
+                for (int level = 0; level <= 4; level++) {
+                    float y = bottom - (bottom - top) * level / 4;
+                    pen.setColor(line);
+                    pen.setStrokeWidth(dp(1));
+                    canvas.drawLine(startX, y, getWidth() - endPadding, y, pen);
+                    pen.setColor(muted);
+                    long value = Math.round(ceiling * level / 4.0);
+                    canvas.drawText(value < 1000 ? Long.toString(value)
+                        : value >= 1_000_000 ? Math.round(value / 1_000_000.0) + " jt" : Math.round(value / 1000.0) + " rb", 0, y + dp(4), pen);
+                }
+                float step = points.size() > 1 ? width / (points.size() - 1) : 0;
+                float origin = points.size() > 1 ? startX : startX + width / 2;
+                pen.setColor(line);
+                canvas.drawLine(origin + step * selected, top, origin + step * selected, bottom, pen);
+                for (int series = 0; series < 2; series++) {
+                    pen.setColor(series == 0 ? moss : negative);
+                    pen.setStrokeWidth(dp(2));
+                    float previousX = 0, previousY = 0;
+                    for (int point = 0; point < points.size(); point++) {
+                        float x = origin + step * point;
+                        float y = bottom - (bottom - top) * points.get(point).getValue()[series] / ceiling;
+                        if (point > 0) canvas.drawLine(previousX, previousY, x, y, pen);
+                        if (point == selected) canvas.drawCircle(x, y, dp(4), pen);
+                        previousX = x;
+                        previousY = y;
+                    }
+                }
+                pen.setColor(muted);
+                int stepLabel = Math.max(1, (points.size() + 3) / 4);
+                for (int point = 0; point < points.size(); point += stepLabel) {
+                    String key = points.get(point).getKey();
+                    String label = MONTHS[Integer.parseInt(key.substring(5)) - 1].substring(0, 3) + " " + key.substring(2, 4);
+                    float x = Math.min(getWidth() - pen.measureText(label), origin + step * point);
+                    canvas.drawText(label, x, getHeight() - dp(7), pen);
+                }
+            }
+            @Override public boolean onTouchEvent(android.view.MotionEvent event) {
+                if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
+                    float usable = Math.max(1, getWidth() - startX - endPadding);
+                    selected = Math.max(0, Math.min(points.size() - 1,
+                        Math.round((event.getX() - startX) / usable * (points.size() - 1))));
+                    chartDetail(detail, points.get(selected));
+                    invalidate();
+                    performClick();
+                }
+                return true;
+            }
+            @Override public boolean performClick() { super.performClick(); return true; }
+        };
+        plot.setTag(KEEP_HORIZONTAL_TOUCH);
+        plot.setContentDescription("Grafik pemasukan dan pengeluaran per bulan");
+        plot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        chart.addView(plot, new LinearLayout.LayoutParams(-1, dp(190)));
+        chartDetail(detail, points.get(points.size() - 1));
+        chart.addView(detail);
+        card(page, chart);
+    }
+
+    private void chartDetail(TextView detail, Map.Entry<String, long[]> point) {
+        detail.setText(monthLabel(point.getKey()) + " · Masuk " + rupiah(point.getValue()[0])
+            + " · Keluar " + rupiah(point.getValue()[1]));
+    }
+
+    private void saveReportFile(ReportRange report, boolean excel) {
+        saveReportFile(report.entries, "FinTrack-" + report.start + "_" + report.end, excel);
+    }
+
+    private void saveReportFile(List<JSONObject> entries, String filename, boolean excel) {
+        List<Object[]> rows = new ArrayList<>();
+        rows.add(new Object[]{"Tanggal", "Judul", "Jenis", "Kategori", "Dompet", "Tujuan", "Jumlah", "Gram", "Catatan"});
+        for (JSONObject entry : entries) {
+            rows.add(new Object[]{entry.optString("date"), entry.optString("title"), entry.optString("type"),
+                entry.optString("category"), data.walletName(entry.optString("walletId")),
+                entry.has("targetWalletId") ? data.walletName(entry.optString("targetWalletId")) : "",
+                entry.optLong("amount"), entry.has("investmentGrams") ? entry.optDouble("investmentGrams") : "", entry.optString("note")});
+        }
+        exportRows = rows;
+        exportingExcel = excel;
+        Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(excel ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "text/csv")
+            .putExtra(Intent.EXTRA_TITLE, filename + (excel ? ".xlsx" : ".csv"));
+        try { startActivityForResult(create, SAVE_REPORT); }
+        catch (android.content.ActivityNotFoundException unavailable) {
+            exportRows = null;
+            notice("Pemilih lokasi file belum tersedia.");
+        }
+    }
+
+    private void writeReportFile(android.net.Uri destination, List<Object[]> rows, boolean excel) {
+        try (java.io.OutputStream output = getContentResolver().openOutputStream(destination)) {
+            if (output == null) throw new IOException("Lokasi belum tersedia");
+            if (excel) ReportWorkbook.write(output, rows);
+            else {
+                java.io.Writer writer = new java.io.OutputStreamWriter(output, java.nio.charset.StandardCharsets.UTF_8);
+                writer.write(0xFEFF);
+                for (Object[] row : rows) {
+                    for (int index = 0; index < row.length; index++) {
+                        if (index > 0) writer.write(',');
+                        Object value = row[index];
+                        writer.write(value instanceof Number ? value.toString() : csv(value.toString()));
+                    }
+                    writer.write("\r\n");
+                }
+                writer.flush();
+            }
+            notice("Laporan tersimpan.");
+        } catch (IOException | SecurityException failure) {
+            notice("Laporan belum bisa disimpan.");
+        }
+    }
+
+    private LinearLayout cashflow(long income, long expense) {
+        LinearLayout box = panel();
+        box.addView(text("Arus kas", 16, ink, true));
+        space(box, 12);
+        long max = Math.max(income, expense);
+        lineItem(box, "Pemasukan", null, rupiah(income), moss);
+        progress(box, income, max, moss);
+        space(box, 12);
+        lineItem(box, "Pengeluaran", null, rupiah(expense), negative);
+        progress(box, expense, max, negative);
+        return box;
+    }
+
+    private String csv(String value) {
+        // Protect spreadsheet users when descriptions start with a formula marker.
+        if (value.trim().matches("(?s)^[=+@-].*")) value = "'" + value;
+        return "\"" + value.replace("\"", "\"\"") + "\"";
+    }
+
+    private void shareEntries(List<JSONObject> entries, String subject) {
+        StringBuilder output = new StringBuilder("Tanggal,Judul,Jenis,Kategori,Dompet,Tujuan,Jumlah,Gram,Catatan\n");
+        for (JSONObject entry : entries) {
+            output.append(csv(entry.optString("date"))).append(',').append(csv(entry.optString("title")))
+                .append(',').append(csv(entry.optString("type"))).append(',').append(csv(entry.optString("category")))
+                .append(',').append(csv(data.walletName(entry.optString("walletId"))))
+                .append(',').append(csv("transfer".equals(entry.optString("type"))
+                    ? data.walletName(entry.optString("targetWalletId")) : ""))
+                .append(',').append(entry.optLong("amount")).append(',')
+                .append(entry.optString("investmentGrams")).append(',').append(csv(entry.optString("note"))).append('\n');
+        }
+        Intent share = new Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_SUBJECT, subject)
+            .putExtra(Intent.EXTRA_TEXT, output.toString());
+        startActivity(Intent.createChooser(share, "Bagikan laporan"));
+    }
+
+    private void printDashboard() {
+        String month = monthLabel(period);
+        String[] lines = {"Ringkasan · " + month, data.name(), "",
+            "Pemasukan: " + rupiah(data.total(period, "income", null)),
+            "Pengeluaran: " + rupiah(data.total(period, "expense", null)),
+            "Arus kas bersih: " + rupiah(data.total(period, "income", null) - data.total(period, "expense", null))};
+        printSummary(month, lines, Collections.emptyList());
+    }
+
+    private void printSummary(String title, String[] lines, List<JSONObject> entries) {
+        android.print.PrintManager printer = (android.print.PrintManager) getSystemService(PRINT_SERVICE);
+        if (printer == null) { notice("Layanan cetak Android belum tersedia."); return; }
+        final int rowsPerPage = 30;
+        final int pageCount = Math.max(1, (entries.size() + rowsPerPage - 1) / rowsPerPage);
+        printer.print("FinTrack · " + title, new android.print.PrintDocumentAdapter() {
+            android.print.PrintAttributes settings;
+            @Override public void onLayout(android.print.PrintAttributes old, android.print.PrintAttributes next,
+                android.os.CancellationSignal cancel, LayoutResultCallback callback, Bundle extras) {
+                settings = next;
+                if (cancel.isCanceled()) callback.onLayoutCancelled();
+                else callback.onLayoutFinished(new android.print.PrintDocumentInfo.Builder("FinTrack.pdf").setPageCount(pageCount)
+                    .setContentType(android.print.PrintDocumentInfo.CONTENT_TYPE_DOCUMENT).build(), !next.equals(old));
+            }
+            @Override public void onWrite(android.print.PageRange[] pages, android.os.ParcelFileDescriptor target,
+                android.os.CancellationSignal cancel, WriteResultCallback callback) {
+                if (cancel.isCanceled()) { callback.onWriteCancelled(); return; }
+                android.print.pdf.PrintedPdfDocument pdf = new android.print.pdf.PrintedPdfDocument(MainActivity.this, settings);
+                try (java.io.FileOutputStream out = new java.io.FileOutputStream(target.getFileDescriptor())) {
+                    List<android.print.PageRange> printed = new ArrayList<>();
+                    Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    paint.setColor(rgb("#0F2A1D"));
+                    for (int index = 0; index < pageCount; index++) {
+                        if (cancel.isCanceled()) { callback.onWriteCancelled(); return; }
+                        boolean requested = false;
+                        for (android.print.PageRange range : pages) {
+                            if (index >= range.getStart() && index <= range.getEnd()) requested = true;
+                        }
+                        if (!requested) continue;
+                        android.graphics.pdf.PdfDocument.Page page = pdf.startPage(index);
+                        Canvas canvas = page.getCanvas();
+                        android.graphics.Rect bounds = page.getInfo().getContentRect();
+                        float width = bounds.width() - 44;
+                        float x = 22, y = 29;
+                        paint.setTypeface(headingFont);
+                        paint.setTextSize(23);
+                        pdfLine(canvas, paint, "FinTrack · " + (index + 1) + "/" + pageCount, x, y, width);
+                        paint.setTypeface(bodyFont);
+                        paint.setTextSize(11);
+                        y += 24;
+                        if (index == 0) {
+                            for (String line : lines) {
+                                pdfLine(canvas, paint, line, x, y, width);
+                                y += 17;
+                            }
+                        } else {
+                            pdfLine(canvas, paint, title, x, y, width);
+                            y += 22;
+                        }
+                        int limit = Math.min(entries.size(), (index + 1) * rowsPerPage);
+                        for (int row = index * rowsPerPage; row < limit; row++) {
+                            JSONObject entry = entries.get(row);
+                            String label = longDate(entry.optString("date")) + "  " + entry.optString("title");
+                            String value = entryAmount(entry);
+                            float amountWidth = paint.measureText(value);
+                            pdfLine(canvas, paint, label, x, y, width - amountWidth - 10);
+                            canvas.drawText(value, x + width - amountWidth, y, paint);
+                            y += 17;
+                        }
+                        pdf.finishPage(page);
+                        printed.add(new android.print.PageRange(index, index));
+                    }
+                    if (cancel.isCanceled()) { callback.onWriteCancelled(); return; }
+                    pdf.writeTo(out);
+                    callback.onWriteFinished(printed.toArray(new android.print.PageRange[0]));
+                } catch (IOException failure) { callback.onWriteFailed("PDF belum bisa disimpan."); }
+                finally { pdf.close(); }
+            }
+        }, new android.print.PrintAttributes.Builder().setMediaSize(android.print.PrintAttributes.MediaSize.ISO_A4).build());
+    }
+
+    private void pdfLine(Canvas canvas, Paint paint, String line, float x, float y, float width) {
+        if (width <= 0) return;
+        String singleLine = line.replace('\n', ' ').replace('\r', ' ');
+        int length = paint.breakText(singleLine, true, width, null);
+        canvas.drawText(singleLine, 0, length, x, y, paint);
+    }
+
+    private void settings(LinearLayout page) {
+        heading(page, "Preferensi", "Pengaturan", "Sesuaikan pengalaman FinTrack untuk kebutuhan Anda.");
+        LinearLayout account = panel();
+        lineItem(account, "Akun FinTrack Web", data.inAccount()
+            ? accountResponse.optJSONObject("user").optString("email")
+            : "Masuk dengan email dan kata sandi yang sama dengan web.", null, moss);
+        space(account, 10);
+        if (data.inAccount()) {
+            account.addView(button("Muat ulang data akun", false, this::refreshWeb));
+            space(account, 8);
+            account.addView(button("Keluar dari akun", false, this::logoutWeb));
+        } else account.addView(button("Masuk dengan akun web", true, this::loginDialog));
+        card(page, account);
+        LinearLayout profile = panel();
+        lineItem(profile, "Profil", "Nama yang ditampilkan pada dasbor", null, moss);
+        space(profile, 12);
+        profile.addView(text("Nama tampilan", 14, moss, true));
+        EditText name = edit("Nama tampilan", data.name(), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(60)});
+        profile.addView(name);
+        space(profile, 9);
+        profile.addView(button("Simpan perubahan", true, () -> {
+            if (!required(name)) return;
+            if (data.inAccount()) {
+                JSONObject snapshot = accountResponse;
+                String next = value(name);
+                requestAccount(() -> web.rename(snapshot, next), false);
+            } else saved(data.setting("name", value(name)));
+        }));
+        card(page, profile);
+
+        LinearLayout photo = panel();
+        photo.addView(text("Foto profil", 18, ink, true));
+        space(photo, 10);
+        LinearLayout photoRow = row();
+        photoRow.addView(avatar(50), new LinearLayout.LayoutParams(dp(50), dp(50)));
+        gap(photoRow, 10);
+        weighted(photoRow, button(avatarBitmap == null ? "Tambah foto profil" : "Ganti foto profil", false, this::choosePhoto));
+        photo.addView(photoRow);
+        if (avatarBitmap != null) photo.addView(button("Hapus foto", false, this::removePhoto));
+        space(photo, 8);
+        photo.addView(text("JPG, PNG, atau WebP hingga 10 MB. Foto otomatis dipotong dari tengah menjadi persegi.", 12, muted, false));
+        card(page, photo);
+
+        if (data.inAccount()) {
+            LinearLayout security = panel();
+            lineItem(security, "Keamanan akun", "Kelola kata sandi dan akses FinTrack Web.", null, moss);
+            space(security, 8);
+            security.addView(button("Ubah kata sandi", false, () -> manageAccount(false)));
+            security.addView(secondaryAction("Hapus akun", true, () -> manageAccount(true)));
+            card(page, security);
+        }
+
+        LinearLayout display = panel();
+        lineItem(display, "Tampilan", "Pilih tema dan animasi angka.", null, moss);
+        space(display, 8);
+        settingSwitch(display, "Mode gelap", "Warna lebih redup untuk malam hari", data.dark(),
+            () -> saved(data.setting("dark", !data.dark())));
+        settingSwitch(display, "Animasi angka minimal", "Tampilkan angka langsung tanpa efek acak", data.minimalMotion(),
+            () -> saved(data.setting("minimalMotion", !data.minimalMotion())));
+        card(page, display);
+
+        LinearLayout privacy = panel();
+        lineItem(privacy, "Data & Privasi", data.inAccount() ? "Data tersimpan di akun FinTrack Web."
+            : "Data lokal tersimpan di perangkat ini.", null, moss);
+        space(privacy, 8);
+        privacy.addView(button("Ekspor semua transaksi", false, () -> saveReportFile(data.rows("entries"), "FinTrack-semua-transaksi", false)));
+        privacy.addView(secondaryAction("Keluar", true, data.inAccount() ? this::logoutWeb : this::closeAccountView));
+        card(page, privacy);
+
+        LinearLayout backup = panel();
+        lineItem(backup, "Backup & Pemulihan", "Cadangkan atau pulihkan data keuangan.", null, moss);
+        space(backup, 8);
+        backup.addView(button("Unduh cadangan", false, () -> saveBackup(null)));
+        space(backup, 6);
+        backup.addView(button("Pilih file cadangan", false, this::chooseBackup));
+        card(page, backup);
+        settingsCategories(page);
+
+        if (data.inAccount()) return;
+        LinearLayout local = panel();
+        lineItem(local, "Data contoh", "Simpan perubahan di Android ini. Gunakan data contoh selama beta.", null, moss);
+        space(local, 10);
+        local.addView(button("Pulihkan data contoh", false, () -> new AlertDialog.Builder(this)
+            .setTitle("Pulihkan data contoh?")
+            .setMessage("Perubahan dalam beta di perangkat ini akan dihapus.")
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Pulihkan", (dialog, choice) -> {
+                if (data.reset()) {
+                    period = data.period();
+                    avatarBitmap = Pictures.avatar(data.photo());
+                    query = "";
+                    filter = 0;
+                    render();
+                } else notice("Data tidak dapat dipulihkan.");
+            }).show()));
+        card(page, local);
+    }
+
+    private void settingSwitch(LinearLayout box, String title, String detail, boolean checked, Runnable action) {
+        LinearLayout controls = row();
+        LinearLayout copy = column();
+        copy.addView(text(title, 14, ink, true));
+        space(copy, 4);
+        copy.addView(text(detail, 12, muted, false));
+        weighted(controls, copy);
+        android.widget.Switch toggle = new android.widget.Switch(this);
+        toggle.setChecked(checked);
+        toggle.setMinimumHeight(dp(48));
+        toggle.setContentDescription(title);
+        toggle.setOnClickListener(view -> { toggle.setChecked(checked); action.run(); });
+        controls.addView(toggle);
+        box.addView(controls);
+    }
+
+    private void manageAccount(boolean delete) {
+        if (!data.inAccount() || webBusy) { notice("Tunggu proses akun selesai."); return; }
+        JSONObject snapshot = accountResponse;
+        webBusy = true;
+        webRequests.execute(() -> {
+            try {
+                boolean hasPassword = web.security(snapshot).getBoolean("hasPassword");
+                runOnUiThread(() -> {
+                    if (isDestroyed() || isFinishing()) return;
+                    webBusy = false;
+                    if (accountResponse != snapshot) return;
+                    if (delete) deleteAccountForm(snapshot, hasPassword);
+                    else if (hasPassword) passwordForm(snapshot);
+                    else notice("Akun ini menggunakan Google untuk masuk.");
+                });
+            } catch (Exception failure) {
+                runOnUiThread(() -> {
+                    if (isDestroyed() || isFinishing()) return;
+                    webBusy = false;
+                    notice("Pengaturan keamanan belum dapat dimuat. Coba lagi.");
+                });
+            }
+        });
+    }
+
+    private void passwordForm(JSONObject snapshot) {
+        Form form = new Form();
+        int passwordInput = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD;
+        EditText current = form.field("Kata sandi saat ini", "", passwordInput);
+        EditText next = form.field("Kata sandi baru", "", passwordInput);
+        EditText confirmation = form.field("Ulangi kata sandi baru", "", passwordInput);
+        form.show("Ubah kata sandi", "Simpan kata sandi", () -> {
+            if (webBusy || accountResponse != snapshot) return false;
+            String currentValue = current.getText().toString();
+            String nextValue = next.getText().toString();
+            if (!validPassword(currentValue, 1)) { current.setError("Isi kata sandi akun saat ini."); return false; }
+            if (!validPassword(nextValue, 8)) { next.setError("Gunakan minimal 8 karakter dan maksimal 72 byte."); return false; }
+            if (!nextValue.equals(confirmation.getText().toString())) { confirmation.setError("Kata sandi baru belum sama."); return false; }
+            form.enableSubmit(false);
+            requestAccount(() -> web.changePassword(snapshot, currentValue, nextValue), false, form,
+                () -> notice("Kata sandi diperbarui."));
+            return false;
+        });
+    }
+
+    private boolean validPassword(String value, int minimum) {
+        return value.length() >= minimum && value.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 72;
+    }
+
+    private void deleteAccountForm(JSONObject snapshot, boolean hasPassword) {
+        Form form = new Form();
+        form.fields.addView(text("Data keuangan dan akun FinTrack Web akan dihapus permanen. Unduh backup jika perlu.", 14, negative, true));
+        EditText password = hasPassword ? form.field("Kata sandi saat ini", "",
+            InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD) : null;
+        EditText confirmation = form.field("Ketik HAPUS untuk mengonfirmasi", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        form.show("Hapus akun permanen?", "Hapus akun", () -> {
+            if (webBusy || accountResponse != snapshot) return false;
+            if (!"HAPUS".equals(value(confirmation))) { confirmation.setError("Ketik HAPUS."); return false; }
+            String secret = password == null ? null : password.getText().toString();
+            if (secret != null && !validPassword(secret, 1)) { password.setError("Isi kata sandi akun saat ini."); return false; }
+            webBusy = true;
+            form.enableSubmit(false);
+            webRequests.execute(() -> {
+                try {
+                    web.deleteAccount(snapshot, secret);
+                    runOnUiThread(() -> {
+                        if (isDestroyed() || isFinishing()) return;
+                        webBusy = false;
+                        form.dialog.dismiss();
+                        closeAccountView();
+                        notice("Akun FinTrack Web telah dihapus.");
+                    });
+                } catch (Exception error) {
+                    runOnUiThread(() -> {
+                        if (isDestroyed() || isFinishing()) return;
+                        webBusy = false;
+                        form.enableSubmit(true);
+                        notice(error instanceof WebAccount.RequestError ? error.getMessage() : "Akun belum bisa dihapus. Coba lagi.");
+                    });
+                }
+            });
+            return false;
+        });
+    }
+
+    private void settingsCategories(LinearLayout page) {
+        LinearLayout panel = panel();
+        lineItem(panel, "Kategori", "Kategori khusus untuk pencatatan Anda", null, moss);
+        List<String> values = categories();
+        for (int i = 0; i < values.size(); i += 2) {
+            LinearLayout pair = row();
+            for (int j = i; j < Math.min(i + 2, values.size()); j++) {
+                String category = values.get(j);
+                TextView tag = text("●  " + category, 12, categoryColor(category), true);
+                tag.setPadding(dp(4), dp(6), dp(5), dp(6));
+                weighted(pair, tag);
+            }
+            panel.addView(pair);
+        }
+        EditText custom = edit("Nama kategori", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        custom.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(40)});
+        panel.addView(custom);
+        space(panel, 7);
+        panel.addView(button("Tambah kategori", false, () -> {
+            if (!required(custom)) return;
+            String name = value(custom);
+            for (String category : categories()) {
+                if (category.equalsIgnoreCase(name)) { custom.setError("Kategori sudah ada."); return; }
+            }
+            String month = new SimpleDateFormat("yyyy-MM", Locale.ROOT).format(new Date());
+            new AlertDialog.Builder(this).setTitle("Tambah kategori?")
+                .setMessage("Seperti di web, kategori baru dibuat bersama anggaran Rp 1.000.000 untuk bulan ini. Batasnya bisa diubah di tab Anggaran.")
+                .setNegativeButton("Batal", null).setPositiveButton("Tambah", (dialog, which) ->
+                    changeRecord("budgets", UUID.randomUUID().toString(), record("category", name, "limit", 1_000_000, "period", month))).show();
+        }));
+        card(page, panel);
+    }
+
+    private void chooseBackup() {
+        if (webBusy) { notice("Tunggu proses yang sedang berjalan."); return; }
+        Intent choose = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+        try { startActivityForResult(choose, OPEN_BACKUP); }
+        catch (android.content.ActivityNotFoundException missing) { notice("Pemilih file belum tersedia."); }
+    }
+
+    private void saveBackup(FinanceBackup restore) {
+        if (webBusy) { notice("Tunggu proses yang sedang berjalan."); return; }
+        try {
+            JSONObject context = accountResponse;
+            JSONObject snapshot = context == null ? data.localSnapshot() : context.getJSONObject("data");
+            byte[] payload = FinanceBackup.create(snapshot, data.dark());
+            pendingBackup = new BackupExport(payload, restore, context);
+            String date = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date());
+            String prefix = restore == null ? "fintrack-backup-" : "fintrack-backup-sebelum-restore-";
+            Intent target = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("application/json").putExtra(Intent.EXTRA_TITLE, prefix + date + ".json");
+            startActivityForResult(target, SAVE_BACKUP);
+        } catch (IOException | org.json.JSONException | android.content.ActivityNotFoundException failure) {
+            pendingBackup = null;
+            notice("Cadangan tidak bisa dibuat.");
+        }
+    }
+
+    private void inspectBackup(android.net.Uri uri) {
+        if (webBusy) return;
+        JSONObject context = accountResponse;
+        webBusy = true;
+        webRequests.execute(() -> {
+            try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+                FinanceBackup backup = FinanceBackup.read(input);
+                runOnUiThread(() -> {
+                    if (isDestroyed() || isFinishing()) return;
+                    webBusy = false;
+                    if (context != accountResponse) return;
+                    if (backup.localOnly && context != null) {
+                        notice("Cadangan ini hanya dapat dipulihkan dalam mode lokal Android.");
+                        return;
+                    }
+                    String counts = backup.data.optJSONArray("wallets").length() + " dompet · "
+                        + backup.data.optJSONArray("entries").length() + " transaksi · "
+                        + backup.data.optJSONArray("budgets").length() + " anggaran · "
+                        + backup.data.optJSONArray("recurring").length() + " jadwal";
+                    new AlertDialog.Builder(this).setTitle("Pulihkan cadangan?")
+                        .setMessage(counts + "\nData keuangan " + (data.inAccount() ? "akun web" : "lokal")
+                            + " akan diganti. Simpan salinan data saat ini sebelum melanjutkan.")
+                        .setNegativeButton("Batal", null)
+                        .setPositiveButton("Simpan cadangan & pulihkan", (dialog, which) -> saveBackup(backup)).show();
+                });
+            } catch (IOException | org.json.JSONException | SecurityException failure) {
+                runOnUiThread(() -> {
+                    if (isDestroyed() || isFinishing()) return;
+                    webBusy = false;
+                    notice("File backup tidak valid atau melebihi 10 MB.");
+                });
+            }
+        });
+    }
+
+    private void writeBackup(android.net.Uri uri, BackupExport pending) {
+        if (webBusy || pending.account != accountResponse) return;
+        webBusy = true;
+        webRequests.execute(() -> {
+            try (java.io.OutputStream output = getContentResolver().openOutputStream(uri)) {
+                if (output == null) throw new IOException("Lokasi tidak tersedia");
+                output.write(pending.payload);
+            } catch (IOException | SecurityException failure) {
+                runOnUiThread(() -> {
+                    if (isDestroyed() || isFinishing()) return;
+                    webBusy = false;
+                    notice("Cadangan tidak bisa disimpan. Data belum dipulihkan.");
+                });
+                return;
+            }
+            runOnUiThread(() -> {
+                if (isDestroyed() || isFinishing()) return;
+                webBusy = false;
+                if (pending.restore == null) { notice("Cadangan tersimpan."); return; }
+                if (pending.account != accountResponse) { notice("Akun berubah. Pilih ulang file backup."); return; }
+                if (pending.account != null) {
+                    requestAccount(() -> web.restore(pending.account, pending.restore.data), false, null,
+                        () -> { data.setting("dark", pending.restore.dark); notice("Cadangan dipulihkan."); });
+                    return;
+                }
+                try {
+                    if (saved(data.restore(pending.restore))) notice("Cadangan dipulihkan.");
+                } catch (org.json.JSONException failure) { notice("Data tidak dapat dipulihkan."); }
+            });
+        });
+    }
+
+    private void loginDialog() {
+        if (webBusy) { notice("Permintaan akun sedang berjalan."); return; }
+        Form form = new Form();
+        EditText email = form.field("Email", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        EditText password = form.field("Kata sandi", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        form.show("Masuk ke FinTrack Web", "Masuk", () -> startLogin(email, password));
+    }
+
+    private boolean startLogin(EditText email, EditText password) {
+        if (webBusy) { notice("Permintaan akun sedang berjalan."); return false; }
+        String address = value(email);
+        String secret = password.getText().toString();
+        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(address).matches() || address.length() > 255) {
+            email.setError("Masukkan email yang valid.");
+            return false;
+        }
+        if (secret.isEmpty() || secret.length() > 128) {
+            password.setError("Masukkan kata sandi akun web.");
+            return false;
+        }
+        password.getText().clear();
+        android.view.inputmethod.InputMethodManager keyboard =
+            (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (keyboard != null) keyboard.hideSoftInputFromWindow(password.getWindowToken(), 0);
+        requestAccount(() -> {
+            try { return web.login(address, secret); }
+            catch (WebAccount.RequestError error) {
+                if (error.status == 401) runOnUiThread(() -> {
+                    if (password.isAttachedToWindow()) {
+                        password.setError("Email atau kata sandi salah.");
+                        if (motionEnabled) Motion.shake(password, dp(1));
+                    }
+                });
+                throw error;
+            }
+        }, true);
+        return true;
+    }
+
+    private interface AccountRequest { JSONObject run() throws Exception; }
+
+    private void requestAccount(AccountRequest request, boolean login) {
+        requestAccount(request, login, null);
+    }
+
+    private void requestAccount(AccountRequest request, boolean login, Form form) {
+        requestAccount(request, login, form, null);
+    }
+
+    private void requestAccount(AccountRequest request, boolean login, Form form, Runnable onSuccess) {
+        requestAccount(request, login, form, onSuccess, null);
+    }
+
+    private void requestAccount(AccountRequest request, boolean login, Form form, Runnable onSuccess, Runnable onFailure) {
+        if (webBusy) { notice("Permintaan akun sedang berjalan."); return; }
+        webBusy = true;
+        notice(login ? "Sedang masuk…" : "Memuat data akun…");
+        webRequests.execute(() -> {
+            try {
+                JSONObject response = request.run();
+                runOnUiThread(() -> {
+                    if (isDestroyed() || isFinishing()) return;
+                    webBusy = false;
+                    try {
+                        data.showAccount(response);
+                        accountResponse = response;
+                        avatarBitmap = Pictures.avatar(response.getJSONObject("user").optString("image"));
+                        entered = true;
+                        if (login) {
+                            period = new SimpleDateFormat("yyyy-MM", Locale.ROOT).format(new Date());
+                            query = walletFilter = categoryFilter = fromDate = toDate = "";
+                            filter = 0;
+                        }
+                        enterPage = true;
+                        if (login) {
+                            tabHistory.clear();
+                            renderedScroll = null;
+                            tab = 0;
+                        }
+                        if (form != null) form.dialog.dismiss();
+                        if (onSuccess != null) onSuccess.run();
+                        render();
+                    } catch (org.json.JSONException invalid) {
+                        if (onFailure != null) onFailure.run();
+                        if (form != null) form.enableSubmit(true);
+                        notice("Format data akun belum didukung.");
+                    }
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> {
+                    if (isDestroyed() || isFinishing()) return;
+                    webBusy = false;
+                    if (onFailure != null) onFailure.run();
+                    if (form != null) form.enableSubmit(true);
+                    if (!login && error instanceof WebAccount.RequestError && ((WebAccount.RequestError) error).status == 401) {
+                        if (form != null) form.dialog.dismiss();
+                        closeAccountView();
+                        notice("Sesi berakhir. Masuk kembali untuk melihat data akun.");
+                    } else if (!login && error instanceof WebAccount.RequestError && ((WebAccount.RequestError) error).status == 409) {
+                        notice("Data akun berubah. Muat ulang lewat Pengaturan, lalu coba lagi.");
+                        render();
+                    } else notice(error instanceof IOException && error.getMessage() != null && error.getMessage().startsWith("Dompet masih")
+                        ? error.getMessage() : error instanceof WebAccount.RequestError ? error.getMessage()
+                        : "Tidak dapat memuat akun. Periksa koneksi lalu coba lagi.");
+                });
+            }
+        });
+    }
+
+    private void refreshWeb() { requestAccount(web::refresh, false); }
+
+    private void closeAccountView() {
+        closeSearch(false);
+        tabHistory.clear();
+        glassDock = null;
+        previousDock = -1;
+        accountResponse = null;
+        entered = false;
+        renderedScroll = null;
+        renderedTab = -1;
+        data.closeAccount();
+        avatarBitmap = Pictures.avatar(data.photo());
+        period = data.period();
+        query = walletFilter = categoryFilter = fromDate = toDate = "";
+        filter = 0;
+        scheduleFilter = 0;
+        reportPeriod = null;
+        showWelcome();
+    }
+
+    private void logoutWeb() {
+        if (webBusy) { notice("Tunggu proses akun selesai."); return; }
+        webBusy = true;
+        closeAccountView();
+        webRequests.execute(() -> {
+            boolean complete;
+            try { web.logout(); complete = true; }
+            catch (Exception error) { complete = false; }
+            final boolean serverClosed = complete;
+            runOnUiThread(() -> {
+                if (isDestroyed() || isFinishing()) return;
+                webBusy = false;
+                notice(serverClosed ? "Sudah keluar dari akun." : "Sesi APK ditutup. Server belum merespons.");
+            });
+        });
+    }
+
+    private View avatar(int size) {
+        FrameLayout frame = new FrameLayout(this);
+        clickable(frame, pale, size / 2, false, () -> open(7));
+        frame.setClipToOutline(true);
+        frame.setContentDescription("Foto profil dan pengaturan");
+        if (avatarBitmap != null) {
+            ImageView image = new ImageView(this);
+            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            image.setImageBitmap(avatarBitmap);
+            frame.addView(image, new FrameLayout.LayoutParams(-1, -1));
+        } else {
+            String name = data.name().trim();
+            TextView initials = text(name.isEmpty() ? "F" : name.substring(0, name.offsetByCodePoints(0, 1)).toUpperCase(ID),
+                size > 42 ? 22 : 15, moss, true);
+            initials.setGravity(Gravity.CENTER);
+            frame.addView(initials, new FrameLayout.LayoutParams(-1, -1));
+        }
+        return frame;
+    }
+
+    private void choosePhoto() {
+        if (webBusy) return;
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        picker.addCategory(Intent.CATEGORY_OPENABLE);
+        picker.setType("image/*");
+        try { startActivityForResult(picker, PICK_AVATAR); }
+        catch (android.content.ActivityNotFoundException missing) { notice("Pemilih foto tidak tersedia."); }
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent picked) {
+        super.onActivityResult(request, result, picked);
+        if (request == SAVE_BACKUP) {
+            BackupExport pending = pendingBackup;
+            pendingBackup = null;
+            if (result == RESULT_OK && picked != null && picked.getData() != null && pending != null) writeBackup(picked.getData(), pending);
+            return;
+        }
+        if (request == OPEN_BACKUP) {
+            if (result == RESULT_OK && picked != null && picked.getData() != null) inspectBackup(picked.getData());
+            return;
+        }
+        if (request == SAVE_REPORT) {
+            List<Object[]> rows = exportRows;
+            exportRows = null;
+            if (result == RESULT_OK && picked != null && picked.getData() != null && rows != null) {
+                writeReportFile(picked.getData(), rows, exportingExcel);
+            }
+            return;
+        }
+        if (request != PICK_AVATAR || result != RESULT_OK || picked == null || picked.getData() == null || webBusy) return;
+        JSONObject snapshot = accountResponse;
+        android.net.Uri uri = picked.getData();
+        if (data.inAccount()) requestAccount(() -> web.changePhoto(snapshot, Pictures.profilePhoto(getContentResolver(), uri)), false);
+        else {
+            webBusy = true;
+            webRequests.execute(() -> {
+                String photo;
+                try { photo = Pictures.profilePhoto(getContentResolver(), uri); }
+                catch (IOException | SecurityException invalid) { photo = null; }
+                String resultPhoto = photo;
+                runOnUiThread(() -> {
+                    if (isDestroyed() || isFinishing()) return;
+                    webBusy = false;
+                    if (resultPhoto == null) { notice("Foto belum bisa dibaca."); return; }
+                    if (data.setting("photo", resultPhoto)) {
+                        avatarBitmap = Pictures.avatar(resultPhoto);
+                        render();
+                    } else notice("Foto belum bisa disimpan.");
+                });
+            });
+        }
+    }
+
+    private void removePhoto() {
+        if (webBusy) return;
+        if (data.inAccount()) {
+            JSONObject snapshot = accountResponse;
+            requestAccount(() -> web.changePhoto(snapshot, null), false);
+        } else if (data.setting("photo", "")) {
+            avatarBitmap = null;
+            render();
+        } else notice("Foto belum bisa dihapus.");
+    }
+
+    private void saveWebTransaction(JSONObject entry, Form form) {
+        if (webBusy) { notice("Permintaan akun sedang berjalan."); return; }
+        JSONObject snapshot = accountResponse;
+        if (!data.inAccount() || snapshot == null) { notice("Masuk kembali untuk menyimpan transaksi."); return; }
+        webBusy = true;
+        form.enableSubmit(false);
+        notice("Menyimpan transaksi…");
+        webRequests.execute(() -> {
+            try {
+                JSONObject result;
+                boolean saved = true;
+                try { result = web.addTransaction(snapshot, entry); }
+                catch (WebAccount.RequestError conflict) {
+                    if (conflict.status != 409) throw conflict;
+                    result = web.refresh();
+                    if (!snapshot.getJSONObject("user").getString("id").equals(result.getJSONObject("user").getString("id"))) {
+                        throw new WebAccount.RequestError(412);
+                    }
+                    saved = false;
+                    org.json.JSONArray entries = result.getJSONObject("data").getJSONArray("entries");
+                    for (int index = 0; index < entries.length(); index++) {
+                        if (entry.getString("id").equals(entries.getJSONObject(index).optString("id"))) { saved = true; break; }
+                    }
+                }
+                JSONObject latest = result;
+                boolean accepted = saved;
+                runOnUiThread(() -> {
+                    if (isDestroyed() || isFinishing()) return;
+                    webBusy = false;
+                    try {
+                        data.showAccount(latest);
+                        accountResponse = latest;
+                        if (accepted) {
+                            period = entry.optString("date").substring(0, 7);
+                            form.dialog.dismiss();
+                            notice("Transaksi tersimpan ke akun web.");
+                        } else {
+                            form.enableSubmit(true);
+                            notice("Data terbaru dimuat. Periksa isian lalu tekan Simpan lagi.");
+                        }
+                        render();
+                    } catch (org.json.JSONException invalid) { notice("Format data akun belum didukung."); }
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> {
+                    if (isDestroyed() || isFinishing()) return;
+                    webBusy = false;
+                    form.enableSubmit(true);
+                    if (error instanceof WebAccount.RequestError) {
+                        int status = ((WebAccount.RequestError) error).status;
+                        if (status == 401 || status == 412) { form.dialog.dismiss(); closeAccountView(); }
+                        notice(status == 400 ? "Periksa nominal dan pilihan dompet sebelum menyimpan." : error.getMessage());
+                    } else notice("Status belum pasti. Coba Simpan lagi untuk memeriksa transaksi ini.");
+                });
+            }
+        });
+    }
+
+    private EditText edit(String hint, String initial, int inputType) {
+        EditText field = new EditText(this);
+        field.setHint(hint);
+        field.setText(initial);
+        field.setSingleLine(true);
+        field.setInputType(inputType);
+        field.setTypeface(bodyFont);
+        field.setFontFeatureSettings("'kern' 1, 'tnum' 1");
+        field.setTextColor(ink);
+        field.setHintTextColor(muted);
+        field.setTextSize(16);
+        field.setMinHeight(dp(48));
+        field.setPadding(dp(12), dp(10), dp(12), dp(10));
+        field.setBackground(shape(surface, 10, true));
+        return field;
+    }
+
+    private interface DateSelected { void accept(String date); }
+
+    private void pickDate(String initial, DateSelected selected) {
+        Calendar value = Calendar.getInstance();
+        if (validDate(initial)) value.set(Integer.parseInt(initial.substring(0, 4)),
+            Integer.parseInt(initial.substring(5, 7)) - 1, Integer.parseInt(initial.substring(8)));
+        new DatePickerDialog(this, (picker, year, month, day) -> selected.accept(
+            String.format(Locale.ROOT, "%04d-%02d-%02d", year, month + 1, day)),
+            value.get(Calendar.YEAR), value.get(Calendar.MONTH), value.get(Calendar.DAY_OF_MONTH)).show();
+    }
+
+    private String displayDate(String date) {
+        return date.length() == 10 ? date.substring(8) + "/" + date.substring(5, 7) + "/" + date.substring(0, 4) : date;
+    }
+
+    private List<String> categories() {
+        Set<String> values = new LinkedHashSet<>(java.util.Arrays.asList("Makanan & Minuman", "Transportasi", "Belanja",
+            "Tagihan & Utilitas", "Hiburan", "Kesehatan", "Pendidikan", "Gaji", "Bonus", "Usaha", "Investasi", "Lainnya"));
+        for (String collection : new String[]{"entries", "budgets", "recurring"}) {
+            for (JSONObject item : data.rows(collection)) if (!item.optString("category").isEmpty()) values.add(item.optString("category"));
+        }
+        return new ArrayList<>(values);
+    }
+
+    private boolean validDate(String value) {
+        if (!value.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) return false;
+        SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
+        format.setLenient(false);
+        ParsePosition index = new ParsePosition(0);
+        return format.parse(value, index) != null && index.getIndex() == value.length();
+    }
+
+    private String defaultDate() {
+        String today = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date());
+        return today.startsWith(period + "-") ? today : period + "-01";
+    }
+
+    private final class Form {
+        private AlertDialog dialog;
+        private TextView sheetSubmit;
+        final LinearLayout fields = column();
+
+        Form() {
+            fields.setPadding(dp(22), dp(12), dp(22), dp(2));
+        }
+
+        void label(String caption) {
+            TextView label = text(caption, 13, rgb("#375534"), true);
+            fields.addView(label);
+        }
+
+        EditText field(String caption, String initial, int type) {
+            space(fields, 8);
+            label(caption);
+            EditText input = edit("", initial, type);
+            input.setContentDescription(caption);
+            fields.addView(input, new LinearLayout.LayoutParams(-1, -2));
+            return input;
+        }
+
+        Spinner choices(String caption, String[] values) {
+            space(fields, 8);
+            label(caption);
+            Spinner spinner = new Spinner(MainActivity.this);
+            spinner.setContentDescription(caption);
+            spinner.setMinimumHeight(dp(48));
+            ArrayAdapter<String> adapter = new ArrayAdapter<>(MainActivity.this,
+                android.R.layout.simple_spinner_item, values);
+            adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            spinner.setAdapter(adapter);
+            fields.addView(spinner, new LinearLayout.LayoutParams(-1, -2));
+            return spinner;
+        }
+
+        void enableSubmit(boolean enabled) {
+            View control = sheetSubmit == null ? dialog.getButton(AlertDialog.BUTTON_POSITIVE) : sheetSubmit;
+            if (control != null) control.setEnabled(enabled);
+        }
+
+        void showSheet(String title, Save save) {
+            LinearLayout sheet = column();
+            sheet.setPadding(dp(18), dp(17), dp(18), dp(12));
+            sheet.setBackground(shape(surface, 16, true));
+            LinearLayout header = row();
+            LinearLayout summary = column();
+            summary.addView(text("DATA BARU", 11, moss, true));
+            TextView headline = text(title, 23, ink, true);
+            headline.setTypeface(headingFont);
+            summary.addView(headline);
+            weighted(header, summary);
+            TextView close = button("×", false, () -> dialog.dismiss());
+            close.setContentDescription("Tutup formulir transaksi");
+            header.addView(close);
+            sheet.addView(header);
+            divider(sheet);
+            ScrollView scroll = new ScrollView(MainActivity.this);
+            scroll.setFillViewport(false);
+            scroll.addView(fields, new ScrollView.LayoutParams(-1, -2));
+            sheet.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+            space(sheet, 8);
+            sheetSubmit = button("Simpan transaksi", true, () -> { if (save.run()) dialog.dismiss(); });
+            sheet.addView(sheetSubmit);
+            dialog = new AlertDialog.Builder(MainActivity.this).setView(sheet).create();
+            dialog.show();
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+                dialog.getWindow().setLayout(-1, -1);
+                dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+                    | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            }
+            fields.setFocusableInTouchMode(true);
+            fields.requestFocus();
+            if (motionEnabled) Motion.enter(sheet, dp(8), 0);
+        }
+
+        void show(String title, Save action) { show(title, "Simpan", action); }
+
+        void show(String title, String submit, Save action) {
+            ScrollView scroll = new ScrollView(MainActivity.this);
+            scroll.addView(fields, new ScrollView.LayoutParams(-1, -2));
+            dialog = new AlertDialog.Builder(MainActivity.this).setTitle(title).setView(scroll)
+                .setNegativeButton("Batal", null).setPositiveButton(submit, null).create();
+            dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                if (action.run()) dialog.dismiss();
+            }));
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+                    | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            }
+            dialog.show();
+        }
+    }
+
+    private interface Save { boolean run(); }
+    private String value(EditText field) { return field.getText().toString().trim(); }
+
+    private boolean required(EditText field) {
+        if (!value(field).isEmpty() && value(field).length() <= 80) return true;
+        field.setError("Isi dengan 1–80 karakter.");
+        return false;
+    }
+
+    private long amount(EditText field, boolean zeroAllowed) {
+        try {
+            long number = Long.parseLong(value(field));
+            if (number >= (zeroAllowed ? 0 : 1) && number <= 1_000_000_000_000L) return number;
+        } catch (NumberFormatException error) {
+            // A missing or out-of-range number is handled by the field error below.
+        }
+        field.setError(zeroAllowed ? "Isi saldo 0–1 triliun." : "Isi nominal 1–1 triliun.");
+        return -1;
+    }
+
+    private String[] names(List<JSONObject> wallets) {
+        String[] names = new String[wallets.size()];
+        for (int i = 0; i < names.length; i++) names[i] = wallets.get(i).optString("name");
+        return names;
+    }
+
+    private void editEntry(JSONObject savingsWallet) { editEntry(savingsWallet, null); }
+
+    private int walletIndex(List<JSONObject> wallets, String id) {
+        for (int i = 0; i < wallets.size(); i++) if (id.equals(wallets.get(i).optString("id"))) return i;
+        return 0;
+    }
+
+    private void editEntry(JSONObject savingsWallet, JSONObject current) {
+        boolean account = data.inAccount();
+        if (webBusy && account) { notice("Permintaan akun sedang berjalan."); return; }
+        List<JSONObject> wallets = data.rows("wallets");
+        for (int i = wallets.size() - 1; i >= 0; i--) {
+            JSONObject candidate = wallets.get(i);
+            boolean original = current != null && (candidate.optString("id").equals(current.optString("walletId"))
+                || candidate.optString("id").equals(current.optString("targetWalletId")));
+            if ("savings".equals(candidate.optString("type")) || (candidate.optBoolean("archived") && !original)
+                || (savingsWallet != null && "credit".equals(candidate.optString("type")))) wallets.remove(i);
+        }
+        if (wallets.isEmpty()) {
+            notice("Tambahkan dompet sumber terlebih dahulu.");
+            return;
+        }
+        Form form = new Form();
+        final int[] kind = {current == null ? 1 : Math.max(0, java.util.Arrays.asList(TYPES).indexOf(current.optString("type")))};
+        final Runnable[] refreshType = {() -> {}};
+        if (savingsWallet == null) {
+            LinearLayout selector = row();
+            selector.setBackground(shape(pale, 12, false));
+            int[] order = {1, 0, 2};
+            for (int item : order) weighted(selector, button(TYPE_LABELS[item], false, () -> {
+                kind[0] = item;
+                refreshType[0].run();
+            }));
+            form.fields.addView(selector);
+        }
+        EditText title = form.field("Judul transaksi", current != null ? current.optString("title") : savingsWallet == null ? "" : "Setoran " + savingsWallet.optString("name"),
+            InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        title.setHint("Contoh: Belanja makan siang");
+        EditText amount = form.field("Nominal", current == null ? "" : current.optString("amount"), InputType.TYPE_CLASS_NUMBER);
+        amount.setHint("Rp   0");
+        Spinner from = form.choices("Dompet asal", names(wallets));
+        int destinationStart = form.fields.getChildCount();
+        Spinner to = savingsWallet == null ? form.choices("Dompet tujuan", names(wallets)) : null;
+        int destinationEnd = form.fields.getChildCount();
+        List<String> categories = categories();
+        Spinner category = form.choices("Kategori", categories.toArray(new String[0]));
+        category.setSelection(Math.max(0, categories.indexOf(current != null ? current.optString("category") : savingsWallet != null ? "Investasi" : "Makanan & Minuman")));
+        if (current != null && to != null) {
+            from.setSelection(walletIndex(wallets, current.optString("walletId")));
+            to.setSelection(walletIndex(wallets, current.optString("targetWalletId")));
+        }
+        if (to != null) {
+            LinearLayout selector = (LinearLayout) form.fields.getChildAt(0);
+            refreshType[0] = () -> {
+                for (int index = destinationStart; index < destinationEnd; index++) {
+                    form.fields.getChildAt(index).setVisibility(kind[0] == 2 ? View.VISIBLE : View.GONE);
+                }
+                int[] order = {1, 0, 2};
+                for (int index = 0; index < order.length; index++) {
+                    TextView segment = (TextView) selector.getChildAt(index);
+                    boolean selected = order[index] == kind[0];
+                    segment.setSelected(selected);
+                    segment.setTextColor(selected && kind[0] == 1 ? negative : moss);
+                    segment.setBackground(shape(selected ? surface : pale, 10, false));
+                }
+            };
+            refreshType[0].run();
+        }
+        String[] dayChoice = {current == null ? defaultDate() : current.optString("date")};
+        form.label("Tanggal");
+        TextView date = button(displayDate(dayChoice[0]), false, () -> {});
+        date.setGravity(Gravity.CENTER_VERTICAL);
+        date.setOnClickListener(view -> pickDate(dayChoice[0], chosen -> {
+            dayChoice[0] = chosen;
+            date.setText(displayDate(chosen));
+        }));
+        form.fields.addView(date);
+        EditText note = form.field("Catatan (opsional)", current == null ? "" : current.optString("note"), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        note.setSingleLine(false);
+        note.setMinLines(2);
+        note.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(500)});
+        note.setHint("Tambahkan detail transaksi…");
+        String transactionId = UUID.randomUUID().toString();
+        form.showSheet(current != null ? "Ubah transaksi" : savingsWallet == null ? "Catat Transaksi Baru" : "Setor dana", () -> {
+            if (!required(title)) return false;
+            long value = amount(amount, false);
+            if (value < 0) return false;
+            String day = dayChoice[0];
+            String categoryName = categories.get(category.getSelectedItemPosition());
+            String type = savingsWallet != null ? "transfer" : TYPES[kind[0]];
+            JSONObject source = wallets.get(from.getSelectedItemPosition());
+            String sourceId = source.optString("id");
+            String destinationId = "";
+            if (type.equals("transfer")) {
+                JSONObject destination = savingsWallet == null ? wallets.get(to.getSelectedItemPosition()) : savingsWallet;
+                destinationId = destination.optString("id");
+                if (destinationId.equals(sourceId)) {
+                    notice("Pilih dompet tujuan yang berbeda.");
+                    return false;
+                }
+                if (value > data.balance(source, current == null ? "" : current.optString("id"))) {
+                    amount.setError("Saldo dompet sumber tidak cukup.");
+                    return false;
+                }
+            }
+            if (account) {
+                try {
+                    JSONObject entry = new JSONObject().put("id", transactionId).put("title", value(title))
+                        .put("type", type).put("amount", value).put("walletId", sourceId)
+                        .put("category", categoryName).put("date", day).put("note", value(note));
+                    if (type.equals("transfer")) entry.put("targetWalletId", destinationId);
+                    saveWebTransaction(entry, form);
+                } catch (org.json.JSONException invalid) { notice("Transaksi belum bisa disiapkan."); }
+                return false;
+            }
+            Object[] fields = {"title", value(title), "type", type, "amount", value,
+                "walletId", sourceId, "targetWalletId", destinationId, "category", categoryName, "date", day, "note", value(note)};
+            boolean added = current == null ? data.add("entries", fields)
+                : data.changeEntry(current.optString("id"), false, fields);
+            if (added) period = day.substring(0, 7);
+            return saved(added);
+        });
+    }
+
+    private String[] dateField(Form form, String label, String initial) {
+        String[] selected = {initial};
+        form.label(label);
+        TextView control = button(longDate(initial), false, () -> {});
+        control.setOnClickListener(view -> pickDate(selected[0], date -> { selected[0] = date; control.setText(longDate(date)); }));
+        form.fields.addView(control);
+        return selected;
+    }
+
+    private void editBudget(JSONObject current) {
+        Form form = new Form();
+        EditText name = form.field("Nama anggaran (opsional)", current == null ? "" : current.optString("title"),
+            InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        List<String> categories = categories();
+        if (current != null && !categories.contains(current.optString("category"))) categories.add(current.optString("category"));
+        Spinner category = form.choices("Kategori", categories.toArray(new String[0]));
+        if (current != null) category.setSelection(categories.indexOf(current.optString("category")));
+        EditText limit = form.field("Batas rupiah", current == null ? "" : current.optString("limit"), InputType.TYPE_CLASS_NUMBER);
+        Spinner mode = form.choices("Periode", new String[]{"Berulang setiap bulan", "Satu bulan kalender", "Rentang tanggal"});
+        String[] range = data.monthRange(current == null ? period : current.optString("period", period));
+        if (current != null) mode.setSelection(current.optInt("repeatEveryDays") > 0 ? 0 : current.has("startDate") ? 2 : 1);
+        String[] start = dateField(form, "Tanggal mulai", current == null ? range[0] : current.optString("startDate", range[0]));
+        int endStart = form.fields.getChildCount();
+        String[] end = dateField(form, "Tanggal akhir", current == null ? range[1] : current.optString("endDate", range[1]));
+        mode.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int index, long id) {
+                for (int child = endStart; child < form.fields.getChildCount(); child++) {
+                    form.fields.getChildAt(child).setVisibility(index == 2 ? View.VISIBLE : View.GONE);
+                }
+            }
+        });
+        String id = recordId(current);
+        form.show(current == null ? "Atur Anggaran" : "Ubah Anggaran", () -> {
+            long budget = amount(limit, false);
+            if (budget < 0 || (!value(name).isEmpty() && !required(name))) return false;
+            int selectedMode = mode.getSelectedItemPosition();
+            boolean repeating = selectedMode == 0;
+            if (selectedMode == 2 && (start[0].compareTo(end[0]) > 0 || ReportRange.days(start[0], end[0]) > 366)) {
+                notice("Rentang anggaran harus 1 hingga 366 hari.");
+                return false;
+            }
+            String month = start[0].substring(0, 7);
+            String[] dates = selectedMode == 2 ? new String[]{start[0], end[0]} : data.monthRange(month);
+            String selectedCategory = category.getSelectedItem().toString();
+            if (data.conflictingBudget(id, selectedCategory, dates, repeating, period)) {
+                notice("Kategori ini sudah punya anggaran pada periode yang bertumpuk.");
+                return false;
+            }
+            return changeRecord("budgets", id, record("title", value(name).isEmpty() ? null : value(name),
+                "category", selectedCategory, "limit", budget, "period", selectedMode == 1 ? month : null,
+                "startDate", selectedMode == 1 ? null : dates[0], "endDate", selectedMode == 2 ? dates[1] : null,
+                "repeatEveryDays", repeating ? 30 : null), form);
+        });
+    }
+
+    private void editWallet(JSONObject current) {
+        Form form = new Form();
+        EditText name = form.field("Nama dompet", current == null ? "" : current.optString("name"),
+            InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        Spinner kind = current == null ? form.choices("Jenis dompet", new String[]{"Bank", "Tunai", "Dompet digital", "Kartu kredit"}) : null;
+        EditText opening = form.field("Saldo awal", current == null ? "0" : current.optString("openingBalance", "0"), InputType.TYPE_CLASS_NUMBER);
+        String id = recordId(current);
+        String selectedColor = current == null ? null : current.optString("color");
+        boolean customColor = selectedColor != null && selectedColor.matches("#[0-9a-fA-F]{6}");
+        String[] palette = new String[COLOR_LABELS.length + 1];
+        palette[0] = customColor ? "Warna saat ini (" + selectedColor + ")" : "Otomatis";
+        System.arraycopy(COLOR_LABELS, 0, palette, 1, COLOR_LABELS.length);
+        Spinner chosenColor = form.choices("Warna dompet", palette);
+        form.show(current == null ? "Tambah Dompet" : "Ubah Dompet", () -> {
+            if (!required(name)) return false;
+            long balance = amount(opening, true);
+            if (balance < 0) return false;
+            String type = current == null ? new String[]{"bank", "cash", "ewallet", "credit"}[kind.getSelectedItemPosition()]
+                : current.optString("type");
+            int selected = chosenColor.getSelectedItemPosition();
+            String color = selected > 0 ? WALLET_COLORS[selected - 1] : customColor ? selectedColor : walletDefaultColor(type, id);
+            JSONObject fields = current == null ? record("name", value(name), "openingBalance", balance, "type", type, "color", color)
+                : record("name", value(name), "openingBalance", balance, "color", color);
+            return changeRecord("wallets", id, fields, form);
+        });
+    }
+
+    private void editRecurring(JSONObject current) {
+        List<JSONObject> wallets = new ArrayList<>();
+        String original = current == null ? "" : current.optString("walletId");
+        for (JSONObject wallet : data.rows("wallets")) {
+            if (!"savings".equals(wallet.optString("type")) && (!wallet.optBoolean("archived") || original.equals(wallet.optString("id")))) wallets.add(wallet);
+        }
+        if (wallets.isEmpty()) { notice("Tambahkan dompet aktif terlebih dahulu."); return; }
+        Form form = new Form();
+        EditText title = form.field("Nama jadwal", current == null ? "" : current.optString("title"),
+            InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        Spinner kind = form.choices("Jenis transaksi", new String[]{TYPE_LABELS[0], TYPE_LABELS[1]});
+        kind.setSelection(current != null && "income".equals(current.optString("type")) ? 0 : 1);
+        Spinner from = form.choices("Dompet", names(wallets));
+        from.setSelection(walletIndex(wallets, original));
+        List<String> categories = categories();
+        if (current != null && !categories.contains(current.optString("category"))) categories.add(current.optString("category"));
+        Spinner category = form.choices("Kategori", categories.toArray(new String[0]));
+        category.setSelection(Math.max(0, categories.indexOf(current == null ? "Tagihan & Utilitas" : current.optString("category"))));
+        EditText nominal = form.field("Jumlah rupiah", current == null ? "" : current.optString("amount"), InputType.TYPE_CLASS_NUMBER);
+        Spinner frequency = form.choices("Frekuensi", FREQUENCY_LABELS);
+        frequency.setSelection(java.util.Arrays.asList(FREQUENCY_LABELS).indexOf(frequencyLabel(current == null ? "monthly" : current.optString("frequency"))));
+        String[] date = dateField(form, "Tanggal berikutnya", current == null ? defaultDate() : current.optString("nextDate"));
+        String id = recordId(current);
+        form.show(current == null ? "Buat Jadwal" : "Ubah Jadwal", () -> {
+            if (!required(title)) return false;
+            long value = amount(nominal, false);
+            if (value < 0) return false;
+            int anchor = current != null && date[0].equals(current.optString("nextDate")) ? current.optInt("anchorDay") : 0;
+            return changeRecord("recurring", id, record("title", value(title), "type", TYPES[kind.getSelectedItemPosition()],
+                "amount", value, "walletId", wallets.get(from.getSelectedItemPosition()).optString("id"),
+                "category", category.getSelectedItem().toString(), "frequency", FREQUENCIES[frequency.getSelectedItemPosition()],
+                "nextDate", date[0], "anchorDay", anchor > 0 ? anchor : Integer.parseInt(date[0].substring(8)),
+                "active", current == null || current.optBoolean("active")), form);
+        });
+    }
+    private final class Glyph extends View {
+        final String name;
+        final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        Glyph(String name) {
+            super(MainActivity.this);
+            this.name = name;
+            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            paintIcon(canvas, getWidth(), getHeight());
+        }
+
+        private void lines(Canvas canvas, float... coordinates) {
+            for (int i = 0; i < coordinates.length - 2; i += 2) {
+                canvas.drawLine(coordinates[i], coordinates[i + 1], coordinates[i + 2], coordinates[i + 3], brush);
+            }
+        }
+
+        private void rounded(Canvas canvas, int left, int top, int right, int bottom, int radius) {
+            canvas.drawRoundRect(left, top, right, bottom, radius, radius, brush);
+        }
+
+        void paintIcon(Canvas canvas, float width, float height) {
+            canvas.save();
+            canvas.scale(width / 24f, height / 24f);
+            brush.setColor(moss);
+            brush.setStyle(Paint.Style.STROKE);
+            brush.setStrokeCap(Paint.Cap.ROUND);
+            brush.setStrokeJoin(Paint.Join.ROUND);
+            brush.setStrokeWidth(1.65f);
+            switch (name) {
+                case "dashboard":
+                    rounded(canvas, 4, 4, 10, 10, 1);
+                    rounded(canvas, 14, 4, 20, 10, 1);
+                    rounded(canvas, 4, 14, 10, 20, 1);
+                    rounded(canvas, 14, 14, 20, 20, 1);
+                    break;
+                case "transactions":
+                    lines(canvas, 4, 8, 20, 8, 16, 4);
+                    lines(canvas, 20, 8, 16, 12);
+                    lines(canvas, 20, 16, 4, 16, 8, 12);
+                    lines(canvas, 4, 16, 8, 20);
+                    break;
+                case "budget":
+                    lines(canvas, 4, 3, 4, 20, 21, 20);
+                    lines(canvas, 8, 16, 8, 11);
+                    lines(canvas, 13, 16, 13, 6);
+                    lines(canvas, 18, 16, 18, 9);
+                    break;
+                case "savings":
+                    rounded(canvas, 3, 8, 19, 18, 5);
+                    lines(canvas, 7, 8, 8, 4, 12, 7);
+                    lines(canvas, 7, 18, 7, 21, 5, 21);
+                    lines(canvas, 16, 18, 16, 21, 14, 21);
+                    lines(canvas, 19, 12, 22, 12, 22, 15, 19, 15);
+                    lines(canvas, 8, 11, 11, 11);
+                    break;
+                case "wallet":
+                    rounded(canvas, 3, 6, 20, 19, 3);
+                    rounded(canvas, 13, 11, 21, 16, 2);
+                    canvas.drawPoint(16, 13.5f, brush);
+                    break;
+                case "search":
+                    canvas.drawCircle(10.5f, 10.5f, 6, brush);
+                    lines(canvas, 15, 15, 21, 21);
+                    break;
+                case "calendar":
+                    rounded(canvas, 4, 6, 20, 20, 3);
+                    lines(canvas, 4, 10, 20, 10);
+                    lines(canvas, 8, 4, 8, 8);
+                    lines(canvas, 16, 4, 16, 8);
+                    canvas.drawPoint(9, 14, brush);
+                    canvas.drawPoint(13, 14, brush);
+                    break;
+                case "moon":
+                    canvas.drawArc(4, 4, 20, 20, 20, 259, false, brush);
+                    canvas.drawArc(10, 1, 24, 15, 104, 145, false, brush);
+                    break;
+                case "sun":
+                    canvas.drawCircle(12, 12, 4, brush);
+                    for (int i = 0; i < 8; i++) {
+                        canvas.drawLine(12, 3, 12, 5, brush);
+                        canvas.rotate(45, 12, 12);
+                    }
+                    break;
+                case "down":
+                    lines(canvas, 17, 7, 7, 17, 7, 9);
+                    lines(canvas, 7, 17, 15, 17);
+                    break;
+                case "up":
+                    lines(canvas, 7, 17, 17, 7, 17, 15);
+                    lines(canvas, 17, 7, 9, 7);
+                    break;
+                default:
+                    canvas.drawPoint(5, 12, brush);
+                    canvas.drawPoint(12, 12, brush);
+                    canvas.drawPoint(19, 12, brush);
+            }
+            canvas.restore();
+        }
+    }
+}

@@ -1,0 +1,322 @@
+{
+  "name": "Budi",
+  "wallets": [
+    {
+      "id": "bca",
+      "name": "Bank BCA Utama",
+      "type": "bank",
+      "openingBalance": 31000000,
+      "color": "#0f172a"
+    },
+    {
+      "id": "gopay",
+      "name": "GoPay & QRIS",
+      "type": "ewallet",
+      "openingBalance": 2300000,
+      "color": "#3b82f6"
+    },
+    {
+      "id": "cash",
+      "name": "Tunai",
+      "type": "cash",
+      "openingBalance": 1900000,
+      "color": "#f59e0b"
+    },
+    {
+      "id": "savings",
+      "name": "Tabungan",
+      "type": "bank",
+      "openingBalance": 13200000,
+      "color": "#10b981"
+    },
+    {
+      "id": "demo-emergency",
+      "name": "Dana darurat",
+      "type": "savings",
+      "openingBalance": 6500000,
+      "goal": 15000000,
+      "color": "#375534"
+    },
+    {
+      "id": "demo-trip",
+      "name": "Dana liburan",
+      "type": "savings",
+      "openingBalance": 2300000,
+      "goal": 8000000,
+      "color": "#6B9071"
+    }
+  ],
+  "entries": [
+    {
+      "type": "income",
+      "amount": 14500000,
+      "walletId": "bca",
+      "category": "Gaji",
+      "title": "Gaji Bulanan",
+      "date": "2026-12-01",
+      "id": "sample-0"
+    },
+    {
+      "type": "expense",
+      "amount": 1400000,
+      "walletId": "bca",
+      "category": "Makanan & Minuman",
+      "title": "Belanja makan & kopi",
+      "date": "2026-12-03",
+      "id": "sample-1"
+    },
+    {
+      "type": "expense",
+      "amount": 1650000,
+      "walletId": "bca",
+      "category": "Tagihan & Utilitas",
+      "title": "Listrik & internet",
+      "date": "2026-12-05",
+      "id": "sample-2"
+    },
+    {
+      "type": "expense",
+      "amount": 1100000,
+      "walletId": "gopay",
+      "category": "Belanja",
+      "title": "Belanja bulanan",
+      "date": "2026-12-07",
+      "id": "sample-3"
+    },
+    {
+      "type": "expense",
+      "amount": 650000,
+      "walletId": "gopay",
+      "category": "Transportasi",
+      "title": "Transportasi & bensin",
+      "date": "2026-12-09",
+      "id": "sample-4"
+    },
+    {
+      "type": "expense",
+      "amount": 450000,
+      "walletId": "bca",
+      "category": "Hiburan",
+      "title": "Hiburan akhir pekan",
+      "date": "2026-12-10",
+      "id": "sample-5"
+    },
+    {
+      "type": "expense",
+      "amount": 820000,
+      "walletId": "bca",
+      "category": "Kesehatan",
+      "title": "Apotek dan pemeriksaan",
+      "date": "2026-12-11",
+      "id": "sample-6"
+    },
+    {
+      "type": "expense",
+      "amount": 750000,
+      "walletId": "cash",
+      "category": "Pendidikan",
+      "title": "Buku dan kursus",
+      "date": "2026-12-12",
+      "id": "sample-7"
+    },
+    {
+      "type": "transfer",
+      "amount": 500000,
+      "walletId": "bca",
+      "targetWalletId": "gopay",
+      "category": "Lainnya",
+      "title": "Top up GoPay",
+      "date": "2026-12-13",
+      "id": "sample-8"
+    },
+    {
+      "type": "expense",
+      "amount": 45000,
+      "walletId": "gopay",
+      "category": "Makanan & Minuman",
+      "title": "Kopi Kenangan",
+      "date": "2026-12-12",
+      "id": "sample-9"
+    },
+    {
+      "type": "income",
+      "amount": 12400000,
+      "walletId": "bca",
+      "category": "Gaji",
+      "title": "Gaji Bulanan",
+      "date": "2026-07-01",
+      "id": "sample-10"
+    },
+    {
+      "type": "expense",
+      "amount": 5700000,
+      "walletId": "bca",
+      "category": "Lainnya",
+      "title": "Pengeluaran bulanan",
+      "date": "2026-07-15",
+      "id": "sample-11"
+    },
+    {
+      "type": "income",
+      "amount": 12820000,
+      "walletId": "bca",
+      "category": "Gaji",
+      "title": "Gaji Bulanan",
+      "date": "2026-08-01",
+      "id": "sample-12"
+    },
+    {
+      "type": "expense",
+      "amount": 5870000,
+      "walletId": "bca",
+      "category": "Lainnya",
+      "title": "Pengeluaran bulanan",
+      "date": "2026-08-15",
+      "id": "sample-13"
+    },
+    {
+      "type": "income",
+      "amount": 13240000,
+      "walletId": "bca",
+      "category": "Gaji",
+      "title": "Gaji Bulanan",
+      "date": "2026-09-01",
+      "id": "sample-14"
+    },
+    {
+      "type": "expense",
+      "amount": 6040000,
+      "walletId": "bca",
+      "category": "Lainnya",
+      "title": "Pengeluaran bulanan",
+      "date": "2026-09-15",
+      "id": "sample-15"
+    },
+    {
+      "type": "income",
+      "amount": 13660000,
+      "walletId": "bca",
+      "category": "Gaji",
+      "title": "Gaji Bulanan",
+      "date": "2026-10-01",
+      "id": "sample-16"
+    },
+    {
+      "type": "expense",
+      "amount": 6210000,
+      "walletId": "bca",
+      "category": "Lainnya",
+      "title": "Pengeluaran bulanan",
+      "date": "2026-10-15",
+      "id": "sample-17"
+    },
+    {
+      "type": "income",
+      "amount": 14080000,
+      "walletId": "bca",
+      "category": "Gaji",
+      "title": "Gaji Bulanan",
+      "date": "2026-11-01",
+      "id": "sample-18"
+    },
+    {
+      "type": "expense",
+      "amount": 6380000,
+      "walletId": "bca",
+      "category": "Lainnya",
+      "title": "Pengeluaran bulanan",
+      "date": "2026-11-15",
+      "id": "sample-19"
+    },
+    {
+      "id": "demo-beta-transfer",
+      "title": "Setoran dana darurat",
+      "date": "2026-12-12",
+      "type": "transfer",
+      "category": "Simpanan",
+      "amount": 1000000,
+      "walletId": "bca",
+      "targetWalletId": "demo-emergency"
+    }
+  ],
+  "budgets": [
+    {
+      "id": "food",
+      "category": "Makanan & Minuman",
+      "limit": 1500000,
+      "period": "2026-12"
+    },
+    {
+      "id": "transport",
+      "category": "Transportasi",
+      "limit": 1000000,
+      "period": "2026-12"
+    },
+    {
+      "id": "utilities",
+      "category": "Tagihan & Utilitas",
+      "limit": 1800000,
+      "period": "2026-12"
+    },
+    {
+      "id": "shopping",
+      "category": "Belanja",
+      "limit": 2000000,
+      "period": "2026-12"
+    },
+    {
+      "id": "entertainment",
+      "category": "Hiburan",
+      "limit": 1200000,
+      "period": "2026-12"
+    },
+    {
+      "id": "health",
+      "category": "Kesehatan",
+      "limit": 1500000,
+      "period": "2026-12"
+    },
+    {
+      "id": "education",
+      "category": "Pendidikan",
+      "limit": 1000000,
+      "period": "2026-12"
+    }
+  ],
+  "recurring": [
+    {
+      "id": "salary",
+      "title": "Gaji Bulanan",
+      "type": "income",
+      "amount": 14500000,
+      "walletId": "bca",
+      "category": "Gaji",
+      "frequency": "monthly",
+      "nextDate": "2027-01-01",
+      "active": true
+    },
+    {
+      "id": "internet",
+      "title": "Internet rumah",
+      "type": "expense",
+      "amount": 450000,
+      "walletId": "bca",
+      "category": "Tagihan & Utilitas",
+      "frequency": "monthly",
+      "nextDate": "2026-12-20",
+      "active": true
+    },
+    {
+      "id": "spotify",
+      "title": "Spotify Premium",
+      "type": "expense",
+      "amount": 55000,
+      "walletId": "gopay",
+      "category": "Hiburan",
+      "frequency": "monthly",
+      "nextDate": "2026-12-24",
+      "active": true
+    }
+  ],
+  "period": "2026-12"
+}

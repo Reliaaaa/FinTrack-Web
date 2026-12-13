@@ -1,0 +1,34 @@
+# FinTrack Native Beta
+
+Prototipe FinTrack Android dengan UI native yang mengikuti [dasbor web](../../docs/dashboard-desktop.png). Mode lokal memakai [data contoh](shared/demo.json).
+
+| Halaman | Alur beta |
+| --- | --- |
+| Dasbor | Ringkasan kekayaan bersih, pemasukan, pengeluaran, sisa anggaran, dan saldo |
+| Transaksi | Filter, ekspor CSV, catat transaksi, serta ubah dan hapus transaksi lokal di Android |
+| Anggaran | Lihat ringkasan dan kelola anggaran bulanan atau periode khusus di Android |
+| Investasi | Pantau simpanan rupiah, target emas, estimasi harga pasar, dan riwayat gram di bagian bawah tab Investasi Android |
+| Dompet & Akun | Lihat saldo gabungan dan atur warna, arsip, serta dompet yang belum dipakai di Android |
+| Tagihan Berulang | Lihat jadwal berikutnya, saring, kelola jadwal, dan tambahkan ke kalender Android |
+| Laporan | Pilih periode, lihat grafik arus kas, lalu simpan CSV, Excel, atau PDF di Android |
+| Pengaturan | Ganti tema, kelola profil dan keamanan akun, ekspor transaksi, serta cadangkan dan pulihkan data Android |
+
+Mode lokal menyimpan data di perangkat dan berjalan offline. APK Android juga bisa masuk dengan email dan kata sandi FinTrack Web melalui **Pengaturan → Masuk dengan akun web**. Layar awal menawarkan login atau mode lokal. Setelah masuk, Android dapat membaca data akun, menambah transaksi baru, dan mengubah nama dan foto profil. Data lokal dan akun terpisah. Perubahan transaksi memakai versi snapshot yang sama dengan FinTrack Web agar perangkat tidak saling menimpa. Sesi disimpan dalam memori aplikasi. Android dapat bertukar backup dengan FinTrack Web untuk data yang memenuhi format web. Cadangan simpanan lokal lama yang membawa saldo awal hanya dapat dipulihkan di mode lokal Android.
+
+Android dapat menyimpan ringkasan periode beserta transaksi sebagai PDF dan menampilkan estimasi rupiah dari harga pasar emas FinTrack. Setoran emas dicatat dalam gram dan boleh menyertakan dompet sumber untuk melihat persentase kontribusi. Saldo dompet sumber tetap sama. Pencatatan gram di mode lokal berjalan tanpa koneksi.
+
+Login Google, sinkronisasi perubahan offline, pengubahan transaksi akun yang sudah tersimpan dan pemrosesan jadwal otomatis dalam mode lokal berada di luar cakupan beta ini.
+
+Android memakai [Geist](https://github.com/vercel/geist-font) berlisensi SIL OFL, dengan angka tabular untuk nominal. Navigasi bawah menciut saat digulir. Geser kiri untuk membuka tab utama berikutnya dan geser kanan untuk membuka tab utama di sebelah kiri. Tahan ikon tab untuk membuka pintasan. Tombol cari membuka panel di atas halaman aktif. Animasi mengikuti pengaturan gerak Android. Opsi **Animasi angka minimal** di Pengaturan menghilangkan efek acak pada nominal.
+
+## Build Android
+
+Gunakan JDK 17 atau yang lebih baru, Android SDK Platform 35, dan Build-Tools 35.0.0. Atur `ANDROID_SDK_ROOT`, lalu jalankan dari root repositori:
+
+```bash
+bash apps/native-beta/build-android.sh
+```
+
+Pasang `apps/native-beta/build/android/FinTrack-Native-Beta-Android.apk` di Android 6 atau lebih baru. APK ini memakai tanda tangan uji dan ID `app.fintrack.nativebeta`, sehingga bisa dipasang berdampingan dengan FinTrack reguler.
+
+Lihat [panduan animasi Android](../../docs/android-animation.md).

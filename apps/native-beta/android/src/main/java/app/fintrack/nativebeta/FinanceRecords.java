@@ -1,0 +1,54 @@
+package app.fintrack.nativebeta;
+
+import java.io.IOException;
+import java.util.Iterator;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+final class FinanceRecords {
+    private FinanceRecords() {}
+
+    static void change(JSONObject snapshot, String collection, String id, JSONObject fields) throws IOException, JSONException {
+        JSONArray rows = snapshot.getJSONArray(collection);
+        for (int index = 0; index < rows.length(); index++) {
+            JSONObject row = rows.getJSONObject(index);
+            if (!id.equals(row.optString("id"))) continue;
+            if (fields == null) {
+                if ("wallets".equals(collection) && walletIsUsed(snapshot, id)) {
+                    throw new IOException("Dompet masih digunakan. Arsipkan agar riwayat tetap tersimpan.");
+                }
+                rows.remove(index);
+            } else {
+                apply(row, fields);
+            }
+            return;
+        }
+        if (fields != null) {
+            JSONObject row = new JSONObject().put("id", id);
+            apply(row, fields);
+            rows.put(row);
+        }
+    }
+
+    private static void apply(JSONObject row, JSONObject fields) throws JSONException {
+        Iterator<String> keys = fields.keys();
+        while (keys.hasNext()) {
+            String key = keys.next();
+            if (fields.isNull(key)) row.remove(key);
+            else row.put(key, fields.get(key));
+        }
+    }
+
+    private static boolean walletIsUsed(JSONObject snapshot, String id) throws JSONException {
+        for (String collection : new String[]{"entries", "recurring", "wallets"}) {
+            JSONArray rows = snapshot.getJSONArray(collection);
+            for (int index = 0; index < rows.length(); index++) {
+                JSONObject row = rows.getJSONObject(index);
+                if (id.equals(row.optString("walletId")) || id.equals(row.optString("targetWalletId"))
+                    || id.equals(row.optString("goldSourceWalletId")) || id.equals(row.optString("preferredWalletId"))) return true;
+            }
+        }
+        return false;
+    }
+}

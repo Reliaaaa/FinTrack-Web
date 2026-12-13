@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type InputHTMLAttributes } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 import { MotionButton } from './MotionButton';
 
 const shake = [0, -10, 10, -6, 6, -3, 0].map(x => ({ transform: `translateX(${x}px)` }));
@@ -20,8 +21,9 @@ export function PasswordField({ label, invalid, ...input }: Omit<InputHTMLAttrib
         <input {...input} aria-invalid={invalid || undefined} id={id} type={visible ? 'text' : 'password'} spellCheck={false} autoCapitalize="none" />
         <MotionButton type="button" className="password-toggle" aria-controls={id}
           aria-label={visible ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'}
+          aria-pressed={visible}
           onClick={() => setVisible(value => !value)}>
-          {visible ? 'Sembunyikan' : 'Lihat'}
+          {visible ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
         </MotionButton>
       </div>
     </div>

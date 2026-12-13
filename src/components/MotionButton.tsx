@@ -1,4 +1,4 @@
-import { Children, type ButtonHTMLAttributes, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { Children, type ButtonHTMLAttributes, type CSSProperties, type Ref, type PointerEvent as ReactPointerEvent } from 'react';
 
 // Letter roll adapted from AnimatedLabel in Reliaaaa/LandingPageReliaaaa (114b76f).
 export function RollingLabel({ children: text }: { children: string }) {
@@ -22,7 +22,7 @@ export function RollingLabel({ children: text }: { children: string }) {
   );
 }
 
-export function MotionButton({ children, className, onPointerDown, onKeyDown, onClick, ...props }: ButtonHTMLAttributes<HTMLButtonElement>) {
+export function MotionButton({ children, className, onPointerDown, onKeyDown, onClick, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { ref?: Ref<HTMLButtonElement> }) {
   const captureOrigin = (event: ReactPointerEvent<HTMLButtonElement>) => {
     const bounds = event.currentTarget.getBoundingClientRect();
     event.currentTarget.style.setProperty('--motion-origin-x', `${event.clientX - bounds.left}px`);

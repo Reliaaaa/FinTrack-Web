@@ -90,7 +90,57 @@ Konten aplikasi berada di tengah dengan lebar sekitar 70% pada desktop, hingga b
 | Desktop | Delapan menu dan tombol **Tambah** untuk mencatat transaksi. |
 | Ponsel dan tablet hingga 800 px | Dasbor, Transaksi, Anggaran, Investasi, dan Dompet. Buka **Lainnya** untuk Tagihan Berulang, Laporan, Pengaturan, dan panduan. Tombol tambah mengambang di atas dock. |
 
-[Buka dasbor terbaru tanpa akun](https://fintrack-web671.vercel.app/?mode=lokal)
+Interaksi memakai animasi ease-out singkat, sekitar 200–300 ms. Tombol mengecil ke skala 0,96 saat ditekan lalu kembali dengan efek pegas. Daftar tampil bertahap dan menu terbuka dari sisi tombol pemicunya. Angka memakai tabular agar lebar digit konsisten sejak tampilan awal. Preferensi **Kurangi Gerakan** mengikuti pengaturan perangkat.
+
+Formulir kata sandi memakai ikon mata untuk menampilkan atau menyembunyikan isinya. Ikon tetap memiliki label yang dapat dibaca pembaca layar.
+
+### Pratinjau dasbor utama
+
+Tangkapan layar dari FinTrack produksi dalam mode lokal dengan data contoh.
+
+<p align="center">
+  <a href="docs/dashboard-desktop.png"><img src="docs/dashboard-desktop.png" alt="Dasbor desktop dengan ringkasan saldo, transaksi terbaru, grafik arus kas, dan dock navigasi" width="68%"></a>
+  <a href="docs/dashboard-mobile.png"><img src="docs/dashboard-mobile.png" alt="Dasbor ponsel dengan ringkasan saldo dalam dua kolom dan dock navigasi di bawah" width="24%"></a>
+</p>
+
+[Buka dasbor utama tanpa akun](https://fintrack-web671.vercel.app/?mode=lokal)
+
+### Galeri halaman
+
+Klik gambar untuk membukanya dalam ukuran penuh. Semua tangkapan layar memakai data contoh.
+
+<table>
+<tr>
+<td width="50%" valign="top">
+  <strong>Transaksi</strong><br>
+  <a href="docs/screenshots/transactions.webp"><img src="docs/screenshots/transactions.webp" alt="Riwayat transaksi dengan pencarian, filter, dan tabel"></a>
+</td>
+<td width="50%" valign="top">
+  <strong>Anggaran</strong><br>
+  <a href="docs/screenshots/budgets.webp"><img src="docs/screenshots/budgets.webp" alt="Ringkasan pemakaian dan kartu anggaran per kategori"></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+  <strong>Dompet &amp; Akun</strong><br>
+  <a href="docs/screenshots/wallets.webp"><img src="docs/screenshots/wallets.webp" alt="Saldo rekening bank, e-wallet, dan uang tunai"></a>
+</td>
+<td width="50%" valign="top">
+  <strong>Investasi</strong><br>
+  <a href="docs/screenshots/investments.webp"><img src="docs/screenshots/investments.webp" alt="Target simpanan dan riwayat setoran"></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+  <strong>Tagihan Berulang</strong><br>
+  <a href="docs/screenshots/recurring.webp"><img src="docs/screenshots/recurring.webp" alt="Ringkasan dan daftar jadwal berulang"></a>
+</td>
+<td width="50%" valign="top">
+  <strong>Laporan Keuangan</strong><br>
+  <a href="docs/screenshots/reports.webp"><img src="docs/screenshots/reports.webp" alt="Filter periode, ekspor, dan grafik arus kas"></a>
+</td>
+</tr>
+</table>
 
 ### Galeri halaman
 
@@ -143,6 +193,8 @@ Klik gambar untuk membukanya dalam ukuran penuh. Semua tangkapan layar memakai d
 > Data mode lokal hilang jika kamu membersihkan data browser. Unduh backup JSON dari **Pengaturan** sebelum berganti perangkat. Ekspor CSV hanya berisi transaksi.
 
 > [!NOTE]
+> Setelah mendaftar, masuk melalui formulir login. Jika verifikasi email diaktifkan oleh pengelola, buka tautan yang dikirim ke alamat email sebelum masuk. Respons pendaftaran dibuat seragam untuk menjaga privasi alamat email yang sudah terdaftar.
+>
 > Pemulihan kata sandi lewat email belum tersedia.
 
 **3 langkah pertama:**
@@ -210,8 +262,13 @@ Buka [localhost:3000](http://localhost:3000). Aplikasi berjalan dengan penyimpan
 | `APP_URL` | URL publik kanonis untuk Better Auth dan Google OAuth (wajib untuk mode akun, HTTPS di Vercel) |
 | `BETTER_AUTH_SECRET` | Kunci privat Better Auth, minimal 32 karakter (wajib untuk mode akun). Buat dengan `openssl rand -base64 32`. |
 | `BETTER_AUTH_API_KEY` | Kunci server opsional untuk verifikasi kepemilikan Better Auth Dash. Tambahkan ke environment Production di Vercel, deploy ulang, lalu verifikasi menggunakan `APP_URL/api/auth`. |
+| `FINTRACK_VERIFY_EMAIL` | Set `true` untuk mewajibkan verifikasi email saat login dengan kata sandi. Default nonaktif. |
+| `FINTRACK_FROM_EMAIL` | Alamat pengirim terverifikasi untuk email verifikasi, wajib jika `FINTRACK_VERIFY_EMAIL=true` |
+| `RESEND_API_KEY` | Kunci server Resend untuk pengiriman email, wajib jika verifikasi email diaktifkan |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Login Google (opsional) |
 | `GOLDPRICE_API_KEY` | Secret server untuk mengambil harga spot emas dari Goldprice (opsional; dibutuhkan untuk harga live) |
+
+Atur `APP_URL` dan `BETTER_AUTH_SECRET` pada setiap environment Vercel yang menjalankan mode akun. Untuk Preview, gunakan secret tersendiri dan URL HTTPS kanonis sesuai branch `feature` atau `dev`. Variabel Production tidak otomatis tersedia di Preview. Deploy ulang setelah mengubah konfigurasi.
 
 - **Google OAuth:** daftarkan callback `APP_URL/api/v1/auth/google/callback`. Akun kata sandi yang sudah ada tidak otomatis tertaut ke Google.
 
@@ -239,7 +296,21 @@ Punya saran, menemukan bug, atau ingin menyumbang kode? [Cek issue yang sudah ad
 
 ### Alur rilis untuk pengelola
 
-Commit dan push ke branch permanen `feature`. Setelah pemeriksaan lulus, gabungkan lewat pull request `feature` → `dev`, lalu `dev` → `main` untuk rilis produksi. [Panduan branch dan rilis](docs/08-devops.md#branch-dan-gate-rilis)
+Perubahan mengalir satu arah. Jangan push langsung ke `dev`, `main`, `windowsapp`, atau `androidapp`.
+
+```mermaid
+flowchart LR
+    F[feature] --> D[dev] --> M[main]
+    M --> W[windowsapp]
+    M --> A[androidapp]
+```
+
+1. Commit dan push ke `feature`. Workflow **Client build** berjalan otomatis.
+2. Setelah semua job lulus, buka pull request `feature` → `dev` dan merge dengan merge commit.
+3. Tunggu Client build di `dev` lulus, lalu buka pull request `dev` → `main`. Merge ini merilis ke produksi.
+4. Sinkronkan `main` ke `windowsapp` dan `androidapp` lewat pull request `main` → `windowsapp` dan `main` → `androidapp`. Workflow **Native branch flow** menolak sumber selain `main`.
+
+Jangan merge saat CI merah. [Panduan branch dan rilis](docs/08-devops.md#branch-dan-gate-rilis)
 
 ## 📚 Dokumentasi
 
@@ -266,3 +337,7 @@ Dibuat oleh [**Reliaaaa**](https://github.com/Reliaaaa)
 ⭐ Beri bintang jika FinTrack membantu kamu.
 
 </div>
+
+## Android Native Beta
+
+[Lihat panduan build APK](apps/native-beta/README.md) dan [dokumentasi animasi Android](docs/android-animation.md).

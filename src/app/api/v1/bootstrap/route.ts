@@ -1,3 +1,4 @@
+import { inlineProfilePhoto } from '@/lib/profile-photo';
 import { NextResponse } from 'next/server';
 import { configured } from '@/server/db';
 import { readFinanceData, currentUser } from '@/server/auth';
@@ -13,6 +14,6 @@ export async function GET() {
     const user = await currentUser();
     if (!user) return NextResponse.json({ configured: true, authOptions, error: 'Masuk untuk melanjutkan' }, { status: 401, headers: noStore });
     const result = await readFinanceData(user);
-    return NextResponse.json({ configured: true, authOptions, user: { id: user.id, name: user.name, email: user.email }, data: result?.data, version: result?.version }, { headers: noStore });
+    return NextResponse.json({ configured: true, authOptions, user: { id: user.id, name: user.name, email: user.email, image: inlineProfilePhoto(user.image) }, data: result?.data, version: result?.version }, { headers: noStore });
   } catch { return NextResponse.json({ configured: true, error: 'Basis data tidak tersedia' }, { status: 503, headers: noStore }); }
 }

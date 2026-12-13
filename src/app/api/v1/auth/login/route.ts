@@ -24,6 +24,9 @@ export async function POST(request: NextRequest) {
     )).rows[0]?.password;
     const before = await credential();
     const result = await auth.api.signInEmail({ headers: request.headers, body: { email, password: parsed.data.password }, asResponse: true });
+    if (result.status === 403 && (await result.clone().json()).code === 'EMAIL_NOT_VERIFIED') {
+      return failure('Periksa email Anda untuk memverifikasi alamat sebelum masuk.', 403);
+    }
     if (!result.ok) return result.status === 401 || result.status === 400 ? failure('Email atau kata sandi salah', 401) : failure('Tidak dapat masuk', 500);
 
     // Reject the new session if the credential changed while signing in.

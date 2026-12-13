@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { BrandMark } from './BrandMark';
 import { Activity, ArrowDownLeft, ArrowDownRight, ArrowLeftRight, ArrowRight, ArrowUpRight, Banknote, BarChart3, Bell, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, CreditCard, Download, FileText, Filter, LayoutDashboard, Moon, Plus, Power, PiggyBank, Repeat2, Search, Settings, ShieldCheck, Smartphone, Sun, Target, Trash2, TrendingUp, Wallet as WalletIcon, X, type LucideIcon } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Budget, BUDGET_MONTH_MIN, BUDGET_MONTH_MAX, MONTHLY_BUDGET_REPEAT_MARKER, budgetsOverlap, categoryColors, digitalWalletBalances, Entry, EntryType, expenseCategories, FinanceData, goldHoldingGrams, incomeCategories, investmentMovement, InvestmentMovement, monthKey, budgetsForMonth, addDays, budgetRange, budgetSpent, countDays, monthRange, newFinanceData, Recurring, seedData, Wallet, walletBalance, walletMarketValue, isBudgetMonth } from '@/lib/finance';
@@ -453,7 +454,7 @@ export default function FinanceApp({ startOnLogin = false, native }: { startOnLo
   };
   if (!ready) return <div className="loading-screen" role="status" aria-label="Menyiapkan FinTrack">
     <div className="boot-skeleton" aria-hidden="true">
-      <div className="boot-skeleton-brand"><span className="logo-mark"><TrendingUp size={20} /></span><strong>FinTrack</strong><span>Menyiapkan data…</span></div>
+      <div className="boot-skeleton-brand"><BrandMark /><strong>FinTrack</strong><span>Menyiapkan data…</span></div>
       <div className="boot-skeleton-kpis">{Array.from({ length: 4 }, (_, index) => <div className="boot-skeleton-card" key={index}><i /><b /><span /></div>)}</div>
       <div className="boot-skeleton-panels"><div className="boot-skeleton-card boot-skeleton-chart"><i /><b /><span /><span /><span /></div><div className="boot-skeleton-card boot-skeleton-side"><i /><b /><span /><span /></div></div>
       <div className="boot-skeleton-panels"><div className="boot-skeleton-card boot-skeleton-side"><i /><b /><span /><span /></div><div className="boot-skeleton-card boot-skeleton-chart"><i /><b /><span /><span /><span /></div></div>
@@ -472,7 +473,7 @@ export default function FinanceApp({ startOnLogin = false, native }: { startOnLo
   {checkingSession && <div className="loading-screen" role="status">Memeriksa sesi akun…</div>}
   <div className="app-shell" style={checkingSession ? { display: 'none' } : undefined}>
     <div className="main-column">
-      <header className="topbar"><div className="topbar-left"><MotionButton className="topbar-brand" onClick={() => setTab('dashboard')} aria-label="FinTrack, buka dasbor"><span className="logo-mark"><TrendingUp size={20} strokeWidth={2.4} aria-hidden="true" /></span>FinTrack</MotionButton><span className="topbar-divider" aria-hidden="true" /><span className="topbar-title">{nav.find(n => n.id === tab)?.label}</span>{saving && <span className="status-pill blue" role="status">Menyimpan…</span>}</div><div className="topbar-actions"><MonthPicker period={period} onChange={setPeriod} /><MotionButton className="icon-button" aria-label={dark ? 'Aktifkan tema terang' : 'Aktifkan tema gelap'} onClick={() => setDark(!dark)}>{dark ? <Sun size={19} /> : <Moon size={19} />}</MotionButton><MotionButton className="icon-button notification" aria-label="Lihat anggaran" onClick={() => setTab('budgets')}><Bell size={19} />{budgetsForMonth(data, period).some(({ budget, range }) => budgetSpent(data, budget, range) >= budget.limit * .8) && <i />}</MotionButton><a className="icon-button topbar-help" href="https://github.com/Reliaaaa/FinTrack-Web#readme" target="_blank" rel="noreferrer" aria-label="Lihat panduan"><CircleHelp size={19} aria-hidden="true" /></a><MotionButton className="avatar header-avatar" type="button" onClick={() => setTab('settings')} aria-label="Buka pengaturan">{data.name.charAt(0).toUpperCase()}</MotionButton>{serverMode && <MotionButton type="button" className="button header-logout" aria-label="Keluar" onClick={() => setConfirmLogout(true)}><Power size={18} aria-hidden="true" /> Keluar</MotionButton>}</div></header>
+      <header className="topbar"><div className="topbar-left"><MotionButton className="topbar-brand" onClick={() => setTab('dashboard')} aria-label="FinTrack, buka dasbor"><BrandMark />FinTrack</MotionButton><span className="topbar-divider" aria-hidden="true" /><span className="topbar-title">{nav.find(n => n.id === tab)?.label}</span>{saving && <span className="status-pill blue" role="status">Menyimpan…</span>}</div><div className="topbar-actions"><MonthPicker period={period} onChange={setPeriod} /><MotionButton className="icon-button" aria-label={dark ? 'Aktifkan tema terang' : 'Aktifkan tema gelap'} onClick={() => setDark(!dark)}>{dark ? <Sun size={19} /> : <Moon size={19} />}</MotionButton><MotionButton className="icon-button notification" aria-label="Lihat anggaran" onClick={() => setTab('budgets')}><Bell size={19} />{budgetsForMonth(data, period).some(({ budget, range }) => budgetSpent(data, budget, range) >= budget.limit * .8) && <i />}</MotionButton><a className="icon-button topbar-help" href="https://github.com/Reliaaaa/FinTrack-Web#readme" target="_blank" rel="noreferrer" aria-label="Lihat panduan"><CircleHelp size={19} aria-hidden="true" /></a><MotionButton className="avatar header-avatar" type="button" onClick={() => setTab('settings')} aria-label="Buka pengaturan">{data.name.charAt(0).toUpperCase()}</MotionButton>{serverMode && <MotionButton type="button" className="button header-logout" aria-label="Keluar" onClick={() => setConfirmLogout(true)}><Power size={18} aria-hidden="true" /> Keluar</MotionButton>}</div></header>
       <main className="content">
         {!serverMode && <div className="demo-banner" role={serviceIssue ? 'alert' : undefined}>
           <ShieldCheck size={17} />
@@ -1258,7 +1259,7 @@ function AuthScreen({ available, connectionIssue, options, sessionNotice, onSucc
   return (
     <main className={`auth-page ${authStyles.page}`}>
       <div className="auth-form-side">
-        <div className="auth-brand"><span className="logo-mark"><TrendingUp size={21} /></span><strong>FinTrack</strong></div>
+        <div className="auth-brand"><BrandMark /><strong>FinTrack</strong></div>
         <div className="auth-form-wrap">
           <span className="eyebrow">KEUANGAN LEBIH JELAS</span>
           <h1>{!available ? 'Masuk ke FinTrack' : register ? 'Daftar akun FinTrack' : 'Selamat datang kembali'}</h1>

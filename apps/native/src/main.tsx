@@ -8,6 +8,7 @@ import '../../../src/app/glass-surfaces.css';
 import '../../../src/app/floating-dock.css';
 import '../../../src/app/print-report.css';
 import { nativeFinance } from './storage';
+import '../../../src/app/branding.css';
 import './style.css';
 
 createRoot(document.getElementById('root')!).render(

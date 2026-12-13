@@ -536,7 +536,7 @@ public final class MainActivity extends Activity {
             item.setOnLongClickListener(view -> { showShortcuts(view, index); return true; });
             floatingDock.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
         }
-        layer.addView(floatingDock, overlay(roomy ? dp(415) : -1, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 12, 9));
+        layer.addView(floatingDock, overlay(roomy ? dp(415) : -1, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 10, 9));
         if (changedTab && motionEnabled) floatingDock.post(() -> {
             if (floatingDock != glassDock) return;
             floatingDock.select(destination);

@@ -16,7 +16,7 @@ test('skeleton keeps the small-screen layout while account data is delayed', asy
 test('dasbor menampilkan uang digital dan tunai di layar kecil', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 844 });
   await page.goto('/');
-  const balances = page.getByRole('group', { name: 'Saldo uang saat ini' });
+  const balances = page.getByRole('group', { name: 'Ringkasan saldo dan aktivitas' });
   await expect(balances.locator('.kpi-card').filter({ hasText: 'Uang Digital' })).toContainText(/Rp\s*90\.885\.000/);
   await expect(balances.locator('.kpi-card').filter({ hasText: 'Uang Tunai' })).toContainText(/Rp\s*1\.150\.000/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

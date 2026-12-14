@@ -682,50 +682,54 @@ function Dashboard({ data, current, categories, trend, period, open, go, goldPri
     <div className="kpi-grid">
       {cards.map((card, index) => <DashboardCard key={card.label} {...card} primary={index === 0} />)}
     </div>
-    <div className="kpi-grid dashboard-money-balances" role="group" aria-label="Saldo uang saat ini">
-      <DashboardCard label="Uang Tunai" value={current.cashBalance} icon={Banknote} detail="Total saldo dompet tunai" />
-      <div className="card kpi-card digital-money-card">
-        <div className="digital-money-summary">
-          <div className="kpi-head"><span>Uang Digital</span><span className="kpi-icon"><Smartphone size={19} aria-hidden="true" /></span></div>
-          <NumberMotion as="strong" className="digital-money-total">{rupiah(current.digitalBalance)}</NumberMotion>
-          <p className="kpi-caption">Total saldo rekening bank dan e-wallet</p>
-        </div>
-        <div className="digital-money-details">
-          <div className="digital-money-details-head"><strong>Rincian saldo</strong><MotionButton className="text-link" onClick={() => go('wallets')}>Dompet <ArrowRight size={14} /></MotionButton></div>
-          {digitalWallets.length ? <div className="digital-wallet-list">
-            {digitalWallets.map(({ wallet, balance }) => {
-              const percent = current.digitalBalance > 0 ? Math.max(0, balance / current.digitalBalance * 100) : 0;
-              return <div className="digital-wallet-row" key={wallet.id}>
-                <div className="digital-wallet-label"><strong>{wallet.name}</strong><span><NumberMotion>{`${percent.toFixed(0)}%`}</NumberMotion></span></div>
-                <div className="progress-track" role="progressbar" aria-label={`Kontribusi ${wallet.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, percent)}><span style={{ width: `${Math.min(100, percent)}%`, background: wallet.color }} /></div>
-                <small><NumberMotion>{rupiah(balance)}</NumberMotion></small>
+    <div className="kpi-grid dashboard-money-balances" role="group" aria-label="Ringkasan saldo dan aktivitas">
+      <div className="dashboard-money-side">
+        <DashboardCard label="Uang Tunai" value={current.cashBalance} icon={Banknote} detail="Total saldo dompet tunai" />
+        <div className="card padded-card dashboard-budget-status">
+          <SectionHeading title="Status Anggaran" action={<MotionButton className="text-link" onClick={() => go('budgets')}>Kelola <ArrowRight size={14} /></MotionButton>} />
+          {budgets.length ? <div className="budget-mini-list">
+            {budgetSummary.map(({ budget, range, spent, status }) => {
+              return <div className="budget-mini" key={`${budget.id}-${range.start}`}>
+                <div className="budget-title"><span>{budget.title || budget.category}</span><strong className={`status-pill ${status.tone}`}>{status.label} · {status.percent}%</strong></div>
+                <BudgetBar spent={spent} limit={budget.limit} />
+                {budget.startDate && <small className="budget-range">{budgetRangeLabel(budget, range)}</small>}
               </div>;
             })}
-          </div> : <p className="digital-wallet-empty">Belum ada rekening bank atau e-wallet.</p>}
+          </div> : <Empty title="Belum ada anggaran" detail="Tetapkan batas belanja untuk mulai memantau." action={<MotionButton className="button button-dark" onClick={() => open({ kind: 'budget' })}>Atur anggaran</MotionButton>} />}
         </div>
       </div>
-    </div>
-    <div className="card padded-card dashboard-budget-status">
-      <SectionHeading title="Status Anggaran" action={<MotionButton className="text-link" onClick={() => go('budgets')}>Kelola <ArrowRight size={14} /></MotionButton>} />
-      {budgets.length ? <div className="budget-mini-list">
-        {budgetSummary.map(({ budget, range, spent, status }) => {
-          return <div className="budget-mini" key={`${budget.id}-${range.start}`}>
-            <div className="budget-title"><span>{budget.title || budget.category}</span><strong className={`status-pill ${status.tone}`}>{status.label} · {status.percent}%</strong></div>
-            <BudgetBar spent={spent} limit={budget.limit} />
-            {budget.startDate && <small className="budget-range">{budgetRangeLabel(budget, range)}</small>}
-          </div>;
-        })}
-      </div> : <Empty title="Belum ada anggaran" detail="Tetapkan batas belanja untuk mulai memantau." action={<MotionButton className="button button-dark" onClick={() => open({ kind: 'budget' })}>Atur anggaran</MotionButton>} />}
-    </div>
-    <div className="card padded-card dashboard-compact-card">
-      <SectionHeading title="Transaksi Terbaru" action={<MotionButton className="text-link" onClick={() => go('transactions')}>Lihat semua <ArrowRight size={14} /></MotionButton>} />
-      {recent.length ? <div className="recent-list">
-        {recent.map(entry => <div className="recent-row" key={entry.id}>
-          <EntrySymbol type={entry.type} />
-          <div className="recent-details"><strong>{entry.title}</strong><span>{entry.category} · {dateLabel(entry.date)}</span></div>
-          <strong className={`amount ${entry.type}`}><NumberMotion>{transactionAmount(entry)}</NumberMotion></strong>
-        </div>)}
-      </div> : <Empty title="Belum ada transaksi" detail="Pilih Catat Transaksi untuk mulai." />}
+      <div className="dashboard-money-side">
+        <div className="card kpi-card digital-money-card">
+          <div className="digital-money-summary">
+            <div className="kpi-head"><span>Uang Digital</span><span className="kpi-icon"><Smartphone size={19} aria-hidden="true" /></span></div>
+            <NumberMotion as="strong" className="digital-money-total">{rupiah(current.digitalBalance)}</NumberMotion>
+            <p className="kpi-caption">Total saldo rekening bank dan e-wallet</p>
+          </div>
+          <div className="digital-money-details">
+            <div className="digital-money-details-head"><strong>Rincian saldo</strong><MotionButton className="text-link" onClick={() => go('wallets')}>Dompet <ArrowRight size={14} /></MotionButton></div>
+            {digitalWallets.length ? <div className="digital-wallet-list">
+              {digitalWallets.map(({ wallet, balance }) => {
+                const percent = current.digitalBalance > 0 ? Math.max(0, balance / current.digitalBalance * 100) : 0;
+                return <div className="digital-wallet-row" key={wallet.id}>
+                  <div className="digital-wallet-label"><strong>{wallet.name}</strong><span><NumberMotion>{`${percent.toFixed(0)}%`}</NumberMotion></span></div>
+                  <div className="progress-track" role="progressbar" aria-label={`Kontribusi ${wallet.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, percent)}><span style={{ width: `${Math.min(100, percent)}%`, background: wallet.color }} /></div>
+                  <small><NumberMotion>{rupiah(balance)}</NumberMotion></small>
+                </div>;
+              })}
+            </div> : <p className="digital-wallet-empty">Belum ada rekening bank atau e-wallet.</p>}
+          </div>
+        </div>
+        <div className="card padded-card dashboard-compact-card">
+          <SectionHeading title="Transaksi Terbaru" action={<MotionButton className="text-link" onClick={() => go('transactions')}>Lihat semua <ArrowRight size={14} /></MotionButton>} />
+          {recent.length ? <div className="recent-list">
+            {recent.map(entry => <div className="recent-row" key={entry.id}>
+              <EntrySymbol type={entry.type} />
+              <div className="recent-details"><strong>{entry.title}</strong><span>{entry.category} · {dateLabel(entry.date)}</span></div>
+              <strong className={`amount ${entry.type}`}><NumberMotion>{transactionAmount(entry)}</NumberMotion></strong>
+            </div>)}
+          </div> : <Empty title="Belum ada transaksi" detail="Pilih Catat Transaksi untuk mulai." />}
+        </div>
+      </div>
     </div>
 
     <div className="dashboard-chart-grid">

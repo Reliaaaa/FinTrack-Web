@@ -36,6 +36,7 @@ test('dasbor mengurutkan kartu dan menunjukkan total hari dari batang yang dipil
   ]);
   const balance = page.getByRole('group', { name: 'Saldo uang saat ini' });
   await expect(balance.locator('.kpi-head > span:first-child')).toHaveText(['Uang Tunai', 'Uang Digital']);
+  await expect(balance.locator('+ .dashboard-budget-status')).toContainText('Status Anggaran');
   const chart = page.getByRole('region', { name: 'Pengeluaran harian' });
   await expect(chart).toContainText(/Desember 2026/);
   await expect(chart).toContainText(/Rp\s*12\.000/);

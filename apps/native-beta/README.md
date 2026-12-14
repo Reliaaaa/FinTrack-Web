@@ -2,7 +2,7 @@
 
 Aplikasi FinTrack Android dengan UI native yang mengikuti [dasbor web](../../docs/dashboard-desktop.png). Mode lokal memakai [data contoh](shared/demo.json).
 
-| Halaman | Alur beta |
+| Halaman | Fitur |
 | --- | --- |
 | Dasbor | Ringkasan kekayaan bersih, pemasukan, pengeluaran, sisa anggaran, dan saldo |
 | Transaksi | Filter, ekspor CSV, catat transaksi, serta ubah dan hapus transaksi lokal di Android |
@@ -17,7 +17,7 @@ Mode lokal menyimpan data di perangkat dan berjalan offline. APK Android juga bi
 
 Android dapat menyimpan ringkasan periode beserta transaksi sebagai PDF dan menampilkan estimasi rupiah dari harga pasar emas FinTrack. Setoran emas dicatat dalam gram dan boleh menyertakan dompet sumber untuk melihat persentase kontribusi. Saldo dompet sumber tetap sama. Pencatatan gram di mode lokal berjalan tanpa koneksi.
 
-Login Google, sinkronisasi perubahan offline, pengubahan transaksi akun yang sudah tersimpan dan pemrosesan jadwal otomatis dalam mode lokal berada di luar cakupan beta ini.
+Login Google, sinkronisasi perubahan offline, pengubahan transaksi akun yang sudah tersimpan dan pemrosesan jadwal otomatis dalam mode lokal belum tersedia.
 
 Android memakai [Geist](https://github.com/vercel/geist-font) berlisensi SIL OFL, dengan angka tabular untuk nominal. Navigasi bawah menciut saat digulir. Geser kiri untuk membuka tab utama berikutnya dan geser kanan untuk membuka tab utama di sebelah kiri. Tahan ikon tab untuk membuka pintasan. Tombol cari membuka panel di atas halaman aktif. Animasi mengikuti pengaturan gerak Android. Opsi **Animasi angka minimal** di Pengaturan menghilangkan efek acak pada nominal.
 
@@ -29,14 +29,14 @@ Gunakan JDK 17 atau yang lebih baru, Android SDK Platform 35, dan Build-Tools 35
 bash apps/native-beta/build-android.sh
 ```
 
-Pasang `apps/native-beta/build/android/FinTrack-Native-Beta-Android.apk` di Android 6 atau lebih baru. Build lokal memakai ID `app.fintrack.nativebeta`, sehingga bisa dipasang berdampingan dengan FinTrack reguler.
+Pasang `apps/native-beta/build/android/FinTrack-Native-Beta-Android.apk` di Android 6 atau lebih baru. Build lokal memakai ID `app.fintrack.nativebeta`, yang juga dipakai rilis Android resmi. Android hanya menerima pembaruan APK dengan sertifikat penandatangan yang sama.
 
 Lihat [panduan animasi Android](../../docs/android-animation.md).
 
-Rilis Android resmi memakai nama FinTrack dan ID paket yang sama dengan native beta. Unduh APK dari [GitHub Releases](https://github.com/Reliaaaa/FinTrack-Web/releases/tag/android-v1.1.0). APK WebView lama dipasang dengan ID paket terpisah. Untuk memindahkan data lokal, ekspor backup JSON melalui Pengaturan di WebView, lalu pulihkan di FinTrack Android. Data akun FinTrack Web tersedia setelah masuk kembali.
+Rilis Android resmi memakai nama FinTrack dan ID paket yang sama dengan native beta. Unduh APK dari [GitHub Releases](https://github.com/Reliaaaa/FinTrack-Web/releases/tag/android-v1.1.1). APK WebView lama dipasang dengan ID paket terpisah. Untuk memindahkan data lokal, ekspor backup JSON melalui Pengaturan di WebView, lalu pulihkan di FinTrack Android. Data akun FinTrack Web tersedia setelah masuk kembali.
 
 ## Pemeriksaan pembaruan
 
-**Cek pembaruan** membaca aset dari GitHub Releases FinTrack. Rilis Android yang menawarkan pembaruan beta perlu menyertakan APK dan aset `FinTrack-Android-Update.json` dengan properti `channel` bernilai `native-beta`, `packageName`, `versionCode` (angka), `versionName`, `signerSha256`, `apkName`, dan `apkSha256`. Ambil nilai dari APK yang sudah dibangun dan ditandatangani. GitHub juga harus menyediakan digest SHA-256 untuk kedua aset.
+**Cek pembaruan** membaca aset dari GitHub Releases FinTrack. Rilis Android yang menawarkan pembaruan reguler perlu menyertakan APK dan aset `FinTrack-Android-Update.json` dengan properti `channel` bernilai `stable`, `packageName`, `versionCode` (angka), `versionName`, `signerSha256`, `apkName`, dan `apkSha256`. Ambil nilai dari APK yang sudah dibangun dan ditandatangani. GitHub juga harus menyediakan digest SHA-256 untuk kedua aset.
 
-APK untuk memperbarui instalasi beta memakai paket `app.fintrack.nativebeta`, sertifikat yang sama dengan instalasi sebelumnya, dan `versionCode` yang lebih tinggi. Jika metadata resmi belum tersedia, aplikasi menampilkan status dan menyediakan pemeriksaan ulang. Saat ada pembaruan terverifikasi, **Update APK** membuka halaman rilis GitHub agar pengguna dapat memilih unduhan dan mengonfirmasi pemasangan di Android.
+APK untuk memperbarui instalasi FinTrack Android resmi memakai paket `app.fintrack.nativebeta`, sertifikat yang sama dengan instalasi sebelumnya, dan `versionCode` yang lebih tinggi. Jika metadata resmi belum tersedia, aplikasi menampilkan status dan menyediakan pemeriksaan ulang. Saat ada pembaruan terverifikasi, **Update APK** membuka halaman rilis GitHub agar pengguna dapat memilih unduhan dan mengonfirmasi pemasangan di Android.

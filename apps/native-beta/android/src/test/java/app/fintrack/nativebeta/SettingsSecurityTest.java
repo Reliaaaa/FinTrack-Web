@@ -20,14 +20,14 @@ public final class SettingsSecurityTest {
             .put("browser_download_url", RELEASES + "/download/" + TAG + "/" + APK).put("state", "uploaded");
         JSONObject release = new JSONObject().put("tag_name", TAG).put("draft", false).put("prerelease", false)
             .put("assets", new JSONArray().put(asset));
-        JSONObject metadata = new JSONObject().put("channel", "native-beta").put("packageName", PACKAGE).put("signerSha256", SHA)
+        JSONObject metadata = new JSONObject().put("channel", "stable").put("packageName", PACKAGE).put("signerSha256", SHA)
             .put("apkName", APK).put("apkSha256", SHA).put("versionCode", 13).put("versionName", "0.0.1");
         AndroidUpdate update = AndroidUpdate.verify(release, metadata, PACKAGE, SHA);
         check(update != null && update.releasePage.toString().equals(RELEASES + "/tag/" + TAG), "official APK URL");
         check(update.isNewerThan(12) && !update.isNewerThan(13) && !update.isNewerThan(14), "versionCode only");
         check(AndroidUpdate.verify(release, metadata, "app.fintrack.android", SHA) == null, "other native ID");
-        check(AndroidUpdate.verify(release, metadata.put("channel", "regular"), PACKAGE, SHA) == null, "regular channel");
-        metadata.put("channel", "native-beta");
+        check(AndroidUpdate.verify(release, metadata.put("channel", "native-beta"), PACKAGE, SHA) == null, "beta channel");
+        metadata.put("channel", "stable");
         check(AndroidUpdate.verify(release, metadata, PACKAGE, SHA.replace('a', 'b')) == null, "different signer");
         check(AndroidUpdate.verify(release, metadata.put("versionCode", "13"), PACKAGE, SHA) == null, "string version");
         metadata.put("versionCode", 13);

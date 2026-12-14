@@ -132,7 +132,7 @@ public final class MainActivity extends Activity {
             data = new Ledger(this);
         } catch (IOException error) {
             TextView failure = new TextView(this);
-            failure.setText("FinTrack Beta belum dapat memuat data contoh.");
+            failure.setText("FinTrack belum dapat memuat data contoh.");
             failure.setPadding(dp(24), dp(24), dp(24), dp(24));
             setContentView(failure);
             return;

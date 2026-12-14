@@ -17,7 +17,7 @@ final class AndroidUpdate {
     private static final String REPO = "https://github.com/Reliaaaa/FinTrack-Web";
     private static final String RELEASES = "https://api.github.com/repos/Reliaaaa/FinTrack-Web/releases?per_page=30";
     private static final String METADATA = "FinTrack-Android-Update.json";
-    private static final String CHANNEL = "native-beta";
+    private static final String CHANNEL = "stable";
 
     final long versionCode;
     final String versionName;

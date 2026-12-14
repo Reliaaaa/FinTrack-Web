@@ -57,7 +57,7 @@ test('grafik dasbor bergerak singkat saat periode berganti dan mengikuti prefere
 
   await page.locator('.month-picker > button').click();
   await page.getByRole('dialog', { name: 'Pilih bulan' }).getByRole('button', { name: 'Nov', exact: true }).click();
-  await expect(charts.getByText('November 2026', { exact: true })).toBeVisible();
+  await expect(charts.locator('.donut-card').getByText('November 2026', { exact: true })).toBeVisible();
   await expect(charts.locator('[data-initial-ring]')).toHaveCount(0);
   await expect(bar).toHaveCSS('animation-name', 'dashboard-bar-rise');
   await expect(ring).toHaveCSS('animation-duration', '0.18s');

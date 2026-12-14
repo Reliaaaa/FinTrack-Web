@@ -1,0 +1,84 @@
+import { expect, test } from '@playwright/test';
+import type { FinanceData } from '../../src/lib/finance';
+
+const data: FinanceData = {
+  name: 'Pengguna',
+  wallets: [
+    { id: 'cash', name: 'Tunai', type: 'cash', openingBalance: 60_000, color: '#375534' },
+    { id: 'bank', name: 'Bank', type: 'bank', openingBalance: 10_000, color: '#6b9071' },
+  ],
+  entries: [
+    { id: 'x1', type: 'expense', title: 'Belanja Oktober', date: '2026-10-15', walletId: 'cash', amount: 5000, category: 'Belanja' },
+    { id: 'x2', type: 'expense', title: 'Belanja Desember', date: '2026-12-15', walletId: 'cash', amount: 10_000, category: 'Belanja' },
+    { id: 'x3', type: 'expense', title: 'Belanja akhir bulan', date: '2026-12-31', walletId: 'cash', amount: 2000, category: 'Transportasi' },
+  ],
+  budgets: [
+    { id: 'b1', category: 'Belanja', limit: 10_000, period: '2026-12' },
+    { id: 'b2', category: 'Transportasi', limit: 1500, period: '2026-12' },
+  ],
+  recurring: [],
+};
+
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 15, 12));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(value => localStorage.setItem('fintrack-demo-v1', JSON.stringify(value)), data);
+});
+
+test('dasbor mengurutkan kartu dan menunjukkan total hari dari batang yang dipilih', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 844 });
+  await page.goto('/?mode=lokal');
+
+  const headings = page.locator('.dashboard-overview h2');
+  await expect(headings).toHaveText([
+    'Status Anggaran', 'Transaksi Terbaru', 'Pengeluaran per Kategori',
+    'Arus Kas', 'Tagihan Berikutnya', 'Simpanan & Goals',
+  ]);
+  const balance = page.getByRole('group', { name: 'Saldo uang saat ini' });
+  await expect(balance.locator('.kpi-head > span:first-child')).toHaveText(['Uang Tunai', 'Uang Digital']);
+  const chart = page.getByRole('region', { name: 'Pengeluaran harian' });
+  await expect(chart).toContainText(/Desember 2026/);
+  await expect(chart).toContainText(/Rp\s*12\.000/);
+
+  const lastDay = chart.getByRole('button', { name: /31 Des 2026/ });
+  await lastDay.click();
+  await expect(lastDay).toHaveAttribute('aria-pressed', 'true');
+  await expect(chart.locator('output')).toContainText(/Rp\s*2\.000/);
+  await lastDay.press('ArrowLeft');
+  await expect(chart.getByRole('button', { name: /30 Des 2026/ })).toBeFocused();
+  await expect(chart.locator('output')).toContainText(/Rp\s*0/);
+});
+
+test('peringatan anggaran persis 100% tetap kuning di dasbor dan tab Anggaran', async ({ page }) => {
+  await page.goto('/?mode=lokal');
+  const status = page.locator('.dashboard-budget-status');
+  await expect(status.locator('.status-pill.amber')).toContainText('100%');
+  await expect(status.locator('.status-pill.rose')).toContainText('Melebihi batas');
+
+  await page.goto('/budgets?mode=lokal');
+  await expect(page.locator('.budget-card').filter({ hasText: 'Belanja' }).locator('.status-pill.amber')).toHaveText('Mendekati batas');
+  await expect(page.locator('.budget-card').filter({ hasText: 'Transportasi' }).locator('.status-pill.rose')).toHaveText('Melebihi batas');
+});
+
+test('laporan memakai bulan penuh dan transaksi terbesar mengikuti preset aktif', async ({ page }) => {
+  await page.goto('/reports?mode=lokal');
+  await expect(page.getByLabel('Tanggal mulai laporan')).toHaveValue('2026-12-01');
+  await expect(page.getByLabel('Tanggal akhir laporan')).toHaveValue('2026-12-31');
+  await expect(page.locator('.report-chart .section-heading')).toContainText('Rincian harian');
+  await expect(page.locator('.top-spend-list')).not.toContainText('Belanja Oktober');
+  await expect(page.locator('.report-stats .lead-finance-value')).toContainText(/Rp\s*12\.000/);
+  const leadAmount = page.locator('.report-stats .lead-finance-value .number-motion > span');
+  const secondaryAmount = page.locator('.report-stats .card').first().locator('.number-motion > span');
+  const fontSize = (element: Element) => parseFloat(getComputedStyle(element).fontSize);
+  expect(await leadAmount.evaluate(fontSize)).toBeGreaterThan(await secondaryAmount.evaluate(fontSize));
+
+  await page.getByRole('button', { name: /3 bulan/ }).click();
+  await expect(page.getByLabel('Tanggal mulai laporan')).toHaveValue('2026-10-01');
+  await expect(page.getByLabel('Tanggal akhir laporan')).toHaveValue('2026-12-31');
+  await expect(page.locator('.report-chart .section-heading')).toContainText(/Ringkasan mingguan.*1 Okt 2026.*31 Des 2026/);
+  await expect(page.locator('.top-spend-list')).toContainText('Belanja Oktober');
+  await expect(page.locator('.report-stats .lead-finance-value')).toContainText(/Rp\s*17\.000/);
+
+  await page.getByRole('button', { name: /6 bulan/ }).click();
+  await expect(page.locator('.report-chart .section-heading')).toContainText('Ringkasan bulanan');
+});

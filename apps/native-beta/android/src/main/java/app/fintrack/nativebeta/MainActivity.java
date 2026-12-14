@@ -24,6 +24,7 @@ import android.view.accessibility.AccessibilityManager;
 import android.view.inputmethod.InputMethodManager;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
@@ -58,6 +59,8 @@ public final class MainActivity extends Activity {
     private static final Locale ID = new Locale("id", "ID");
     private static final String[] TABS = {"Dasbor", "Transaksi", "Anggaran", "Investasi", "Dompet",
         "Tagihan Berulang", "Laporan", "Pengaturan"};
+    private static final String[] BUILTIN_CATEGORIES = {"Makanan & Minuman", "Transportasi", "Belanja",
+        "Tagihan & Utilitas", "Hiburan", "Kesehatan", "Pendidikan", "Gaji", "Bonus", "Usaha", "Investasi", "Lainnya"};
     private static final String[] TYPES = {"income", "expense", "transfer"};
     private static final String[] TYPE_LABELS = {"Pemasukan", "Pengeluaran", "Transfer"};
     private static final String[] WALLET_TYPES = {"bank", "cash", "ewallet"};
@@ -68,6 +71,8 @@ public final class MainActivity extends Activity {
     private String period, query = "";
     private int tab, filter, scheduleFilter;
     private String reportPeriod, reportStart, reportEnd;
+    private boolean dashboardDaily;
+    private final int[] dashboardChartSelection = {-1, -1};
     private static final int SAVE_REPORT = 83, OPEN_BACKUP = 84, SAVE_BACKUP = 85;
     private BackupExport pendingBackup;
     private static final class BackupExport {
@@ -116,6 +121,7 @@ public final class MainActivity extends Activity {
         AccountState(WebAccount client, JSONObject response) { this.client = client; this.response = response; }
     }
     private int ink, muted, moss, pageStart, pageEnd, surface, line, pale, negative, onAction;
+    private int openFormSheets;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -260,9 +266,13 @@ public final class MainActivity extends Activity {
         content.setPadding(dp(22), dp(36), dp(22), dp(30));
         content.setGravity(Gravity.CENTER_VERTICAL);
         scroll.addView(content);
-        TextView brand = text("↗  FinTrack", 25, moss, true);
+        LinearLayout branding = row();
+        branding.addView(brandIcon(), new LinearLayout.LayoutParams(dp(39), dp(39)));
+        gap(branding, 9);
+        TextView brand = text("FinTrack", 25, moss, true);
         brand.setTypeface(headingFont);
-        content.addView(brand);
+        branding.addView(brand);
+        content.addView(branding);
         space(content, 24);
         LinearLayout welcome = panel();
         TextView eyebrow = text("KEUANGAN LEBIH JELAS", 12, moss, true);
@@ -313,7 +323,7 @@ public final class MainActivity extends Activity {
         content.addView(welcome, new LinearLayout.LayoutParams(-1, -2));
         content.setFocusableInTouchMode(true);
         content.requestFocus();
-        setContentView(scroll);
+        setEdgeToEdgeContent(scroll);
         if (motionEnabled) Motion.enter(welcome, dp(8), 0);
     }
 
@@ -332,11 +342,75 @@ public final class MainActivity extends Activity {
         line = rgb(dark ? "#43604E" : "#CBD9C3");
         pale = dark ? PaletteColor.oklch(.39, .048, 154) : PaletteColor.oklch(.92, .041, 140);
         negative = rgb(dark ? "#FFB2C3" : "#A83D58");
-        getWindow().setStatusBarColor(surface);
-        getWindow().setNavigationBarColor(android.os.Build.VERSION.SDK_INT >= 26 ? pageEnd : rgb("#183629"));
-        int flags = dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-        if (!dark && android.os.Build.VERSION.SDK_INT >= 26) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-        getWindow().getDecorView().setSystemUiVisibility(flags);
+        configureSystemBars(dark);
+    }
+
+    private void configureSystemBars(boolean dark) {
+        int api = android.os.Build.VERSION.SDK_INT;
+        android.view.Window window = getWindow();
+        window.setStatusBarColor(android.graphics.Color.TRANSPARENT);
+        window.setNavigationBarColor(api >= 26 ? android.graphics.Color.TRANSPARENT : rgb("#183629"));
+        if (api >= 29) {
+            window.setStatusBarContrastEnforced(false);
+            window.setNavigationBarContrastEnforced(true);
+        }
+        if (api >= 28) {
+            WindowManager.LayoutParams attributes = window.getAttributes();
+            attributes.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            window.setAttributes(attributes);
+        }
+        if (api >= 30) {
+            View decor = window.getDecorView();
+            window.setDecorFitsSystemWindows(false);
+            int lightBars = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            android.view.WindowInsetsController controller = decor.getWindowInsetsController();
+            if (controller != null) {
+                controller.setSystemBarsAppearance(dark ? 0 : lightBars, lightBars);
+            } else {
+                decor.post(() -> {
+                    android.view.WindowInsetsController attachedController = decor.getWindowInsetsController();
+                    if (attachedController != null) attachedController.setSystemBarsAppearance(data.dark() ? 0 : lightBars, lightBars);
+                });
+            }
+        } else {
+            int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+            if (!dark) {
+                flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                if (api >= 26) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            }
+            window.getDecorView().setSystemUiVisibility(flags);
+        }
+    }
+
+    private void setEdgeToEdgeContent(View content) {
+        FrameLayout frame = new FrameLayout(this);
+        frame.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{pageStart, pageEnd}));
+        frame.addView(content, new FrameLayout.LayoutParams(-1, -1));
+        frame.setOnApplyWindowInsetsListener((view, insets) -> {
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets safe = insets.getInsets(WindowInsets.Type.systemBars()
+                    | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+            } else {
+                view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            }
+            return insets;
+        });
+        setContentView(frame);
+        frame.requestApplyInsets();
+    }
+
+    private ImageView brandIcon() {
+        ImageView brand = new ImageView(this);
+        brand.setImageResource(data.dark() ? R.drawable.fintrack_logo_on_dark : R.drawable.fintrack_logo_on_light);
+        brand.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        brand.setPadding(dp(6), dp(6), dp(6), dp(6));
+        brand.setBackground(shape(pale, 10, false));
+        brand.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return brand;
     }
 
     private GradientDrawable shape(int color, int radius, boolean bordered) {
@@ -447,10 +521,7 @@ public final class MainActivity extends Activity {
         bar.setPadding(dp(16), dp(8), dp(16), dp(8));
         bar.setBackgroundColor(surface);
         bar.setElevation(dp(4));
-        TextView icon = text("↗", 24, onAction, true);
-        icon.setGravity(Gravity.CENTER);
-        icon.setBackground(shape(moss, 11, false));
-        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        ImageView icon = brandIcon();
         boolean compactHeader = getResources().getConfiguration().screenWidthDp < 360;
         if (!compactHeader) {
             bar.addView(icon, new LinearLayout.LayoutParams(dp(36), dp(36)));
@@ -475,7 +546,7 @@ public final class MainActivity extends Activity {
         bar.addView(avatar(48), new LinearLayout.LayoutParams(controls, controls));
         gap(bar, 5);
         View exit = iconButton(R.drawable.lucide_power, android.graphics.Color.WHITE, rgb("#A82930"), false,
-            data.inAccount() ? "Keluar dari akun" : "Keluar dari mode lokal", data.inAccount() ? this::logoutWeb : this::closeAccountView);
+            data.inAccount() ? "Keluar dari akun" : "Keluar dari mode lokal", this::confirmExit);
         bar.addView(exit, new LinearLayout.LayoutParams(controls, controls));
         chrome.addView(bar, new LinearLayout.LayoutParams(-1, -2));
 
@@ -486,8 +557,10 @@ public final class MainActivity extends Activity {
         scroll.setFillViewport(true);
         chrome.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout page = column();
-        page.setPadding(dp(16), dp(20), dp(16), dp(142));
-        int pageWidth = getResources().getConfiguration().screenWidthDp >= 760 ? dp(720) : -1;
+        int screenWidth = getResources().getConfiguration().screenWidthDp;
+        int pageGutter = Math.max(20, Math.min(28, Math.round(screenWidth * .062f)));
+        page.setPadding(dp(pageGutter), dp(20), dp(pageGutter), dp(142));
+        int pageWidth = screenWidth >= 760 ? dp(720) : -1;
         scroll.addView(page, new ScrollView.LayoutParams(pageWidth, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
 
         switch (tab) {
@@ -539,7 +612,8 @@ public final class MainActivity extends Activity {
             item.setOnLongClickListener(view -> { showShortcuts(view, index); return true; });
             floatingDock.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
         }
-        layer.addView(floatingDock, overlay(roomy ? dp(415) : -1, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 10, 9));
+        int dockMargin = Math.min(pageGutter - 6, Math.max(10, (screenWidth - 300) / 2));
+        layer.addView(floatingDock, overlay(roomy ? dp(415) : -1, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, dockMargin, 9));
         if (changedTab && motionEnabled) floatingDock.post(() -> {
             if (floatingDock != glassDock) return;
             floatingDock.select(destination);
@@ -578,12 +652,12 @@ public final class MainActivity extends Activity {
         add.setContentDescription("Tambah transaksi");
         add.setElevation(dp(9));
         add.setOnLongClickListener(view -> { showShortcuts(view, 1); return true; });
-        layer.addView(add, overlay(dp(50), dp(50), Gravity.BOTTOM | Gravity.RIGHT, 14, 80));
+        layer.addView(add, overlay(dp(50), dp(50), Gravity.BOTTOM | Gravity.RIGHT, pageGutter, 80));
         View search = toolsButton("search", "Cari transaksi", () -> {});
         int accentWash = data.dark() ? 0xEC284235 : 0xF2F5FAF1;
         clickable(search, accentWash, 24, true, () -> showSearch(search));
         search.setElevation(dp(9));
-        layer.addView(search, overlay(dp(48), dp(48), Gravity.BOTTOM | Gravity.LEFT, 14, 80));
+        layer.addView(search, overlay(dp(48), dp(48), Gravity.BOTTOM | Gravity.LEFT, pageGutter, 80));
         floatingDock.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) -> {
             int height = b - t;
             if (height == oldB - oldT) return;
@@ -592,7 +666,7 @@ public final class MainActivity extends Activity {
             search.setTranslationY(dp(80) - aboveDock);
             page.setPadding(page.getPaddingLeft(), page.getPaddingTop(), page.getPaddingRight(), aboveDock + dp(62));
         });
-        setContentView(screen);
+        setEdgeToEdgeContent(screen);
         if (rememberedScroll > 0) scroll.post(() -> scroll.scrollTo(0, rememberedScroll));
         if (motionEnabled && direction != 0) {
             scroll.setTranslationX(direction * dp(34));
@@ -999,14 +1073,16 @@ public final class MainActivity extends Activity {
         weighted(top, text(title, 12, moss, true));
         if (glyph != null) {
             FrameLayout icon = new FrameLayout(this);
-            icon.setBackground(shape(pale, 9, false));
-            icon.addView(new Glyph(glyph), new FrameLayout.LayoutParams(dp(17), dp(17), Gravity.CENTER));
+            boolean expense = "up".equals(glyph);
+            int accent = expense ? negative : moss;
+            icon.setBackground(shape(expense ? (accent & 0xFFFFFF) | 0x24000000 : pale, 9, false));
+            icon.addView(new Glyph(glyph, accent), new FrameLayout.LayoutParams(dp(17), dp(17), Gravity.CENTER));
             top.addView(icon, new LinearLayout.LayoutParams(dp(28), dp(28)));
         }
         box.addView(top);
         space(box, 8);
         boolean totalWealth = "Total kekayaan bersih".equals(title);
-        TextView metric = text(rupiah(amount), totalWealth ? 26 : 18, ink, true);
+        TextView metric = text(rupiah(amount), totalWealth ? 20 : 18, ink, true);
         if (totalWealth) metric.setTypeface(headingFont);
         metric.setFontFeatureSettings("'tnum'");
         box.addView(metric);
@@ -1020,6 +1096,7 @@ public final class MainActivity extends Activity {
 
     private void pair(LinearLayout page, View left, View right) {
         LinearLayout boxes = row();
+        boxes.setGravity(Gravity.TOP);
         boxes.addView(left, new LinearLayout.LayoutParams(0, -2, 1));
         gap(boxes, 12);
         boxes.addView(right, new LinearLayout.LayoutParams(0, -2, 1));
@@ -1045,40 +1122,47 @@ public final class MainActivity extends Activity {
         List<JSONObject> wallets = data.rows("wallets");
         for (JSONObject wallet : wallets) {
             long balance = data.balance(wallet);
-            if ("gold".equals(wallet.optString("investmentAsset"))) {
-                if (goldQuote != null) wealth += Math.round(data.goldGrams(wallet) * goldQuote.idrPerGram);
-                else requestGoldQuote(false);
-            } else wealth += balance;
+            wealth += walletMarketValue(wallet);
+            if (goldQuote == null && "gold".equals(wallet.optString("investmentAsset"))) requestGoldQuote(false);
             if ("cash".equals(wallet.optString("type"))) cash += balance;
             else if ("bank".equals(wallet.optString("type")) || "ewallet".equals(wallet.optString("type"))) digital += balance;
         }
         long income = data.total(period, "income", null);
         long expense = data.total(period, "expense", null);
         long limits = 0, spent = 0;
-        for (JSONObject budget : data.budgets(period)) {
+        List<JSONObject> budgets = data.budgets(period);
+        for (JSONObject budget : budgets) {
             limits += budget.optLong("limit");
             spent += data.budgetSpent(budget, period);
         }
 
-        card(page, summary("Total kekayaan bersih", wealth, goldQuote == null && hasGoldWallet() ? "Saldo saat ini · harga emas belum tersedia" : "Saldo saat ini · " + wallets.size() + " dompet", "wallet"));
-        pair(page, summary("Pemasukan", income, "Total pada bulan terpilih", "down"),
-            summary("Pengeluaran", expense, "Total pada bulan terpilih", "up"));
-        card(page, summary("Sisa anggaran", limits - spent, "Bulan terpilih", "budget"));
-        LinearLayout digitalCard = summary("Uang Digital", digital, "Total saldo rekening bank dan e-wallet", "wallet");
+        pair(page, summary("Total kekayaan bersih", wealth, goldQuote == null && hasGoldWallet()
+            ? "Saldo saat ini · harga emas belum tersedia" : "Saldo saat ini · " + wallets.size() + " dompet", "wallet"),
+            summary("Pemasukan", income, "Total pada bulan terpilih", "down"));
+        pair(page, summary("Pengeluaran", expense, "Total pada bulan terpilih", "up"),
+            summary("Sisa anggaran", limits - spent, "Bulan terpilih", "budget"));
+        card(page, dashboardBudgets(budgets));
+        card(page, summary("Uang tunai", cash, "Total saldo kas", "banknote"));
+        LinearLayout digitalCard = summary("Uang Digital", digital, "Total saldo rekening bank dan e-wallet", "phone");
         divider(digitalCard);
         digitalCard.addView(text("Rincian saldo", 14, ink, true));
+        boolean digitalWalletFound = false;
         for (JSONObject wallet : wallets) {
             String type = wallet.optString("type");
             if (!("bank".equals(type) || "ewallet".equals(type))) continue;
+            digitalWalletFound = true;
             long balance = data.balance(wallet);
+            long percent = digital > 0 ? Math.max(0, Math.round(100.0 * balance / digital)) : 0;
             space(digitalCard, 8);
-            lineItem(digitalCard, wallet.optString("name"), walletType(type), rupiah(balance), moss);
-            progress(digitalCard, balance, digital, moss);
+            labelPair(digitalCard, wallet.optString("name"), percent + "%");
+            progress(digitalCard, balance, digital, walletColor(wallet));
+            space(digitalCard, 4);
+            digitalCard.addView(text(rupiah(balance), 12, muted, false));
         }
+        if (!digitalWalletFound) empty(digitalCard, "Belum ada rekening bank atau e-wallet.");
         space(digitalCard, 8);
         digitalCard.addView(button("Lihat semua dompet", false, () -> open(4)));
         card(page, digitalCard);
-        card(page, summary("Uang tunai", cash, "Total saldo kas", null));
 
         LinearLayout recent = panel();
         recent.addView(text("Transaksi terbaru", 16, ink, true));
@@ -1090,7 +1174,7 @@ public final class MainActivity extends Activity {
         }
         card(page, recent);
         card(page, spendingDonut(entries, expense));
-        card(page, cashflow(income, expense));
+        card(page, dashboardCashflow());
 
         LinearLayout goals = panel();
         goals.addView(text("Simpanan & Goals", 16, ink, true));
@@ -1106,7 +1190,6 @@ public final class MainActivity extends Activity {
         if (goalCount == 0) empty(goals, "Belum ada simpanan.");
         space(goals, 8);
         goals.addView(button("Lihat simpanan", false, () -> open(3)));
-        card(page, goals);
 
         LinearLayout bills = panel();
         bills.addView(text("Tagihan Berikutnya", 16, ink, true));
@@ -1123,6 +1206,27 @@ public final class MainActivity extends Activity {
         space(bills, 8);
         bills.addView(button("Lihat jadwal", false, () -> open(5)));
         card(page, bills);
+        card(page, goals);
+    }
+
+    private LinearLayout dashboardBudgets(List<JSONObject> budgets) {
+        LinearLayout box = panel();
+        box.addView(text("Status Anggaran", 17, ink, true));
+        if (budgets.isEmpty()) empty(box, "Belum ada anggaran pada bulan ini.");
+        for (JSONObject budget : budgets.subList(0, Math.min(3, budgets.size()))) {
+            divider(box);
+            String category = budget.optString("category");
+            long used = data.budgetSpent(budget, period), maximum = budget.optLong("limit");
+            LinearLayout header = row();
+            weighted(header, text(budget.optString("title", category), 13, ink, true));
+            gap(header, 6);
+            header.addView(budgetChip(used, maximum));
+            box.addView(header);
+            budgetProgress(box, used, maximum);
+        }
+        space(box, 8);
+        box.addView(button("Kelola anggaran", false, () -> open(2)));
+        return box;
     }
 
     private LinearLayout spendingDonut(List<JSONObject> entries, long expense) {
@@ -1264,19 +1368,22 @@ public final class MainActivity extends Activity {
         LinearLayout searchRow = row();
         weighted(searchRow, search);
         gap(searchRow, 7);
-        searchRow.addView(button("CSV", false, () -> shareEntries(filteredTransactions(), "Transaksi FinTrack")));
+        searchRow.addView(transactionFilter("download", "CSV", "Unduh CSV", () -> shareEntries(filteredTransactions(), "Transaksi FinTrack")));
         filters.addView(searchRow);
         space(filters, 8);
         LinearLayout rowFilters = row();
-        weighted(rowFilters, button(walletFilter.isEmpty() ? "Semua dompet" : data.walletName(walletFilter), false, this::chooseWalletFilter));
+        String walletLabel = walletFilter.isEmpty() ? "Semua dompet" : data.walletName(walletFilter);
+        weighted(rowFilters, transactionFilter("wallet", walletLabel, "Dompet: " + walletLabel, this::chooseWalletFilter));
         gap(rowFilters, 7);
-        weighted(rowFilters, button(filter == 0 ? "Semua tipe" : TYPE_LABELS[filter - 1], false, () ->
+        String typeLabel = filter == 0 ? "Semua tipe" : TYPE_LABELS[filter - 1];
+        weighted(rowFilters, transactionFilter("filter", typeLabel, "Jenis transaksi: " + typeLabel, () ->
             new AlertDialog.Builder(this).setTitle("Jenis transaksi")
                 .setSingleChoiceItems(new String[]{"Semua tipe", "Pemasukan", "Pengeluaran", "Transfer"}, filter,
                     (dialog, selected) -> { filter = selected; dialog.dismiss(); render(); }).show()));
         filters.addView(rowFilters);
         space(filters, 7);
-        filters.addView(button(categoryFilter.isEmpty() ? "Semua kategori" : categoryFilter, false, () -> {
+        String categoryLabel = categoryFilter.isEmpty() ? "Semua kategori" : categoryFilter;
+        filters.addView(transactionFilter("tag", categoryLabel, "Kategori: " + categoryLabel, () -> {
             List<String> options = categories();
             options.add(0, "Semua kategori");
             chooseOption("Kategori", options, index -> {
@@ -1379,10 +1486,27 @@ public final class MainActivity extends Activity {
             | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
     }
 
-    private TextView transactionDateFilter(boolean start) {
+    private View transactionFilter(String icon, String label, String description, Runnable action) {
+        LinearLayout control = row();
+        control.setPadding(dp(10), dp(6), dp(10), dp(6));
+        control.setMinimumHeight(dp(48));
+        control.addView(new Glyph(icon), new LinearLayout.LayoutParams(dp(18), dp(18)));
+        gap(control, 6);
+        TextView value = text(label, 13, ink, true);
+        value.setSingleLine(true);
+        value.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        value.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        control.addView(value);
+        control.setContentDescription(description);
+        clickable(control, surface, 12, true, action);
+        return control;
+    }
+
+    private View transactionDateFilter(boolean start) {
         String date = start ? fromDate : toDate;
         String label = start ? "Dari tanggal" : "Sampai tanggal";
-        return button(date.isEmpty() ? label : displayDate(date), false, () -> {
+        return transactionFilter(start ? "calendar" : "calendar-end", date.isEmpty() ? (start ? "Dari" : "Sampai") : displayDate(date),
+            date.isEmpty() ? label : label + ": " + displayDate(date), () -> {
             DateSelected update = chosen -> {
                 if (start) fromDate = chosen; else toDate = chosen;
                 if (!fromDate.isEmpty() && !toDate.isEmpty() && fromDate.compareTo(toDate) > 0) {
@@ -1611,11 +1735,7 @@ public final class MainActivity extends Activity {
             header.addView(colorBadge(R.drawable.lucide_chart_column, categoryColor(category)),
                 new LinearLayout.LayoutParams(dp(42), dp(42)));
             weighted(header, new View(this));
-            String status = percent >= 100 ? "Limit tercapai" : percent >= 80 ? "Mendekati limit" : "Terkendali";
-            TextView chip = text(status, 12, percent >= 100 ? negative : moss, true);
-            chip.setPadding(dp(10), dp(7), dp(10), dp(7));
-            chip.setBackground(shape(pale, 13, false));
-            header.addView(chip);
+            header.addView(budgetChip(used, maximum));
             box.addView(header);
             space(box, 10);
             box.addView(text(budget.optString("title", category), 17, ink, true));
@@ -1639,8 +1759,28 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private boolean budgetWarning(long used, long maximum) {
+        return maximum > 0 && (double) used / maximum >= .8;
+    }
+
+    private int budgetColor(long used, long maximum) {
+        if (maximum > 0 && used > maximum) return negative;
+        return budgetWarning(used, maximum) ? rgb(data.dark() ? "#F7C681" : "#8C5117") : moss;
+    }
+
+    private TextView budgetChip(long used, long maximum) {
+        String status = maximum > 0 && used > maximum ? "Melebihi limit" :
+            maximum > 0 && used == maximum ? "Limit tercapai" :
+            budgetWarning(used, maximum) ? "Mendekati limit" : "Terkendali";
+        int color = budgetColor(used, maximum);
+        TextView chip = text(status, 12, color, true);
+        chip.setPadding(dp(10), dp(7), dp(10), dp(7));
+        chip.setBackground(shape((color & 0xFFFFFF) | 0x24000000, 13, false));
+        return chip;
+    }
+
     private void budgetProgress(LinearLayout box, long used, long maximum) {
-        progress(box, used, maximum, maximum > 0 && used >= maximum ? negative : moss);
+        progress(box, used, maximum, budgetColor(used, maximum));
         space(box, 7);
         labelPair(box, "Terpakai " + rupiah(used), "dari " + rupiah(maximum));
     }
@@ -1718,7 +1858,7 @@ public final class MainActivity extends Activity {
         EditText goal = form.field("Target rupiah (opsional)",
             current == null || current.optLong("goal") <= 0 ? "" : current.optString("goal"), InputType.TYPE_CLASS_NUMBER);
         String id = recordId(current);
-        form.show(current != null ? "Ubah simpanan" : gold ? "Buat tabungan emas" : "Buat simpanan rupiah", () -> {
+        form.show(current != null ? "Ubah Simpanan" : gold ? "Buat Tabungan Emas" : "Tambah Simpanan", () -> {
             if (!required(name)) return false;
             long target = value(goal).isEmpty() ? 0 : amount(goal, false);
             if (target < 0) return false;
@@ -1784,6 +1924,11 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private long walletMarketValue(JSONObject wallet) {
+        if (!"gold".equals(wallet.optString("investmentAsset"))) return data.balance(wallet);
+        return goldQuote == null ? 0 : Math.round(data.goldGrams(wallet) * goldQuote.idrPerGram);
+    }
+
     private void investments(LinearLayout page) {
         heading(page, "Target keuangan", "Investasi",
             "Pantau tabungan rupiah dan emas.");
@@ -1794,17 +1939,28 @@ public final class MainActivity extends Activity {
         page.addView(create);
         space(page, 16);
         if (hasGoldWallet()) requestGoldQuote(false);
-        long savedTotal = 0;
+        long savedTotal = 0, netWorth = 0;
         int savingsCount = 0;
+        boolean missingGoldValuation = false;
         for (JSONObject wallet : data.rows("wallets")) {
+            long value = walletMarketValue(wallet);
+            netWorth += value;
             if (!"savings".equals(wallet.optString("type"))) continue;
             savingsCount++;
-            savedTotal += "gold".equals(wallet.optString("investmentAsset"))
-                ? goldQuote == null ? 0 : Math.round(data.goldGrams(wallet) * goldQuote.idrPerGram)
-                : data.balance(wallet);
+            savedTotal += value;
+            if (goldQuote == null && "gold".equals(wallet.optString("investmentAsset")) && data.goldGrams(wallet) > 0) {
+                missingGoldValuation = true;
+            }
         }
-        card(page, summary("Total dana tersimpan", savedTotal,
-            savingsCount + " simpanan" + (hasGoldWallet() && goldQuote == null ? " · Harga emas belum tersedia" : ""), "savings"));
+        NumberFormat wealthShare = NumberFormat.getPercentInstance(ID);
+        wealthShare.setMaximumFractionDigits(1);
+        String share = netWorth <= 0 || missingGoldValuation ? "Tidak dapat dihitung"
+            : wealthShare.format((double) savedTotal / netWorth) + " dari total kekayaan bersih";
+        LinearLayout totals = summary("Total dana tersimpan", savedTotal,
+            savingsCount + " simpanan" + (missingGoldValuation ? " · Harga emas belum tersedia" : ""), "savings");
+        space(totals, 6);
+        totals.addView(text(share, 12, muted, false));
+        card(page, totals);
         boolean empty = true;
         Set<String> goldWalletIds = new LinkedHashSet<>();
         for (JSONObject wallet : data.rows("wallets")) {
@@ -1816,6 +1972,12 @@ public final class MainActivity extends Activity {
                 LinearLayout gold = panel();
                 double holding = data.goldGrams(wallet);
                 LinearLayout cardHeader = row();
+                FrameLayout goldIcon = new FrameLayout(this);
+                goldIcon.setBackground(shape(pale, 10, false));
+                goldIcon.addView(imageIcon(R.drawable.lucide_piggy_bank, moss),
+                    new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+                cardHeader.addView(goldIcon, new LinearLayout.LayoutParams(dp(36), dp(36)));
+                gap(cardHeader, 9);
                 weighted(cardHeader, text("Tabungan Emas", 13, moss, true));
                 cardHeader.addView(secondaryAction("Ubah", false, () -> editSavings(wallet, true)));
                 gold.addView(cardHeader);
@@ -2117,7 +2279,7 @@ public final class MainActivity extends Activity {
             + " hari · " + report.entries.size() + " transaksi", 12, muted, false));
         space(page, 14);
         pair(page, summary("Rata-rata pemasukan", Math.round((double) report.income / report.months.size()), "Per bulan", null),
-            summary("Rata-rata pengeluaran", Math.round((double) report.expense / report.months.size()), "Per bulan", null));
+            summary("Total pengeluaran", report.expense, "Untuk periode terpilih", null));
         LinearLayout ratio = panel();
         ratio.addView(metric("Rasio tabungan periode ini",
             (report.income > 0 ? Math.round(100.0 * (report.income - report.expense) / report.income) + "%" : "—"), null));
@@ -2145,6 +2307,17 @@ public final class MainActivity extends Activity {
         space(categories, 12);
         categories.addView(text("Total periode sebelumnya: " + rupiah(previous.expense), 12, muted, false));
         card(page, categories);
+        LinearLayout largest = panel();
+        largest.addView(text("Pengeluaran Terbesar", 18, ink, true));
+        space(largest, 6);
+        largest.addView(text(range, 12, muted, false));
+        List<JSONObject> top = report.largestExpenses(5);
+        if (top.isEmpty()) empty(largest, "Belum ada pengeluaran pada periode ini.");
+        for (JSONObject entry : top) {
+            divider(largest);
+            entryRow(largest, entry);
+        }
+        card(page, largest);
     }
 
     private void setReportDate(boolean start) {
@@ -2163,9 +2336,13 @@ public final class MainActivity extends Activity {
         LinearLayout chart = panel();
         chart.addView(text("Pergerakan Arus Kas", 18, ink, true));
         space(chart, 6);
-        chart.addView(text("Ringkasan bulanan · " + range, 12, muted, false));
-        List<Map.Entry<String, long[]>> points = new ArrayList<>(report.months.entrySet());
+        ReportRange.Grain grain = report.grain();
+        String granularity = grain == ReportRange.Grain.DAY ? "Rincian harian" :
+            grain == ReportRange.Grain.WEEK ? "Ringkasan mingguan" : "Ringkasan bulanan";
+        chart.addView(text(granularity + " · " + range, 12, muted, false));
+        List<ReportRange.Bucket> points = report.buckets(grain);
         TextView detail = text("", 12, muted, false);
+        detail.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         View plot = new View(this) {
             final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
             int selected = points.size() - 1;
@@ -2174,9 +2351,9 @@ public final class MainActivity extends Activity {
                 float top = dp(12), bottom = getHeight() - dp(26), width = getWidth() - startX - endPadding;
                 if (width <= 0) return;
                 long ceiling = 1;
-                for (Map.Entry<String, long[]> point : points) for (long amount : point.getValue()) ceiling = Math.max(ceiling, amount);
+                for (ReportRange.Bucket point : points) ceiling = Math.max(ceiling, Math.max(point.income, point.expense));
                 pen.setTypeface(bodyFont);
-                pen.setTextSize(dp(10));
+                pen.setTextSize(chartAxisFontSize());
                 for (int level = 0; level <= 4; level++) {
                     float y = bottom - (bottom - top) * level / 4;
                     pen.setColor(line);
@@ -2197,7 +2374,9 @@ public final class MainActivity extends Activity {
                     float previousX = 0, previousY = 0;
                     for (int point = 0; point < points.size(); point++) {
                         float x = origin + step * point;
-                        float y = bottom - (bottom - top) * points.get(point).getValue()[series] / ceiling;
+                        ReportRange.Bucket bucket = points.get(point);
+                        long total = series == 0 ? bucket.income : bucket.expense;
+                        float y = bottom - (bottom - top) * total / ceiling;
                         if (point > 0) canvas.drawLine(previousX, previousY, x, y, pen);
                         if (point == selected) canvas.drawCircle(x, y, dp(4), pen);
                         previousX = x;
@@ -2205,11 +2384,18 @@ public final class MainActivity extends Activity {
                     }
                 }
                 pen.setColor(muted);
-                int stepLabel = Math.max(1, (points.size() + 3) / 4);
-                for (int point = 0; point < points.size(); point += stepLabel) {
-                    String key = points.get(point).getKey();
-                    String label = MONTHS[Integer.parseInt(key.substring(5)) - 1].substring(0, 3) + " " + key.substring(2, 4);
-                    float x = Math.min(getWidth() - pen.measureText(label), origin + step * point);
+                float labelWidth = pen.measureText(grain == ReportRange.Grain.WEEK ? "30 Nov–30 Des" : "30 Nov") + dp(8);
+                int availableLabels = Math.max(1, (int) (width / labelWidth));
+                int labelCount = Math.min(points.size(), Math.min(availableLabels, grain == ReportRange.Grain.WEEK ? 3 : 4));
+                for (int slot = 0; slot < labelCount; slot++) {
+                    int point = labelCount == 1 ? 0 : Math.round((float) slot * (points.size() - 1) / (labelCount - 1));
+                    ReportRange.Bucket bucket = points.get(point);
+                    String key = bucket.start;
+                    String label = grain == ReportRange.Grain.DAY ? shortDay(key) :
+                        grain == ReportRange.Grain.WEEK ? shortDay(key) + "–" + shortDay(bucket.end) :
+                        monthAbbreviation(key) + " " + key.substring(2, 4);
+                    float widest = pen.measureText(label);
+                    float x = Math.max(startX, Math.min(getWidth() - widest, origin + step * point - widest / 2f));
                     canvas.drawText(label, x, getHeight() - dp(7), pen);
                 }
             }
@@ -2218,7 +2404,7 @@ public final class MainActivity extends Activity {
                     float usable = Math.max(1, getWidth() - startX - endPadding);
                     selected = Math.max(0, Math.min(points.size() - 1,
                         Math.round((event.getX() - startX) / usable * (points.size() - 1))));
-                    chartDetail(detail, points.get(selected));
+                    chartDetail(detail, points.get(selected), grain);
                     invalidate();
                     performClick();
                 }
@@ -2227,17 +2413,37 @@ public final class MainActivity extends Activity {
             @Override public boolean performClick() { super.performClick(); return true; }
         };
         plot.setTag(KEEP_HORIZONTAL_TOUCH);
-        plot.setContentDescription("Grafik pemasukan dan pengeluaran per bulan");
+        plot.setContentDescription("Grafik pemasukan dan pengeluaran · " + granularity);
         plot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         chart.addView(plot, new LinearLayout.LayoutParams(-1, dp(190)));
-        chartDetail(detail, points.get(points.size() - 1));
+        chartDetail(detail, points.get(points.size() - 1), grain);
         chart.addView(detail);
         card(page, chart);
     }
 
-    private void chartDetail(TextView detail, Map.Entry<String, long[]> point) {
-        detail.setText(monthLabel(point.getKey()) + " · Masuk " + rupiah(point.getValue()[0])
-            + " · Keluar " + rupiah(point.getValue()[1]));
+    private String monthAbbreviation(String date) {
+        String month = MONTHS[Integer.parseInt(date.substring(5, 7)) - 1];
+        return month.substring(0, 3);
+    }
+
+    private String shortDay(String date) {
+        return Integer.parseInt(date.substring(8, 10)) + " " + monthAbbreviation(date);
+    }
+
+    private float chartAxisFontSize() {
+        return Math.min(dp(13), android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
+            10, getResources().getDisplayMetrics()));
+    }
+
+    private String chartPeriod(ReportRange.Bucket bucket, ReportRange.Grain grain) {
+        if (grain == ReportRange.Grain.MONTH) return monthLabel(bucket.start.substring(0, 7));
+        if (bucket.start.equals(bucket.end)) return longDate(bucket.start);
+        return shortDay(bucket.start) + " – " + longDate(bucket.end);
+    }
+
+    private void chartDetail(TextView detail, ReportRange.Bucket point, ReportRange.Grain grain) {
+        detail.setText(chartPeriod(point, grain) + " · Masuk " + rupiah(point.income)
+            + " · Keluar " + rupiah(point.expense));
     }
 
     private void saveReportFile(ReportRange report, boolean excel) {
@@ -2288,17 +2494,145 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private LinearLayout cashflow(long income, long expense) {
+    private LinearLayout dashboardCashflow() {
         LinearLayout box = panel();
-        box.addView(text("Arus kas", 16, ink, true));
-        space(box, 12);
-        long max = Math.max(income, expense);
-        lineItem(box, "Pemasukan", null, rupiah(income), moss);
-        progress(box, income, max, moss);
-        space(box, 12);
-        lineItem(box, "Pengeluaran", null, rupiah(expense), negative);
-        progress(box, expense, max, negative);
+        box.addView(text("Arus Kas", 17, ink, true));
+        space(box, 10);
+        LinearLayout content = column();
+        box.addView(content);
+        dashboardChart(content);
         return box;
+    }
+
+    private void dashboardChart(LinearLayout content) {
+        content.removeAllViews();
+        boolean daily = dashboardDaily;
+        int selectionIndex = daily ? 1 : 0;
+        String[] range = ReportRange.quick(period, daily ? 1 : 6);
+        ReportRange report = new ReportRange(range[0], range[1], data.rows("entries"));
+        List<ReportRange.Bucket> buckets = report.buckets(daily ? ReportRange.Grain.DAY : ReportRange.Grain.MONTH);
+        int initial = dashboardChartSelection[selectionIndex];
+        if (initial < 0 || initial >= buckets.size()) initial = daily ? 0 : buckets.size() - 1;
+        int[] selected = {initial};
+        int expenseColor = rgb(data.dark() ? "#9AB392" : "#6B9071");
+
+        LinearLayout controls = row();
+        weighted(controls, button("6 bulan", !daily, () -> {
+            if (dashboardDaily) { dashboardDaily = false; dashboardChart(content); }
+        }));
+        gap(controls, 8);
+        weighted(controls, button("Harian", daily, () -> {
+            if (!dashboardDaily) { dashboardDaily = true; dashboardChart(content); }
+        }));
+        content.addView(controls);
+        space(content, 10);
+        content.addView(text(daily ? "Pengeluaran harian · " + monthLabel(period)
+            : "Pemasukan dan pengeluaran · 6 bulan", 12, muted, false));
+        if (daily) {
+            space(content, 6);
+            content.addView(text("Total bulan terpilih: " + rupiah(report.expense), 13, ink, true));
+        } else {
+            space(content, 6);
+            LinearLayout legend = row();
+            weighted(legend, text("● Pemasukan", 12, moss, true));
+            gap(legend, 12);
+            weighted(legend, text("● Pengeluaran", 12, expenseColor, true));
+            content.addView(legend);
+        }
+        space(content, 8);
+
+        long maximum = 1;
+        for (ReportRange.Bucket bucket : buckets) {
+            maximum = Math.max(maximum, bucket.expense);
+            if (!daily) maximum = Math.max(maximum, bucket.income);
+        }
+        final long scale = maximum;
+        float[] growth = {animatePage ? 0f : 1f};
+        LinearLayout bars = row();
+        bars.setGravity(Gravity.TOP);
+        TextView detail = text("", 12, muted, true);
+        detail.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        List<View> updates = new ArrayList<>();
+        Runnable update = () -> {
+            ReportRange.Bucket bucket = buckets.get(selected[0]);
+            detail.setText(chartPeriod(bucket, daily ? ReportRange.Grain.DAY : ReportRange.Grain.MONTH)
+                + (daily ? "\nPengeluaran hari terpilih: " + rupiah(bucket.expense)
+                    : "\nMasuk " + rupiah(bucket.income) + " · Keluar " + rupiah(bucket.expense)));
+            for (int i = 0; i < updates.size(); i++) {
+                updates.get(i).setSelected(i == selected[0]);
+                updates.get(i).invalidate();
+            }
+        };
+        for (int i = 0; i < buckets.size(); i++) {
+            int index = i;
+            ReportRange.Bucket bucket = buckets.get(i);
+            View bar = new View(this) {
+                final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+                @Override protected void onDraw(Canvas canvas) {
+                    float baseline = getHeight() - dp(25);
+                    float middle = getWidth() / 2f;
+                    if (isSelected()) {
+                        brush.setColor(pale);
+                        canvas.drawRoundRect(dp(1), dp(2), getWidth() - dp(1), getHeight() - dp(2), dp(8), dp(8), brush);
+                    }
+                    brush.setColor(line);
+                    brush.setStrokeWidth(dp(1));
+                    canvas.drawLine(0, baseline, getWidth(), baseline, brush);
+                    float width = Math.min(getWidth() / 4f, dp(13));
+                    if (!daily) drawBar(canvas, middle - width - dp(2), baseline, width, bucket.income, moss);
+                    drawBar(canvas, daily ? middle - width / 2 : middle + dp(2), baseline, width, bucket.expense, expenseColor);
+                    brush.setColor(muted);
+                    brush.setTextAlign(Paint.Align.CENTER);
+                    brush.setTypeface(bodyFont);
+                    brush.setTextSize(chartAxisFontSize());
+                    String label = daily ? bucket.start.substring(8) : monthAbbreviation(bucket.start);
+                    if (brush.measureText(label) > getWidth() - dp(4)) brush.setTextSize(dp(10));
+                    canvas.drawText(label, middle, getHeight() - dp(8), brush);
+                }
+
+                private void drawBar(Canvas canvas, float x, float baseline, float width, long value, int color) {
+                    if (value <= 0) return;
+                    float height = (baseline - dp(12)) * (float) ((double) value / scale) * growth[0];
+                    if (height <= 0) return;
+                    brush.setColor(color);
+                    canvas.drawRoundRect(x, baseline - height, x + width, baseline, dp(3), dp(3), brush);
+                }
+            };
+            bar.setContentDescription(chartPeriod(bucket, daily ? ReportRange.Grain.DAY : ReportRange.Grain.MONTH)
+                + (daily ? "" : ", pemasukan " + rupiah(bucket.income))
+                + ", pengeluaran " + rupiah(bucket.expense));
+            bar.setFocusable(true);
+            bar.setOnClickListener(view -> {
+                selected[0] = index;
+                dashboardChartSelection[selectionIndex] = index;
+                update.run();
+            });
+            updates.add(bar);
+            bars.addView(bar, daily ? new LinearLayout.LayoutParams(dp(48), dp(172)) :
+                new LinearLayout.LayoutParams(0, dp(172), 1));
+        }
+        if (daily) {
+            android.widget.HorizontalScrollView strip = new android.widget.HorizontalScrollView(this);
+            strip.setTag(KEEP_HORIZONTAL_TOUCH);
+            strip.addView(bars, new android.widget.HorizontalScrollView.LayoutParams(-2, -2));
+            content.addView(strip);
+            strip.post(() -> strip.scrollTo(dp(48) * selected[0], 0));
+        } else content.addView(bars, new LinearLayout.LayoutParams(-1, -2));
+        space(content, 8);
+        content.addView(detail);
+        update.run();
+        if (animatePage) bars.post(() -> {
+            if (!bars.isAttachedToWindow()) return;
+            ValueAnimator animation = ValueAnimator.ofFloat(0f, 1f);
+            animation.setDuration(240);
+            animation.setInterpolator(Motion.ENTER);
+            animation.addUpdateListener(frame -> {
+                growth[0] = (float) frame.getAnimatedValue();
+                for (View bar : updates) bar.invalidate();
+            });
+            animation.start();
+        });
     }
 
     private String csv(String value) {
@@ -2421,7 +2755,7 @@ public final class MainActivity extends Activity {
         if (data.inAccount()) {
             account.addView(button("Muat ulang data akun", false, this::refreshWeb));
             space(account, 8);
-            account.addView(button("Keluar dari akun", false, this::logoutWeb));
+            account.addView(button("Keluar dari akun", false, this::confirmExit));
         } else account.addView(button("Masuk dengan akun web", true, this::loginDialog));
         card(page, account);
         LinearLayout profile = panel();
@@ -2443,16 +2777,28 @@ public final class MainActivity extends Activity {
         card(page, profile);
 
         LinearLayout photo = panel();
-        photo.addView(text("Foto profil", 18, ink, true));
-        space(photo, 10);
         LinearLayout photoRow = row();
-        photoRow.addView(avatar(50), new LinearLayout.LayoutParams(dp(50), dp(50)));
+        photoRow.setGravity(Gravity.TOP);
+        LinearLayout info = column();
+        info.addView(avatar(50), new LinearLayout.LayoutParams(dp(50), dp(50)));
+        space(info, 8);
+        info.addView(text("Foto profil", 18, ink, true));
+        space(info, 4);
+        info.addView(text("JPG, PNG, WebP hingga 10 MB. Foto dipotong persegi.", 12, muted, false));
+        weighted(photoRow, info);
         gap(photoRow, 10);
-        weighted(photoRow, button(avatarBitmap == null ? "Tambah foto profil" : "Ganti foto profil", false, this::choosePhoto));
+        LinearLayout photoActions = column();
+        photoActions.addView(button(avatarBitmap == null ? "Tambah foto" : "Ganti foto", false, this::choosePhoto));
+        if (avatarBitmap != null) {
+            space(photoActions, 6);
+            TextView remove = button("Hapus foto", false, this::confirmRemovePhoto);
+            remove.setTextColor(negative);
+            photoActions.addView(remove);
+            ((TextView) photoActions.getChildAt(0)).setMinLines(2);
+            remove.setMinLines(2);
+        }
+        weighted(photoRow, photoActions);
         photo.addView(photoRow);
-        if (avatarBitmap != null) photo.addView(button("Hapus foto", false, this::removePhoto));
-        space(photo, 8);
-        photo.addView(text("JPG, PNG, atau WebP hingga 10 MB. Foto otomatis dipotong dari tengah menjadi persegi.", 12, muted, false));
         card(page, photo);
 
         if (data.inAccount()) {
@@ -2467,10 +2813,9 @@ public final class MainActivity extends Activity {
         LinearLayout display = panel();
         lineItem(display, "Tampilan", "Pilih tema dan animasi angka.", null, moss);
         space(display, 8);
-        settingSwitch(display, "Mode gelap", "Warna lebih redup untuk malam hari", data.dark(),
-            () -> saved(data.setting("dark", !data.dark())));
-        settingSwitch(display, "Animasi angka minimal", "Tampilkan angka langsung tanpa efek acak", data.minimalMotion(),
-            () -> saved(data.setting("minimalMotion", !data.minimalMotion())));
+        settingSwitch(display, "Mode gelap", "Warna lebih redup untuk malam hari", "dark", data.dark());
+        settingSwitch(display, "Animasi angka minimal", "Tampilkan angka langsung tanpa efek acak",
+            "minimalMotion", data.minimalMotion());
         card(page, display);
 
         LinearLayout privacy = panel();
@@ -2478,7 +2823,7 @@ public final class MainActivity extends Activity {
             : "Data lokal tersimpan di perangkat ini.", null, moss);
         space(privacy, 8);
         privacy.addView(button("Ekspor semua transaksi", false, () -> saveReportFile(data.rows("entries"), "FinTrack-semua-transaksi", false)));
-        privacy.addView(secondaryAction("Keluar", true, data.inAccount() ? this::logoutWeb : this::closeAccountView));
+        privacy.addView(secondaryAction("Keluar", false, this::confirmExit));
         card(page, privacy);
 
         LinearLayout backup = panel();
@@ -2489,6 +2834,7 @@ public final class MainActivity extends Activity {
         backup.addView(button("Pilih file cadangan", false, this::chooseBackup));
         card(page, backup);
         settingsCategories(page);
+        settingsVersion(page);
 
         if (data.inAccount()) return;
         LinearLayout local = panel();
@@ -2510,7 +2856,7 @@ public final class MainActivity extends Activity {
         card(page, local);
     }
 
-    private void settingSwitch(LinearLayout box, String title, String detail, boolean checked, Runnable action) {
+    private void settingSwitch(LinearLayout box, String title, String detail, String key, boolean checked) {
         LinearLayout controls = row();
         LinearLayout copy = column();
         copy.addView(text(title, 14, ink, true));
@@ -2521,7 +2867,24 @@ public final class MainActivity extends Activity {
         toggle.setChecked(checked);
         toggle.setMinimumHeight(dp(48));
         toggle.setContentDescription(title);
-        toggle.setOnClickListener(view -> { toggle.setChecked(checked); action.run(); });
+        toggle.setOnClickListener(view -> {
+            boolean animate = Motion.enabled(this);
+            if (!data.setting(key, toggle.isChecked())) {
+                toggle.setChecked(checked);
+                if (!animate) toggle.jumpDrawablesToCurrentState();
+                notice("Preferensi belum tersimpan. Coba lagi.");
+                return;
+            }
+            if (!animate) {
+                toggle.jumpDrawablesToCurrentState();
+                render();
+                return;
+            }
+            toggle.setClickable(false);
+            toggle.postDelayed(() -> {
+                if (!isFinishing() && !isDestroyed() && toggle.isAttachedToWindow()) render();
+            }, 220);
+        });
         controls.addView(toggle);
         box.addView(controls);
     }
@@ -2581,7 +2944,7 @@ public final class MainActivity extends Activity {
         EditText password = hasPassword ? form.field("Kata sandi saat ini", "",
             InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD) : null;
         EditText confirmation = form.field("Ketik HAPUS untuk mengonfirmasi", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
-        form.show("Hapus akun permanen?", "Hapus akun", () -> {
+        form.showSheet("Hapus akun permanen?", "Hapus akun", true, () -> {
             if (webBusy || accountResponse != snapshot) return false;
             if (!"HAPUS".equals(value(confirmation))) { confirmation.setError("Ketik HAPUS."); return false; }
             String secret = password == null ? null : password.getText().toString();
@@ -2621,7 +2984,15 @@ public final class MainActivity extends Activity {
                 String category = values.get(j);
                 TextView tag = text("●  " + category, 12, categoryColor(category), true);
                 tag.setPadding(dp(4), dp(6), dp(5), dp(6));
-                weighted(pair, tag);
+                if (isBuiltinCategory(category)) weighted(pair, tag);
+                else {
+                    LinearLayout customCategory = column();
+                    customCategory.addView(tag);
+                    TextView delete = secondaryAction("Hapus", true, () -> confirmRemoveCategory(category));
+                    delete.setContentDescription("Hapus kategori " + category);
+                    customCategory.addView(delete);
+                    weighted(pair, customCategory);
+                }
             }
             panel.addView(pair);
         }
@@ -2642,6 +3013,130 @@ public final class MainActivity extends Activity {
                     changeRecord("budgets", UUID.randomUUID().toString(), record("category", name, "limit", 1_000_000, "period", month))).show();
         }));
         card(page, panel);
+    }
+
+    private void settingsVersion(LinearLayout page) {
+        LinearLayout version = panel();
+        lineItem(version, "Versi aplikasi", "FinTrack Android Native", null, moss);
+        try {
+            android.content.pm.PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+            long code = android.os.Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+            version.addView(text(info.versionName, 16, ink, true));
+            space(version, 8);
+            TextView status = text("", 13, muted, false);
+            status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            status.setVisibility(View.GONE);
+            TextView check = button("Cek pembaruan", false, () -> { });
+            TextView release = button("Update APK", true, () -> { });
+            release.setVisibility(View.GONE);
+            check.setOnClickListener(view -> {
+                check.setEnabled(false);
+                release.setVisibility(View.GONE);
+                status.setVisibility(View.VISIBLE);
+                status.setText("Memeriksa pembaruan…");
+                marketRequests.execute(() -> {
+                    AndroidUpdate available = null;
+                    String message;
+                    try {
+                        AndroidUpdate channel = AndroidUpdate.check(getPackageName(), installedSigner());
+                        if (channel == null) message = "Metadata pembaruan resmi belum tersedia.";
+                        else if (!channel.isNewerThan(code)) message = channel.versionCode == code
+                            ? "Versi ini sudah terbaru." : "Versi terpasang lebih baru dari rilis resmi yang terdeteksi.";
+                        else {
+                            available = channel;
+                            message = "Terpasang " + info.versionName + " · Tersedia " + channel.versionName;
+                        }
+                    } catch (Exception failed) {
+                        message = "Pembaruan belum bisa diperiksa. Periksa koneksi lalu coba lagi.";
+                    }
+                    AndroidUpdate result = available;
+                    String detail = message;
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed() || !version.isAttachedToWindow()) return;
+                        status.setText(detail);
+                        check.setEnabled(true);
+                        if (result == null) return;
+                        release.setOnClickListener(tap -> {
+                            try {
+                                startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(result.releasePage.toString())));
+                            } catch (android.content.ActivityNotFoundException missing) {
+                                notice("Browser belum tersedia.");
+                            }
+                        });
+                        release.setVisibility(View.VISIBLE);
+                    });
+                });
+            });
+            version.addView(check);
+            space(version, 8);
+            version.addView(status);
+            version.addView(release);
+        } catch (android.content.pm.PackageManager.NameNotFoundException missing) {
+            version.addView(text("Informasi versi belum tersedia.", 13, muted, false));
+        }
+        card(page, version);
+    }
+
+    @SuppressWarnings("deprecation")
+    private String installedSigner() throws Exception {
+        android.content.pm.PackageManager manager = getPackageManager();
+        android.content.pm.Signature[] signers;
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            android.content.pm.SigningInfo info = manager.getPackageInfo(getPackageName(),
+                android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES).signingInfo;
+            signers = info == null ? null : info.getApkContentsSigners();
+        } else {
+            signers = manager.getPackageInfo(getPackageName(), android.content.pm.PackageManager.GET_SIGNATURES).signatures;
+        }
+        if (signers == null || signers.length != 1) throw new IOException("Tanda tangan APK belum didukung.");
+        byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(signers[0].toByteArray());
+        StringBuilder result = new StringBuilder(64);
+        for (byte value : digest) result.append(String.format(Locale.ROOT, "%02x", value & 255));
+        return result.toString();
+    }
+
+    private boolean isBuiltinCategory(String category) {
+        for (String builtin : BUILTIN_CATEGORIES) if (builtin.equalsIgnoreCase(category)) return true;
+        return false;
+    }
+
+    private String categoryUse(String category) {
+        try { return data.categoryUse(category); }
+        catch (org.json.JSONException invalid) { return "data yang belum dapat diperiksa"; }
+    }
+
+    private void confirmRemoveCategory(String category) {
+        String use = categoryUse(category);
+        if (!use.isEmpty()) {
+            notice("Kategori “" + category + "” masih digunakan oleh " + use + ".");
+            return;
+        }
+        int budgets = 0;
+        for (JSONObject budget : data.rows("budgets")) if (category.equalsIgnoreCase(budget.optString("category"))) budgets++;
+        confirmSheet("Hapus kategori “" + category + "”?",
+            budgets == 0 ? "Kategori ini akan dihapus." : "Kategori dan " + budgets + " anggaran terkait akan dihapus.",
+            "Hapus kategori", true, () -> {
+                if (webBusy) {
+                    notice("Tunggu proses akun selesai.");
+                    return false;
+                }
+                Runnable removed = () -> {
+                    if (category.equalsIgnoreCase(categoryFilter)) categoryFilter = "";
+                    notice("Kategori dihapus.");
+                };
+                if (data.inAccount()) {
+                    JSONObject snapshot = accountResponse;
+                    requestAccount(() -> web.removeCategory(snapshot, category), false, null, removed);
+                    return true;
+                }
+                if (!data.removeCategory(category)) {
+                    notice("Kategori belum dapat dihapus.");
+                    return false;
+                }
+                removed.run();
+                render();
+                return true;
+            });
     }
 
     private void chooseBackup() {
@@ -2741,7 +3236,7 @@ public final class MainActivity extends Activity {
         Form form = new Form();
         EditText email = form.field("Email", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
         EditText password = form.field("Kata sandi", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        form.show("Masuk ke FinTrack Web", "Masuk", () -> startLogin(email, password));
+        form.showDialog("Masuk ke FinTrack Web", "Masuk", () -> startLogin(email, password));
     }
 
     private boolean startLogin(EditText email, EditText password) {
@@ -2837,7 +3332,7 @@ public final class MainActivity extends Activity {
                     } else if (!login && error instanceof WebAccount.RequestError && ((WebAccount.RequestError) error).status == 409) {
                         notice("Data akun berubah. Muat ulang lewat Pengaturan, lalu coba lagi.");
                         render();
-                    } else notice(error instanceof IOException && error.getMessage() != null && error.getMessage().startsWith("Dompet masih")
+                    } else notice(error instanceof IOException && error.getMessage() != null && (error.getMessage().startsWith("Dompet masih") || error.getMessage().startsWith("Kategori masih"))
                         ? error.getMessage() : error instanceof WebAccount.RequestError ? error.getMessage()
                         : "Tidak dapat memuat akun. Periksa koneksi lalu coba lagi.");
                 });
@@ -2864,6 +3359,21 @@ public final class MainActivity extends Activity {
         scheduleFilter = 0;
         reportPeriod = null;
         showWelcome();
+    }
+
+    private void confirmExit() {
+        boolean account = data.inAccount();
+        confirmSheet(account ? "Keluar dari akun?" : "Keluar dari mode lokal?",
+            account ? "Sesi akun di aplikasi ini akan ditutup. Data akun tetap tersimpan."
+                : "Anda akan kembali ke layar awal. Catatan lokal tetap tersimpan di perangkat ini.",
+            "Keluar", false, () -> {
+                if (webBusy) {
+                    notice("Tunggu proses akun selesai.");
+                    return false;
+                }
+                if (account) logoutWeb(); else closeAccountView();
+                return true;
+            });
     }
 
     private void logoutWeb() {
@@ -2954,6 +3464,18 @@ public final class MainActivity extends Activity {
                 });
             });
         }
+    }
+
+    private void confirmRemovePhoto() {
+        confirmSheet("Hapus foto profil?", "Foto profil akan dihapus dan diganti dengan inisial nama.",
+            "Hapus foto", true, () -> {
+                if (webBusy) {
+                    notice("Tunggu proses akun selesai.");
+                    return false;
+                }
+                removePhoto();
+                return true;
+            });
     }
 
     private void removePhoto() {
@@ -3058,8 +3580,7 @@ public final class MainActivity extends Activity {
     }
 
     private List<String> categories() {
-        Set<String> values = new LinkedHashSet<>(java.util.Arrays.asList("Makanan & Minuman", "Transportasi", "Belanja",
-            "Tagihan & Utilitas", "Hiburan", "Kesehatan", "Pendidikan", "Gaji", "Bonus", "Usaha", "Investasi", "Lainnya"));
+        Set<String> values = new LinkedHashSet<>(java.util.Arrays.asList(BUILTIN_CATEGORIES));
         for (String collection : new String[]{"entries", "budgets", "recurring"}) {
             for (JSONObject item : data.rows(collection)) if (!item.optString("category").isEmpty()) values.add(item.optString("category"));
         }
@@ -3079,7 +3600,7 @@ public final class MainActivity extends Activity {
         return today.startsWith(period + "-") ? today : period + "-01";
     }
 
-    private int transactionSheetHeight(int available) {
+    private int maxSheetHeight(int available) {
         if (available <= dp(24)) return Math.max(0, available);
         return Math.min(dp(680), available - dp(16) - Math.min(dp(32), (int) (available * .08f)));
     }
@@ -3167,11 +3688,18 @@ public final class MainActivity extends Activity {
         }
 
         void enableSubmit(boolean enabled) {
-            View control = sheetSubmit == null ? ((AlertDialog) dialog).getButton(AlertDialog.BUTTON_POSITIVE) : sheetSubmit;
+            View control = sheetSubmit;
+            if (control == null && dialog instanceof AlertDialog) {
+                control = ((AlertDialog) dialog).getButton(AlertDialog.BUTTON_POSITIVE);
+            }
             if (control != null) control.setEnabled(enabled);
         }
 
         void showSheet(String title, String submit, Save save) {
+            showSheet(title, submit, false, save);
+        }
+
+        void showSheet(String title, String submit, boolean destructive, Save save) {
             LinearLayout sheet = column();
             sheet.setBackground(shape(data.dark() ? rgb("#23382D") : rgb("#F6FAF0"), 24, true));
             sheet.setElevation(dp(12));
@@ -3184,7 +3712,7 @@ public final class MainActivity extends Activity {
             LinearLayout header = row();
             header.setPadding(dp(16), dp(14), dp(12), dp(8));
             LinearLayout copy = column();
-            copy.addView(text("TRANSAKSI", 10, moss, true));
+            copy.addView(text(transaction ? "TRANSAKSI" : "FINTRACK", 10, moss, true));
             space(copy, 4);
             TextView headline = text(title, 22, ink, true);
             headline.setTypeface(headingFont);
@@ -3195,7 +3723,7 @@ public final class MainActivity extends Activity {
             TextView close = button("×", false, () -> {});
             close.setTextSize(22);
             close.setPadding(0, 0, 0, 0);
-            close.setContentDescription("Tutup formulir transaksi");
+            close.setContentDescription("Tutup " + title);
             header.addView(close, new LinearLayout.LayoutParams(dp(48), dp(48)));
             sheet.addView(header);
             View divider = new View(MainActivity.this);
@@ -3208,23 +3736,36 @@ public final class MainActivity extends Activity {
             scroll.addView(fields, new ScrollView.LayoutParams(-1, -2));
             sheet.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
-            LinearLayout footer = column();
+            LinearLayout footer = row();
             footer.setPadding(dp(16), dp(6), dp(16), dp(12));
+            TextView cancel = button("Batal", false, () -> {});
+            if (!transaction) {
+                footer.addView(cancel);
+                gap(footer, 8);
+            }
             sheetSubmit = button(submit, true, () -> {});
-            footer.addView(sheetSubmit);
+            if (destructive) clickable(sheetSubmit, negative, 11, false, () -> {});
+            weighted(footer, sheetSubmit);
             sheet.addView(footer);
 
             int width = getResources().getConfiguration().screenWidthDp >= 600 ? dp(520) : -1;
             int viewport = navigationScreen == null ? getResources().getDisplayMetrics().heightPixels : navigationScreen.getHeight();
-            scene.addView(sheet, overlay(width, transactionSheetHeight(viewport), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 10, 8));
-            scene.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) -> {
-                int height = transactionSheetHeight(b - t);
+            scene.addView(sheet, overlay(width, maxSheetHeight(viewport), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 10, 8));
+            Runnable resize = () -> {
+                int height = maxSheetHeight(scene.getHeight());
+                if (!transaction && fields.getMeasuredHeight() > 0) {
+                    height = Math.min(height, header.getMeasuredHeight() + divider.getMeasuredHeight()
+                        + fields.getMeasuredHeight() + footer.getMeasuredHeight());
+                }
                 ViewGroup.LayoutParams size = sheet.getLayoutParams();
                 if (height > 0 && size.height != height) {
                     size.height = height;
                     sheet.setLayoutParams(size);
                 }
-            });
+            };
+            View.OnLayoutChangeListener updateSize = (view, l, t, r, b, oldL, oldT, oldR, oldB) -> view.post(resize);
+            scene.addOnLayoutChangeListener(updateSize);
+            fields.addOnLayoutChangeListener(updateSize);
 
             dialog = new Dialog(MainActivity.this);
             dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
@@ -3239,7 +3780,7 @@ public final class MainActivity extends Activity {
                     | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             }
 
-            View underlying = pageLayer;
+            View underlying = openFormSheets == 0 ? pageLayer : null;
             boolean animate = motionEnabled;
             boolean[] closing = {false};
             Runnable dismiss = () -> {
@@ -3260,6 +3801,7 @@ public final class MainActivity extends Activity {
                     .withEndAction(() -> dialog.dismiss()).start();
             };
             close.setOnClickListener(view -> dismiss.run());
+            cancel.setOnClickListener(view -> dismiss.run());
             shade.setOnClickListener(view -> dismiss.run());
             sheetSubmit.setOnClickListener(view -> {
                 if (!closing[0] && save.run()) {
@@ -3268,12 +3810,14 @@ public final class MainActivity extends Activity {
                 }
             });
             dialog.setOnDismissListener(ignored -> {
+                openFormSheets--;
                 if (underlying != null && underlying == pageLayer) {
                     underlying.animate().cancel();
                     underlying.setTranslationY(0);
                 }
             });
             dialog.show();
+            openFormSheets++;
             if (window != null) window.setLayout(-1, -1);
             sheet.setFocusableInTouchMode(true);
             sheet.requestFocus();
@@ -3291,7 +3835,9 @@ public final class MainActivity extends Activity {
 
         void show(String title, Save action) { show(title, "Simpan", action); }
 
-        void show(String title, String submit, Save action) {
+        void show(String title, String submit, Save action) { showSheet(title, submit, action); }
+
+        void showDialog(String title, String submit, Save action) {
             ScrollView scroll = new ScrollView(MainActivity.this);
             scroll.addView(fields, new ScrollView.LayoutParams(-1, -2));
             AlertDialog alert = new AlertDialog.Builder(MainActivity.this).setTitle(title).setView(scroll)
@@ -3309,6 +3855,13 @@ public final class MainActivity extends Activity {
     }
 
     private interface Save { boolean run(); }
+
+    private void confirmSheet(String title, String message, String submit, boolean destructive, Save action) {
+        Form form = new Form();
+        form.fields.addView(text(message, 14, ink, false));
+        form.showSheet(title, submit, destructive, action);
+    }
+
     private String value(EditText field) { return field.getText().toString().trim(); }
 
     private boolean required(EditText field) {
@@ -3521,7 +4074,7 @@ public final class MainActivity extends Activity {
             }
         });
         String id = recordId(current);
-        form.show(current == null ? "Atur Anggaran" : "Ubah Anggaran", () -> {
+        form.show(current == null ? "Tambah Anggaran" : "Ubah Anggaran", () -> {
             long budget = amount(limit, false);
             if (budget < 0 || (!value(name).isEmpty() && !required(name))) return false;
             int selectedMode = mode.getSelectedItemPosition();
@@ -3544,6 +4097,141 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private String colorHex(int color) {
+        return String.format(Locale.ROOT, "#%06X", color & 0xFFFFFF);
+    }
+
+    private String normalizeWalletColor(String input) {
+        return input.matches("#?[0-9a-fA-F]{6}") ? "#" + input.replace("#", "").toUpperCase(Locale.ROOT) : null;
+    }
+
+    private double channelLuminance(int value) {
+        double channel = value / 255.0;
+        return channel <= .04045 ? channel / 12.92 : Math.pow((channel + .055) / 1.055, 2.4);
+    }
+
+    private interface WalletColorSelected { void accept(String color); }
+
+    private void pickWalletColor(String name, String fallback, String initial, WalletColorSelected selected) {
+        Form picker = new Form();
+        String[] draft = {initial};
+        int fallbackColor = rgb(fallback);
+        int initialColor = initial == null ? fallbackColor : rgb(initial);
+        LinearLayout preview = row();
+        preview.setPadding(dp(12), dp(10), dp(12), dp(10));
+        preview.setBackground(shape(surface, 12, true));
+        View swatch = new View(this);
+        preview.addView(swatch, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        gap(preview, 10);
+        LinearLayout copy = column();
+        copy.addView(text(name.isEmpty() ? "Dompet Anda" : name, 14, ink, true));
+        TextView description = text("", 12, muted, false);
+        copy.addView(description);
+        weighted(preview, copy);
+        picker.fields.addView(preview);
+        space(picker.fields, 12);
+        picker.label("Palet cepat");
+        android.widget.SeekBar brightness = new android.widget.SeekBar(this);
+        brightness.setMax(100);
+        brightness.setContentDescription("Kecerahan warna");
+        brightness.setMinimumHeight(dp(44));
+        EditText hex = edit("#AABBCC", colorHex(initialColor), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        hex.setContentDescription("Kode warna HEX");
+        hex.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(7)});
+        boolean[] refreshing = {false};
+        Runnable refreshPreview = () -> {
+            String color = draft[0] == null ? colorHex(fallbackColor) : draft[0];
+            swatch.setBackground(shape(rgb(color), 9, true));
+            description.setText(draft[0] == null ? "Otomatis · " + color : "Pratinjau · " + color);
+        };
+        WalletColorWheel wheel = new WalletColorWheel(this, initialColor, color -> {
+            if (refreshing[0]) return;
+            draft[0] = colorHex(color);
+            float[] hsv = new float[3];
+            android.graphics.Color.colorToHSV(color, hsv);
+            refreshing[0] = true;
+            brightness.setProgress(Math.round(hsv[2] * 100));
+            hex.setText(draft[0]);
+            refreshing[0] = false;
+            refreshPreview.run();
+        });
+        Runnable refreshControls = () -> {
+            int color = draft[0] == null ? fallbackColor : rgb(draft[0]);
+            float[] hsv = new float[3];
+            android.graphics.Color.colorToHSV(color, hsv);
+            refreshing[0] = true;
+            wheel.setColor(color);
+            brightness.setProgress(Math.round(hsv[2] * 100));
+            hex.setText(colorHex(color));
+            refreshing[0] = false;
+            refreshPreview.run();
+        };
+        for (int offset = 0; offset < WALLET_COLORS.length; offset += 4) {
+            LinearLayout palette = row();
+            for (int i = offset; i < Math.min(offset + 4, WALLET_COLORS.length); i++) {
+                String color = colorHex(rgb(WALLET_COLORS[i]));
+                FrameLayout choice = new FrameLayout(this);
+                View sample = new View(this);
+                sample.setBackground(shape(rgb(color), 9, false));
+                choice.addView(sample, new FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER));
+                choice.setMinimumHeight(dp(48));
+                choice.setContentDescription(COLOR_LABELS[i] + ", " + color);
+                clickable(choice, surface, 10, false, () -> {
+                    draft[0] = color;
+                    refreshControls.run();
+                });
+                weighted(palette, choice);
+            }
+            if (offset > 0) {
+                TextView automatic = button("Otomatis", false, () -> {
+                    draft[0] = null;
+                    refreshControls.run();
+                });
+                automatic.setPadding(dp(2), dp(6), dp(2), dp(6));
+                weighted(palette, automatic);
+            }
+            picker.fields.addView(palette);
+        }
+        space(picker.fields, 10);
+        picker.label("Roda warna");
+        picker.fields.addView(wheel, new LinearLayout.LayoutParams(-1, dp(180)));
+        picker.fields.addView(brightness);
+        picker.label("Kode warna HEX");
+        picker.fields.addView(hex, new LinearLayout.LayoutParams(-1, -2));
+        brightness.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onStartTrackingTouch(android.widget.SeekBar bar) {}
+            @Override public void onStopTrackingTouch(android.widget.SeekBar bar) {}
+            @Override public void onProgressChanged(android.widget.SeekBar bar, int progress, boolean user) {
+                if (user) wheel.setBrightness(progress / 100f);
+            }
+        });
+        hex.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            @Override public void afterTextChanged(Editable value) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
+                if (refreshing[0]) return;
+                String color = normalizeWalletColor(value.toString().trim());
+                if (color == null) return;
+                draft[0] = color;
+                int selectedColor = rgb(color);
+                wheel.setColor(selectedColor);
+                float[] hsv = new float[3];
+                android.graphics.Color.colorToHSV(selectedColor, hsv);
+                brightness.setProgress(Math.round(hsv[2] * 100));
+                refreshPreview.run();
+            }
+        });
+        refreshControls.run();
+        picker.show("Warna dompet", "Pilih warna", () -> {
+            if (normalizeWalletColor(value(hex)) == null) {
+                hex.setError("Masukkan enam digit HEX, misalnya #3B82F6.");
+                return false;
+            }
+            selected.accept(draft[0]);
+            return true;
+        });
+    }
+
     private void editWallet(JSONObject current) {
         Form form = new Form();
         EditText name = form.field("Nama dompet", current == null ? "" : current.optString("name"),
@@ -3551,20 +4239,48 @@ public final class MainActivity extends Activity {
         Spinner kind = current == null ? form.choices("Jenis dompet", new String[]{"Bank", "Tunai", "Dompet digital", "Kartu kredit"}) : null;
         EditText opening = form.field("Saldo awal", current == null ? "0" : current.optString("openingBalance", "0"), InputType.TYPE_CLASS_NUMBER);
         String id = recordId(current);
-        String selectedColor = current == null ? null : current.optString("color");
-        boolean customColor = selectedColor != null && selectedColor.matches("#[0-9a-fA-F]{6}");
-        String[] palette = new String[COLOR_LABELS.length + 1];
-        palette[0] = customColor ? "Warna saat ini (" + selectedColor + ")" : "Otomatis";
-        System.arraycopy(COLOR_LABELS, 0, palette, 1, COLOR_LABELS.length);
-        Spinner chosenColor = form.choices("Warna dompet", palette);
+        String[] types = {"bank", "cash", "ewallet", "credit"};
+        String[] selectedColor = {current == null ? null : normalizeWalletColor(current.optString("color"))};
+        space(form.fields, 8);
+        form.label("Warna dompet");
+        FrameLayout tile = new FrameLayout(this);
+        TextView swatch = text("", 14, ink, true);
+        swatch.setGravity(Gravity.CENTER);
+        swatch.setPadding(dp(8), 0, dp(8), 0);
+        tile.addView(swatch, new FrameLayout.LayoutParams(-1, -1));
+        Runnable refresh = () -> {
+            String type = current == null ? types[kind.getSelectedItemPosition()] : current.optString("type");
+            int color = rgb(selectedColor[0] == null ? walletDefaultColor(type, id) : selectedColor[0]);
+            swatch.setText(selectedColor[0] == null ? "Otomatis" : selectedColor[0]);
+            double luminance = .2126 * channelLuminance(android.graphics.Color.red(color))
+                + .7152 * channelLuminance(android.graphics.Color.green(color))
+                + .0722 * channelLuminance(android.graphics.Color.blue(color));
+            swatch.setTextColor(luminance > .18 ? 0xFF000000 : 0xFFFFFFFF);
+            swatch.setBackground(shape(color, 12, false));
+            tile.setContentDescription("Pilih warna dompet, " + swatch.getText());
+        };
+        // The chooser only changes this form's draft until the wallet itself is saved.
+        clickable(tile, surface, 12, true, () -> {
+            String type = current == null ? types[kind.getSelectedItemPosition()] : current.optString("type");
+            pickWalletColor(value(name), walletDefaultColor(type, id), selectedColor[0], color -> {
+                selectedColor[0] = color;
+                refresh.run();
+            });
+        });
+        form.fields.addView(tile, new LinearLayout.LayoutParams(-1, dp(48)));
+        if (kind != null) kind.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int index, long id) {
+                refresh.run();
+            }
+        });
+        refresh.run();
         form.show(current == null ? "Tambah Dompet" : "Ubah Dompet", () -> {
             if (!required(name)) return false;
             long balance = amount(opening, true);
             if (balance < 0) return false;
-            String type = current == null ? new String[]{"bank", "cash", "ewallet", "credit"}[kind.getSelectedItemPosition()]
-                : current.optString("type");
-            int selected = chosenColor.getSelectedItemPosition();
-            String color = selected > 0 ? WALLET_COLORS[selected - 1] : customColor ? selectedColor : walletDefaultColor(type, id);
+            String type = current == null ? types[kind.getSelectedItemPosition()] : current.optString("type");
+            String color = selectedColor[0] == null ? walletDefaultColor(type, id) : selectedColor[0];
             JSONObject fields = current == null ? record("name", value(name), "openingBalance", balance, "type", type, "color", color)
                 : record("name", value(name), "openingBalance", balance, "color", color);
             return changeRecord("wallets", id, fields, form);
@@ -3594,7 +4310,7 @@ public final class MainActivity extends Activity {
         frequency.setSelection(java.util.Arrays.asList(FREQUENCY_LABELS).indexOf(frequencyLabel(current == null ? "monthly" : current.optString("frequency"))));
         String[] date = dateField(form, "Tanggal berikutnya", current == null ? defaultDate() : current.optString("nextDate"));
         String id = recordId(current);
-        form.show(current == null ? "Buat Jadwal" : "Ubah Jadwal", () -> {
+        form.show(current == null ? "Buat Jadwal Anggaran" : "Ubah Jadwal", () -> {
             if (!required(title)) return false;
             long value = amount(nominal, false);
             if (value < 0) return false;
@@ -3675,17 +4391,45 @@ public final class MainActivity extends Activity {
                     rounded(canvas, 13, 11, 21, 16, 2);
                     canvas.drawPoint(16, 13.5f, brush);
                     break;
+                case "banknote":
+                    rounded(canvas, 3, 6, 21, 18, 2);
+                    canvas.drawCircle(12, 12, 2.2f, brush);
+                    canvas.drawPoint(6.5f, 12, brush);
+                    canvas.drawPoint(17.5f, 12, brush);
+                    break;
+                case "phone":
+                    rounded(canvas, 7, 3, 17, 21, 2);
+                    canvas.drawPoint(12, 18, brush);
+                    break;
                 case "search":
                     canvas.drawCircle(10.5f, 10.5f, 6, brush);
                     lines(canvas, 15, 15, 21, 21);
                     break;
                 case "calendar":
+                case "calendar-end":
                     rounded(canvas, 4, 6, 20, 20, 3);
                     lines(canvas, 4, 10, 20, 10);
                     lines(canvas, 8, 4, 8, 8);
                     lines(canvas, 16, 4, 16, 8);
-                    canvas.drawPoint(9, 14, brush);
-                    canvas.drawPoint(13, 14, brush);
+                    if ("calendar-end".equals(name)) lines(canvas, 9, 15, 15, 15, 13, 13);
+                    else {
+                        canvas.drawPoint(9, 14, brush);
+                        canvas.drawPoint(13, 14, brush);
+                    }
+                    break;
+                case "download":
+                    lines(canvas, 12, 3, 12, 15, 8, 11);
+                    lines(canvas, 12, 15, 16, 11);
+                    lines(canvas, 4, 15, 4, 20, 20, 20, 20, 15);
+                    break;
+                case "filter":
+                    lines(canvas, 4, 6, 20, 6);
+                    lines(canvas, 7, 12, 17, 12);
+                    lines(canvas, 10, 18, 14, 18);
+                    break;
+                case "tag":
+                    lines(canvas, 4, 4, 12, 4, 21, 13, 13, 21, 4, 12, 4, 4);
+                    canvas.drawPoint(8, 8, brush);
                     break;
                 case "moon":
                     canvas.drawArc(4, 4, 20, 20, 20, 259, false, brush);

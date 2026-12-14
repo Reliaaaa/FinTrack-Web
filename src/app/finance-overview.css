@@ -1,0 +1,108 @@
+.dashboard-overview .dashboard-budget-status,
+.dashboard-overview > .dashboard-compact-card {
+  margin-bottom: var(--panel-gap);
+}
+
+.dashboard-overview .dashboard-budget-status .budget-mini-list {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.dashboard-budget-status .budget-title {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.dashboard-budget-status .budget-title .status-pill {
+  white-space: normal;
+}
+
+.dashboard-overview .dashboard-money-balances > .kpi-card {
+  min-height: 0;
+}
+
+.daily-expense-chart {
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+}
+
+.daily-expense-header, .daily-expense-detail {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.daily-expense-header h3 { margin: 0; font-size: var(--text-body); }
+.daily-expense-header p, .daily-expense-header span, .daily-expense-note { color: var(--muted); font-size: var(--text-meta); }
+.daily-expense-header p, .daily-expense-note { margin: 3px 0 0; }
+.daily-expense-header strong { display: block; font-size: var(--text-body); overflow-wrap: anywhere; }
+
+.daily-expense-bars {
+  display: grid;
+  grid-auto-columns: 44px;
+  grid-auto-flow: column;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  padding-block: 4px;
+  margin-block: var(--space-2);
+}
+
+.daily-expense-bars button {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 7px;
+  padding: 4px;
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  font-size: var(--text-meta);
+}
+
+.daily-expense-bars button:hover, .daily-expense-bars button[aria-pressed='true'] {
+  background: var(--hover);
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+.daily-expense-bars button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.daily-expense-slot {
+  display: flex;
+  height: 74px;
+  width: 20px;
+  align-items: flex-end;
+  border-bottom: 1px solid var(--line);
+}
+
+.daily-expense-slot > span { width: 100%; background: var(--chart-expense); border-radius: 4px 4px 0 0; }
+.daily-expense-bars button[aria-pressed='true'] .daily-expense-slot > span { background: var(--rose); }
+
+.daily-expense-detail {
+  background: var(--hover);
+  border-radius: 8px;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-small);
+}
+
+.wallet-summary .lead-finance-value,
+.recurring-stats .card .lead-finance-value,
+.report-stats .card .lead-finance-value {
+  font-size: clamp(1.4rem, 3.1vw, 2.35rem);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.15;
+}
+
+.wallet-summary .lead-finance-value { font-size: clamp(1.95rem, 3.25vw, 2.35rem); }
+:is(.wallet-summary, .recurring-stats .card, .report-stats .card) .lead-finance-value span {
+  color: inherit;
+  font-size: inherit;
+}
+
+@media (max-width: 700px) {
+  .dashboard-overview .dashboard-budget-status .budget-mini-list { grid-template-columns: minmax(0, 1fr); }
+}

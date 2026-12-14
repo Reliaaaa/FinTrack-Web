@@ -59,6 +59,12 @@ final class WebAccount {
         return saveSnapshot(updated);
     }
 
+    JSONObject removeCategory(JSONObject account, String category) throws IOException, JSONException {
+        JSONObject updated = new JSONObject(account.toString());
+        FinanceRecords.removeCategory(updated.getJSONObject("data"), category);
+        return saveSnapshot(updated);
+    }
+
     JSONObject restore(JSONObject account, JSONObject snapshot) throws IOException, JSONException {
         JSONObject updated = new JSONObject(account.toString());
         updated.put("data", snapshot);

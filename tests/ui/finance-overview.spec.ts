@@ -34,9 +34,10 @@ test('dasbor mengurutkan kartu dan menunjukkan total hari dari batang yang dipil
     'Status Anggaran', 'Transaksi Terbaru', 'Pengeluaran per Kategori',
     'Arus Kas', 'Tagihan Berikutnya', 'Simpanan & Goals',
   ]);
-  const balance = page.getByRole('group', { name: 'Saldo uang saat ini' });
+  const balance = page.getByRole('group', { name: 'Ringkasan saldo dan aktivitas' });
   await expect(balance.locator('.kpi-head > span:first-child')).toHaveText(['Uang Tunai', 'Uang Digital']);
-  await expect(balance.locator('+ .dashboard-budget-status')).toContainText('Status Anggaran');
+  await expect(balance.locator('.dashboard-money-side').first()).toContainText('Status Anggaran');
+  await expect(balance.locator('.dashboard-money-side').last()).toContainText('Transaksi Terbaru');
   const chart = page.getByRole('region', { name: 'Pengeluaran harian' });
   await expect(chart).toContainText(/Desember 2026/);
   await expect(chart).toContainText(/Rp\s*12\.000/);
@@ -48,6 +49,26 @@ test('dasbor mengurutkan kartu dan menunjukkan total hari dari batang yang dipil
   await lastDay.press('ArrowLeft');
   await expect(chart.getByRole('button', { name: /30 Des 2026/ })).toBeFocused();
   await expect(chart.locator('output')).toContainText(/Rp\s*0/);
+});
+
+test('kolom saldo mengisi ruang dan kartu bawah sejajar di Web desktop', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/?mode=lokal');
+  const summary = page.getByRole('group', { name: 'Ringkasan saldo dan aktivitas' });
+  const [cash, digital, budget, recent] = await Promise.all([
+    summary.locator('.kpi-card').filter({ hasText: 'Uang Tunai' }).boundingBox(),
+    summary.locator('.digital-money-card').boundingBox(),
+    summary.locator('.dashboard-budget-status').boundingBox(),
+    summary.locator('.dashboard-compact-card').boundingBox(),
+  ]);
+
+  expect(cash && digital && budget && recent).toBeTruthy();
+  expect(budget!.x).toBeCloseTo(cash!.x);
+  expect(recent!.x).toBeCloseTo(digital!.x);
+  expect(cash!.x).toBeLessThan(digital!.x);
+  expect(budget!.y - (cash!.y + cash!.height)).toBeGreaterThan(0);
+  expect(recent!.y - (digital!.y + digital!.height)).toBeCloseTo(budget!.y - (cash!.y + cash!.height));
+  expect(budget!.y + budget!.height).toBeCloseTo(recent!.y + recent!.height);
 });
 
 test('peringatan anggaran persis 100% tetap kuning di dasbor dan tab Anggaran', async ({ page }) => {

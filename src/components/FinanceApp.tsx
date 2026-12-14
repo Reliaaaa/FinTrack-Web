@@ -643,7 +643,7 @@ function Dashboard({ data, current, categories, trend, period, open, go, goldPri
   const budgetSummary = budgets.map(({ budget, range }) => {
     const spent = budgetSpent(data, budget, range);
     return { budget, range, spent, status: budgetStatus(spent, budget.limit) };
-  }).sort((a, b) => b.spent / b.budget.limit - a.spent / a.budget.limit).slice(0, 3);
+  }).sort((a, b) => b.spent / b.budget.limit - a.spent / a.budget.limit);
   const periodKey = monthKey(period);
   const recent = [...data.entries].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4);
   const upcoming = data.recurring

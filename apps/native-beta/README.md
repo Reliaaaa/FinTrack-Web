@@ -33,7 +33,7 @@ Pasang `apps/native-beta/build/android/FinTrack-Native-Beta-Android.apk` di Andr
 
 Lihat [panduan animasi Android](../../docs/android-animation.md).
 
-Rilis Android resmi memakai nama FinTrack dan ID paket yang sama dengan native beta. Unduh APK dari [GitHub Releases](https://github.com/Reliaaaa/FinTrack-Web/releases/tag/android-v1.1.2). APK WebView lama dipasang dengan ID paket terpisah. Untuk memindahkan data lokal, ekspor backup JSON melalui Pengaturan di WebView, lalu pulihkan di FinTrack Android. Data akun FinTrack Web tersedia setelah masuk kembali.
+Rilis Android resmi memakai nama FinTrack dan ID paket yang sama dengan native beta. Unduh APK dari [GitHub Releases](https://github.com/Reliaaaa/FinTrack-Web/releases/tag/android-v1.1.3). APK WebView lama dipasang dengan ID paket terpisah. Untuk memindahkan data lokal, ekspor backup JSON melalui Pengaturan di WebView, lalu pulihkan di FinTrack Android. Data akun FinTrack Web tersedia setelah masuk kembali.
 
 ## Pemeriksaan pembaruan
 

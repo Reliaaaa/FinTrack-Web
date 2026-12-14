@@ -1,5 +1,13 @@
 import { FinanceData, monthEntries, walletMarketValue, budgetsForMonth, budgetSpent, digitalWalletBalances } from './finance';
 
+export function budgetStatus(spent: number, limit: number) {
+  if (limit <= 0) return { tone: 'none', label: 'Belum ada anggaran', percent: 0 } as const;
+  const percent = Math.round(spent / limit * 100);
+  if (spent > limit) return { tone: 'rose', label: 'Melebihi batas', percent } as const;
+  if (spent * 100 >= limit * 80) return { tone: 'amber', label: 'Mendekati batas', percent } as const;
+  return { tone: 'green', label: 'Terkendali', percent } as const;
+}
+
 export function budgetTotals(data: FinanceData, cycles: ReturnType<typeof budgetsForMonth>) {
   const budgetLimit = cycles.reduce((sum, { budget }) => sum + budget.limit, 0);
   const spending = cycles.reduce((sum, { budget, range }) => sum + budgetSpent(data, budget, range), 0);
@@ -92,6 +100,11 @@ export function previousDateRange(startDate: string, endDate: string): ReportDat
   return { startDate: dateKey(previousStart), endDate: dateKey(previousEnd) };
 }
 
+export function reportGranularity(days: number) {
+  if (days <= 31) return 'daily';
+  return days <= 92 ? 'weekly' : 'monthly';
+}
+
 export function cashflowForDateRange(data: FinanceData, startDate: string, endDate: string) {
   const days = dateRangeDayCount(startDate, endDate);
   if (!days) return [];
@@ -108,7 +121,8 @@ export function cashflowForDateRange(data: FinanceData, startDate: string, endDa
   const labelDay = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', timeZone: 'UTC' });
   const labelMonth = new Intl.DateTimeFormat('id-ID', { month: 'short', year: '2-digit', timeZone: 'UTC' });
 
-  if (days <= 31) {
+  const granularity = reportGranularity(days);
+  if (granularity === 'daily') {
     const result: ReturnType<typeof total>[] = [];
     for (let cursor = new Date(start); cursor <= end; cursor.setUTCDate(cursor.getUTCDate() + 1)) {
       result.push(total(cursor, cursor, labelDay.format(cursor)));
@@ -116,7 +130,7 @@ export function cashflowForDateRange(data: FinanceData, startDate: string, endDa
     return result;
   }
 
-  if (days <= 180) {
+  if (granularity === 'weekly') {
     const result: ReturnType<typeof total>[] = [];
     for (let cursor = new Date(start); cursor <= end;) {
       const through = new Date(cursor);

@@ -13,6 +13,18 @@ import java.util.TimeZone;
 import org.json.JSONObject;
 
 final class ReportRange {
+    enum Grain { DAY, WEEK, MONTH }
+
+    static final class Bucket {
+        final String start, end;
+        long income, expense;
+
+        Bucket(String start, String end) {
+            this.start = start;
+            this.end = end;
+        }
+    }
+
     final String start;
     final String end;
     final List<JSONObject> entries = new ArrayList<>();
@@ -65,6 +77,45 @@ final class ReportRange {
         String previousEnd = date(cursor);
         cursor.add(Calendar.DAY_OF_MONTH, 1 - days(start, end));
         return new ReportRange(date(cursor), previousEnd, all);
+    }
+
+    Grain grain() {
+        int length = days(start, end);
+        return length <= 31 ? Grain.DAY : length <= 92 ? Grain.WEEK : Grain.MONTH;
+    }
+
+    List<Bucket> buckets(Grain grain) {
+        List<Bucket> buckets = new ArrayList<>();
+        Calendar cursor = calendar(start);
+        Calendar limit = calendar(end);
+        while (!cursor.after(limit)) {
+            Calendar through = (Calendar) cursor.clone();
+            if (grain == Grain.WEEK) through.add(Calendar.DAY_OF_MONTH, 6);
+            else if (grain == Grain.MONTH) through.set(Calendar.DAY_OF_MONTH, through.getActualMaximum(Calendar.DAY_OF_MONTH));
+            if (through.after(limit)) through = (Calendar) limit.clone();
+            buckets.add(new Bucket(date(cursor), date(through)));
+            cursor = through;
+            cursor.add(Calendar.DAY_OF_MONTH, 1);
+        }
+        // For descending transaction dates, each transaction examines at most one bucket after advancing.
+        int index = buckets.size() - 1;
+        for (JSONObject entry : entries) {
+            String day = entry.optString("date");
+            while (index > 0 && day.compareTo(buckets.get(index).start) < 0) index--;
+            Bucket bucket = buckets.get(index);
+            if ("income".equals(entry.optString("type"))) bucket.income += entry.optLong("amount");
+            else if ("expense".equals(entry.optString("type"))) bucket.expense += entry.optLong("amount");
+        }
+        return buckets;
+    }
+
+    List<JSONObject> largestExpenses(int count) {
+        List<JSONObject> largest = new ArrayList<>();
+        for (JSONObject entry : entries) {
+            if ("expense".equals(entry.optString("type"))) largest.add(entry);
+        }
+        Collections.sort(largest, (first, second) -> Long.compare(second.optLong("amount"), first.optLong("amount")));
+        return largest.subList(0, Math.min(count, largest.size()));
     }
 
     static String[] quick(String period, int months) {

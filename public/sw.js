@@ -1,5 +1,10 @@
-const CACHE = 'fintrack-shell-v1';
-const SHELL = ['/', '/icon.svg', '/manifest.webmanifest'];
+const CACHE = 'fintrack-shell-v2';
+const BRAND_ASSETS = [
+  '/icon.svg', '/favicon.ico', '/favicon-16.png', '/favicon-32.png', '/apple-touch-icon.png',
+  '/pwa-192.png', '/pwa-512.png', '/pwa-maskable-512.png', '/manifest.webmanifest',
+  '/brand/fintrack-symbol-on-light.svg', '/brand/fintrack-symbol-on-dark.svg',
+];
+const SHELL = ['/', ...BRAND_ASSETS];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)));
   self.skipWaiting();
@@ -15,7 +20,8 @@ self.addEventListener('fetch', event => {
     event.respondWith(fetch(request).catch(() => caches.match('/')));
     return;
   }
-  if (new URL(request.url).pathname.startsWith('/_next/static/')) {
+  const path = new URL(request.url).pathname;
+  if (BRAND_ASSETS.includes(path) || path.startsWith('/_next/static/')) {
     event.respondWith(caches.open(CACHE).then(async cache => {
       const cached = await cache.match(request);
       if (cached) return cached;

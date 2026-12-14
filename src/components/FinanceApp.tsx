@@ -725,18 +725,6 @@ function Dashboard({ data, current, categories, trend, period, open, go, goldPri
     <div className="kpi-grid">
       {cards.map((card, index) => <DashboardCard key={card.label} {...card} primary={index === 0} />)}
     </div>
-    <div className="card padded-card dashboard-budget-status">
-      <SectionHeading title="Status Anggaran" action={<MotionButton className="text-link" onClick={() => go('budgets')}>Kelola <ArrowRight size={14} /></MotionButton>} />
-      {budgets.length ? <div className="budget-mini-list">
-        {budgetSummary.map(({ budget, range, spent, status }) => {
-          return <div className="budget-mini" key={`${budget.id}-${range.start}`}>
-            <div className="budget-title"><span>{budget.title || budget.category}</span><strong className={`status-pill ${status.tone}`}>{status.label} · {status.percent}%</strong></div>
-            <BudgetBar spent={spent} limit={budget.limit} />
-            {budget.startDate && <small className="budget-range">{budgetRangeLabel(budget, range)}</small>}
-          </div>;
-        })}
-      </div> : <Empty title="Belum ada anggaran" detail="Tetapkan batas belanja untuk mulai memantau." action={<MotionButton className="button button-dark" onClick={() => open({ kind: 'budget' })}>Atur anggaran</MotionButton>} />}
-    </div>
     <div className="kpi-grid dashboard-money-balances" role="group" aria-label="Saldo uang saat ini">
       <DashboardCard label="Uang Tunai" value={current.cashBalance} icon={Banknote} detail="Total saldo dompet tunai" />
       <div className="card kpi-card digital-money-card">
@@ -759,6 +747,18 @@ function Dashboard({ data, current, categories, trend, period, open, go, goldPri
           </div> : <p className="digital-wallet-empty">Belum ada rekening bank atau e-wallet.</p>}
         </div>
       </div>
+    </div>
+    <div className="card padded-card dashboard-budget-status">
+      <SectionHeading title="Status Anggaran" action={<MotionButton className="text-link" onClick={() => go('budgets')}>Kelola <ArrowRight size={14} /></MotionButton>} />
+      {budgets.length ? <div className="budget-mini-list">
+        {budgetSummary.map(({ budget, range, spent, status }) => {
+          return <div className="budget-mini" key={`${budget.id}-${range.start}`}>
+            <div className="budget-title"><span>{budget.title || budget.category}</span><strong className={`status-pill ${status.tone}`}>{status.label} · {status.percent}%</strong></div>
+            <BudgetBar spent={spent} limit={budget.limit} />
+            {budget.startDate && <small className="budget-range">{budgetRangeLabel(budget, range)}</small>}
+          </div>;
+        })}
+      </div> : <Empty title="Belum ada anggaran" detail="Tetapkan batas belanja untuk mulai memantau." action={<MotionButton className="button button-dark" onClick={() => open({ kind: 'budget' })}>Atur anggaran</MotionButton>} />}
     </div>
     <div className="card padded-card dashboard-compact-card">
       <SectionHeading title="Transaksi Terbaru" action={<MotionButton className="text-link" onClick={() => go('transactions')}>Lihat semua <ArrowRight size={14} /></MotionButton>} />

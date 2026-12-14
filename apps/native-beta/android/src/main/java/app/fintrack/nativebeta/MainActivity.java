@@ -1168,7 +1168,6 @@ public final class MainActivity extends Activity {
             summary("Pemasukan", income, "Bulan terpilih", "down", true));
         pair(page, summary("Pengeluaran", expense, "Bulan terpilih", "up", true),
             summary("Sisa anggaran", limits - spent, "Bulan terpilih", "budget", true));
-        card(page, dashboardBudgets(budgets));
         card(page, summary("Uang tunai", cash, "Total saldo kas", "banknote"));
         LinearLayout digitalCard = summary("Uang Digital", digital, "Total saldo rekening bank dan e-wallet", "phone");
         divider(digitalCard);
@@ -1190,6 +1189,7 @@ public final class MainActivity extends Activity {
         space(digitalCard, 8);
         digitalCard.addView(button("Lihat semua dompet", false, () -> open(4)));
         card(page, digitalCard);
+        card(page, dashboardBudgets(budgets));
 
         LinearLayout recent = panel();
         recent.addView(text("Transaksi terbaru", 16, ink, true));

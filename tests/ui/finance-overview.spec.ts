@@ -13,8 +13,12 @@ const data: FinanceData = {
     { id: 'x3', type: 'expense', title: 'Belanja akhir bulan', date: '2026-12-31', walletId: 'cash', amount: 2000, category: 'Transportasi' },
   ],
   budgets: [
+    { id: 'b3', category: 'Hiburan', limit: 80_000, period: '2026-12' },
     { id: 'b1', category: 'Belanja', limit: 10_000, period: '2026-12' },
+    { id: 'b4', category: 'Kesehatan', limit: 60_000, period: '2026-12' },
     { id: 'b2', category: 'Transportasi', limit: 1500, period: '2026-12' },
+    { id: 'b5', category: 'Pendidikan', limit: 70_000, period: '2026-12' },
+    { id: 'b6', category: 'Liburan Oktober', limit: 100_000, period: '2026-10' },
   ],
   recurring: [],
 };
@@ -55,6 +59,17 @@ test('kolom saldo mengisi ruang dan kartu bawah sejajar di Web desktop', async (
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/?mode=lokal');
   const summary = page.getByRole('group', { name: 'Ringkasan saldo dan aktivitas' });
+  const budgetList = summary.locator('.dashboard-budget-status .budget-mini-list');
+  await expect(budgetList.locator('.budget-title > span')).toHaveText([
+    'Transportasi', 'Belanja', 'Hiburan', 'Kesehatan', 'Pendidikan',
+  ]);
+  const rows = await budgetList.locator('.budget-mini').evaluateAll(items =>
+    items.map(item => item.getBoundingClientRect().top)
+  );
+  expect(rows.slice(0, 3)).toEqual([rows[0], rows[0], rows[0]]);
+  expect(rows[3]).toBeGreaterThan(rows[0]);
+  expect(rows[4]).toBe(rows[3]);
+
   const [cash, digital, budget, recent] = await Promise.all([
     summary.locator('.kpi-card').filter({ hasText: 'Uang Tunai' }).boundingBox(),
     summary.locator('.digital-money-card').boundingBox(),

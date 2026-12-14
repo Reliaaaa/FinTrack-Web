@@ -1,5 +1,5 @@
 .dashboard-overview .dashboard-budget-status .budget-mini-list {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-3);
 }
 
@@ -10,6 +10,15 @@
 
 .dashboard-budget-status .budget-title .status-pill {
   white-space: normal;
+}
+
+.dashboard-budget-status .budget-mini {
+  overflow-wrap: anywhere;
+}
+
+.dashboard-budget-status .progress-label {
+  flex-wrap: wrap;
+  gap: 4px 8px;
 }
 
 .dashboard-overview .dashboard-money-side > .kpi-card {
@@ -99,5 +108,5 @@
 }
 
 @media (max-width: 700px) {
-  .dashboard-overview .dashboard-budget-status .budget-mini-list { grid-template-columns: minmax(0, 1fr); }
+  .dashboard-overview .dashboard-budget-status .budget-mini-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

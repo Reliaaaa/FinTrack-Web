@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="FinTrackTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:scrollViewStyle">@style/FinTrackVerticalScroll</item>
+        <item name="android:horizontalScrollViewStyle">@style/FinTrackHorizontalScroll</item>
+    </style>
+
+    <style name="FinTrackVerticalScroll" parent="android:style/Widget.Material.Light.ScrollView">
+        <item name="android:scrollbarThumbVertical">@drawable/scrollbar_thumb</item>
+        <item name="android:scrollbarTrackVertical">@android:color/transparent</item>
+        <item name="android:scrollbarSize">3dp</item>
+        <item name="android:scrollbarStyle">insideOverlay</item>
+        <item name="android:fadeScrollbars">true</item>
+    </style>
+
+    <style name="FinTrackHorizontalScroll" parent="android:style/Widget.Material.Light.HorizontalScrollView">
+        <item name="android:scrollbarThumbHorizontal">@drawable/scrollbar_thumb</item>
+        <item name="android:scrollbarTrackHorizontal">@android:color/transparent</item>
+        <item name="android:scrollbarSize">3dp</item>
+        <item name="android:scrollbarStyle">insideOverlay</item>
+        <item name="android:fadeScrollbars">true</item>
+    </style>
+</resources>

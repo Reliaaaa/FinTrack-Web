@@ -8,6 +8,7 @@ import android.app.DatePickerDialog;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.DashPathEffect;
 import android.graphics.RectF;
 import android.graphics.Paint;
 import android.graphics.Typeface;
@@ -18,6 +19,9 @@ import android.os.Bundle;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
+import android.text.TextUtils;
+import android.text.method.DigitsKeyListener;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.accessibility.AccessibilityManager;
@@ -29,6 +33,7 @@ import android.view.WindowManager;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -71,7 +76,6 @@ public final class MainActivity extends Activity {
     private String period, query = "";
     private int tab, filter, scheduleFilter;
     private String reportPeriod, reportStart, reportEnd;
-    private boolean dashboardDaily;
     private final int[] dashboardChartSelection = {-1, -1};
     private static final int SAVE_REPORT = 83, OPEN_BACKUP = 84, SAVE_BACKUP = 85;
     private BackupExport pendingBackup;
@@ -528,7 +532,7 @@ public final class MainActivity extends Activity {
             gap(bar, 9);
         }
         String compactTitle = tab == 0 ? "FinTrack" : TABS[tab];
-        String expandedTitle = tab == 2 || tab == 3 || tab == 5 ? compactTitle : "FinTrack";
+        String expandedTitle = "FinTrack";
         TextView brand = text(expandedTitle, 17, ink, true);
         brand.setTypeface(headingFont);
         brand.setSingleLine(true);
@@ -592,7 +596,7 @@ public final class MainActivity extends Activity {
             item.setPadding(0, dp(4), 0, dp(4));
             if (i == tab || (i == 5 && tab >= 5)) item.setSelected(true);
             int iconColor = item.isSelected() ? ink : moss;
-            dockIcons[i] = i == 2 ? imageIcon(R.drawable.lucide_chart_column, iconColor) : new Glyph(glyphs[i], iconColor);
+            dockIcons[i] = glyphIcon(glyphs[i], iconColor);
             item.addView(dockIcons[i], new LinearLayout.LayoutParams(dp(22), dp(23)));
             space(item, 2);
             TextView caption = text(title, 10, iconColor, true);
@@ -1066,22 +1070,45 @@ public final class MainActivity extends Activity {
         dialog.show();
     }
 
+    private View glyphIcon(String glyph, int color) {
+        if ("savings".equals(glyph)) return imageIcon(R.drawable.lucide_piggy_bank, color);
+        if ("budget".equals(glyph)) return imageIcon(R.drawable.lucide_chart_column, color);
+        return new Glyph(glyph, color);
+    }
+
+    private TextView summaryCaption(String value, int color, boolean bold, boolean compact) {
+        TextView caption = text(value, compact ? 11 : 12, color, bold);
+        if (compact) {
+            caption.setMaxLines(1);
+            caption.setEllipsize(TextUtils.TruncateAt.END);
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                caption.setAutoSizeTextTypeUniformWithConfiguration(9, 11, 1, TypedValue.COMPLEX_UNIT_SP);
+            }
+        }
+        return caption;
+    }
+
     private LinearLayout summary(String title, long amount, String detail, String glyph) {
+        return summary(title, amount, detail, glyph, false);
+    }
+
+    private LinearLayout summary(String title, long amount, String detail, String glyph, boolean compact) {
         LinearLayout box = panel();
         box.setMinimumHeight(dp(112));
         LinearLayout top = row();
-        weighted(top, text(title, 12, moss, true));
+        weighted(top, summaryCaption(title, moss, true, compact));
         if (glyph != null) {
             FrameLayout icon = new FrameLayout(this);
             boolean expense = "up".equals(glyph);
             int accent = expense ? negative : moss;
             icon.setBackground(shape(expense ? (accent & 0xFFFFFF) | 0x24000000 : pale, 9, false));
-            icon.addView(new Glyph(glyph, accent), new FrameLayout.LayoutParams(dp(17), dp(17), Gravity.CENTER));
-            top.addView(icon, new LinearLayout.LayoutParams(dp(28), dp(28)));
+            int iconSize = compact ? 24 : 28;
+            icon.addView(glyphIcon(glyph, accent), new FrameLayout.LayoutParams(dp(17), dp(17), Gravity.CENTER));
+            top.addView(icon, new LinearLayout.LayoutParams(dp(iconSize), dp(iconSize)));
         }
         box.addView(top);
         space(box, 8);
-        boolean totalWealth = "Total kekayaan bersih".equals(title);
+        boolean totalWealth = "Kekayaan bersih".equals(title);
         TextView metric = text(rupiah(amount), totalWealth ? 20 : 18, ink, true);
         if (totalWealth) metric.setTypeface(headingFont);
         metric.setFontFeatureSettings("'tnum'");
@@ -1089,7 +1116,7 @@ public final class MainActivity extends Activity {
         if (animatePage && !data.minimalMotion()) Motion.number(metric, rupiah(amount));
         if (detail != null) {
             space(box, 7);
-            box.addView(text(detail, 12, muted, false));
+            box.addView(summaryCaption(detail, muted, false, compact));
         }
         return box;
     }
@@ -1136,11 +1163,11 @@ public final class MainActivity extends Activity {
             spent += data.budgetSpent(budget, period);
         }
 
-        pair(page, summary("Total kekayaan bersih", wealth, goldQuote == null && hasGoldWallet()
-            ? "Saldo saat ini · harga emas belum tersedia" : "Saldo saat ini · " + wallets.size() + " dompet", "wallet"),
-            summary("Pemasukan", income, "Total pada bulan terpilih", "down"));
-        pair(page, summary("Pengeluaran", expense, "Total pada bulan terpilih", "up"),
-            summary("Sisa anggaran", limits - spent, "Bulan terpilih", "budget"));
+        pair(page, summary("Kekayaan bersih", wealth, goldQuote == null && hasGoldWallet()
+            ? "Harga emas belum tersedia" : wallets.size() + " dompet", "wallet", true),
+            summary("Pemasukan", income, "Bulan terpilih", "down", true));
+        pair(page, summary("Pengeluaran", expense, "Bulan terpilih", "up", true),
+            summary("Sisa anggaran", limits - spent, "Bulan terpilih", "budget", true));
         card(page, dashboardBudgets(budgets));
         card(page, summary("Uang tunai", cash, "Total saldo kas", "banknote"));
         LinearLayout digitalCard = summary("Uang Digital", digital, "Total saldo rekening bank dan e-wallet", "phone");
@@ -1213,10 +1240,16 @@ public final class MainActivity extends Activity {
         LinearLayout box = panel();
         box.addView(text("Status Anggaran", 17, ink, true));
         if (budgets.isEmpty()) empty(box, "Belum ada anggaran pada bulan ini.");
-        for (JSONObject budget : budgets.subList(0, Math.min(3, budgets.size()))) {
+        List<JSONObject> ranked = new ArrayList<>(budgets);
+        Map<JSONObject, Long> spending = new LinkedHashMap<>();
+        for (JSONObject budget : ranked) spending.put(budget, data.budgetSpent(budget, period));
+        ranked.sort((first, second) -> Double.compare(
+            spending.get(second) / (double) Math.max(1, second.optLong("limit")),
+            spending.get(first) / (double) Math.max(1, first.optLong("limit"))));
+        for (JSONObject budget : ranked.subList(0, Math.min(3, ranked.size()))) {
             divider(box);
             String category = budget.optString("category");
-            long used = data.budgetSpent(budget, period), maximum = budget.optLong("limit");
+            long used = spending.get(budget), maximum = budget.optLong("limit");
             LinearLayout header = row();
             weighted(header, text(budget.optString("title", category), 13, ink, true));
             gap(header, 6);
@@ -1243,8 +1276,11 @@ public final class MainActivity extends Activity {
         }
         List<Map.Entry<String, Long>> categories = new ArrayList<>(totals.entrySet());
         Collections.sort(categories, (first, second) -> Long.compare(second.getValue(), first.getValue()));
-        final int[] colors = {rgb("#375534"), rgb("#6B9071"), rgb("#B37C42"), rgb("#A83D58"),
-            rgb("#537B85"), rgb("#8070A1"), rgb("#85A65B")};
+        final int[] colors = data.dark()
+            ? new int[]{rgb("#AEC3B0"), rgb("#A4C89A"), rgb("#E6B47E"), rgb("#FFB2C3"),
+                rgb("#9CCBD7"), rgb("#CEB9EC"), rgb("#BCD17C")}
+            : new int[]{rgb("#375534"), rgb("#4B6E51"), rgb("#8D5623"), rgb("#A83D58"),
+                rgb("#42656F"), rgb("#685188"), rgb("#596D32")};
         float[] progress = {animatePage ? 0f : 1f};
         FrameLayout chart = new FrameLayout(this);
         View circle = new View(this) {
@@ -1286,10 +1322,17 @@ public final class MainActivity extends Activity {
         for (int index = 0; index < categories.size(); index++) {
             Map.Entry<String, Long> item = categories.get(index);
             space(card, 8);
-            lineItem(card, "● " + item.getKey(), String.format(ID, "%.0f%%", 100.0 * item.getValue() / expense),
-                rupiah(item.getValue()), colors[index % colors.length]);
+            categoryRow(card, item.getKey(), String.format(ID, "%.0f%%", 100.0 * item.getValue() / expense),
+                item.getValue(), colors[index % colors.length]);
         }
         return card;
+    }
+
+    private void categoryRow(LinearLayout page, String title, String detail, long amount, int color) {
+        View dot = new View(this);
+        dot.setBackground(shape(color, 4, false));
+        dot.setLayoutParams(new LinearLayout.LayoutParams(dp(8), dp(8)));
+        lineItem(page, dot, title, detail, rupiah(amount), ink, color);
     }
 
     private void divider(LinearLayout page) {
@@ -1311,8 +1354,15 @@ public final class MainActivity extends Activity {
         if (entry.has("goldMovement")) subtitle += " · Emas"
             + (entry.has("goldSourceWalletId") ? " · " + data.walletName(entry.optString("goldSourceWalletId")) : "");
         else if (type.equals("transfer")) subtitle += " → " + data.walletName(entry.optString("targetWalletId"));
-        lineItem(list, entry.optString("title"), subtitle, entryAmount(entry),
-            type.equals("expense") ? negative : moss);
+        boolean expense = "expense".equals(type), income = "income".equals(type);
+        int accent = expense ? negative : income ? moss : rgb(data.dark() ? "#B5D1E9" : "#406784");
+        FrameLayout icon = new FrameLayout(this);
+        icon.setBackground(shape(expense ? rgb(data.dark() ? "#52333D" : "#F8E8EE")
+            : income ? pale : rgb(data.dark() ? "#30475A" : "#E4EDF4"), 10, false));
+        icon.setLayoutParams(new LinearLayout.LayoutParams(dp(36), dp(36)));
+        icon.addView(glyphIcon(expense ? "up" : income ? "down" : "transactions", accent),
+            new FrameLayout.LayoutParams(dp(21), dp(21), Gravity.CENTER));
+        lineItem(list, icon, entry.optString("title"), subtitle, entryAmount(entry), accent, ink);
     }
 
     private String entryAmount(JSONObject entry) {
@@ -1342,9 +1392,18 @@ public final class MainActivity extends Activity {
     }
 
     private void lineItem(LinearLayout page, String title, String detail, String value, int amountColor) {
+        lineItem(page, null, title, detail, value, amountColor, ink);
+    }
+
+    private void lineItem(LinearLayout page, View leading, String title, String detail, String value, int amountColor, int titleColor) {
         LinearLayout item = row();
+        if (leading != null) {
+            leading.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            item.addView(leading);
+            gap(item, 9);
+        }
         LinearLayout info = column();
-        info.addView(text(title, 14, ink, true));
+        info.addView(text(title, 14, titleColor, true));
         if (detail != null) {
             space(info, 4);
             info.addView(text(detail, 11, muted, false));
@@ -1855,8 +1914,8 @@ public final class MainActivity extends Activity {
         Form form = new Form();
         EditText name = form.field("Nama simpanan", current == null ? "" : current.optString("name"),
             InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        EditText goal = form.field("Target rupiah (opsional)",
-            current == null || current.optLong("goal") <= 0 ? "" : current.optString("goal"), InputType.TYPE_CLASS_NUMBER);
+        EditText goal = form.rupiahField("Target rupiah (opsional)",
+            current == null || current.optLong("goal") <= 0 ? "" : current.optString("goal"));
         String id = recordId(current);
         form.show(current != null ? "Ubah Simpanan" : gold ? "Buat Tabungan Emas" : "Tambah Simpanan", () -> {
             if (!required(name)) return false;
@@ -2043,9 +2102,9 @@ public final class MainActivity extends Activity {
             progress(card, balance, goal, moss);
             space(card, 12);
             LinearLayout actions = row();
-            weighted(actions, secondaryAction("Ubah", false, () -> editSavings(wallet, false)));
-            gap(actions, 7);
             weighted(actions, button("Setor dana", true, () -> editEntry(wallet)));
+            gap(actions, 7);
+            weighted(actions, secondaryAction("Ubah", false, () -> editSavings(wallet, false)));
             card.addView(actions);
             card(page, card);
         }
@@ -2294,12 +2353,14 @@ public final class MainActivity extends Activity {
         long max = 1;
         for (long total : report.expenses.values()) max = Math.max(max, total);
         for (long total : previous.expenses.values()) max = Math.max(max, total);
-        int[] colors = {moss, rgb("#8763BA"), rgb("#4968AF"), rgb("#B07922")};
+        int[] colors = data.dark() ? new int[]{moss, rgb("#CEB9EC"), rgb("#B5D1E9"), rgb("#E6B47E")}
+            : new int[]{moss, rgb("#685188"), rgb("#4968AF"), rgb("#8D5623")};
         int index = 0;
         for (Map.Entry<String, Long> item : items) {
             space(categories, 12);
-            labelPair(categories, item.getKey(), rupiah(item.getValue()));
-            progress(categories, item.getValue(), max, colors[index++ % colors.length]);
+            int color = colors[index++ % colors.length];
+            categoryRow(categories, item.getKey(), null, item.getValue(), color);
+            progress(categories, item.getValue(), max, color);
             Long before = previous.expenses.get(item.getKey());
             if (before != null) progress(categories, before, max, muted);
         }
@@ -2497,44 +2558,33 @@ public final class MainActivity extends Activity {
     private LinearLayout dashboardCashflow() {
         LinearLayout box = panel();
         box.addView(text("Arus Kas", 17, ink, true));
-        space(box, 10);
-        LinearLayout content = column();
-        box.addView(content);
-        dashboardChart(content);
+        space(box, 6);
+        dashboardChart(box, false);
+        divider(box);
+        dashboardChart(box, true);
         return box;
     }
 
-    private void dashboardChart(LinearLayout content) {
-        content.removeAllViews();
-        boolean daily = dashboardDaily;
+    private void dashboardChart(LinearLayout content, boolean daily) {
         int selectionIndex = daily ? 1 : 0;
         String[] range = ReportRange.quick(period, daily ? 1 : 6);
         ReportRange report = new ReportRange(range[0], range[1], data.rows("entries"));
-        List<ReportRange.Bucket> buckets = report.buckets(daily ? ReportRange.Grain.DAY : ReportRange.Grain.MONTH);
+        ReportRange.Grain grain = daily ? ReportRange.Grain.DAY : ReportRange.Grain.MONTH;
+        List<ReportRange.Bucket> buckets = report.buckets(grain);
         int initial = dashboardChartSelection[selectionIndex];
         if (initial < 0 || initial >= buckets.size()) initial = daily ? 0 : buckets.size() - 1;
         int[] selected = {initial};
-        int expenseColor = rgb(data.dark() ? "#9AB392" : "#6B9071");
-
-        LinearLayout controls = row();
-        weighted(controls, button("6 bulan", !daily, () -> {
-            if (dashboardDaily) { dashboardDaily = false; dashboardChart(content); }
-        }));
-        gap(controls, 8);
-        weighted(controls, button("Harian", daily, () -> {
-            if (!dashboardDaily) { dashboardDaily = true; dashboardChart(content); }
-        }));
-        content.addView(controls);
-        space(content, 10);
-        content.addView(text(daily ? "Pengeluaran harian · " + monthLabel(period)
-            : "Pemasukan dan pengeluaran · 6 bulan", 12, muted, false));
+        int incomeColor = data.dark() ? rgb("#AEC3B0") : moss;
+        int expenseColor = rgb("#6B9071");
         if (daily) {
+            content.addView(text("Pengeluaran harian · " + monthLabel(period), 13, ink, true));
             space(content, 6);
-            content.addView(text("Total bulan terpilih: " + rupiah(report.expense), 13, ink, true));
+            content.addView(text("Total bulan terpilih: " + rupiah(report.expense), 12, muted, false));
         } else {
+            content.addView(text("Pemasukan dan pengeluaran enam bulan terakhir", 12, muted, false));
             space(content, 6);
             LinearLayout legend = row();
-            weighted(legend, text("● Pemasukan", 12, moss, true));
+            weighted(legend, text("● Pemasukan", 12, incomeColor, true));
             gap(legend, 12);
             weighted(legend, text("● Pengeluaran", 12, expenseColor, true));
             content.addView(legend);
@@ -2546,16 +2596,46 @@ public final class MainActivity extends Activity {
             maximum = Math.max(maximum, bucket.expense);
             if (!daily) maximum = Math.max(maximum, bucket.income);
         }
-        final long scale = maximum;
+        final long scale = daily ? maximum : cashflowAxisStep(maximum) * 4;
         float[] growth = {animatePage ? 0f : 1f};
         LinearLayout bars = row();
         bars.setGravity(Gravity.TOP);
+        int chartHeight = dp(daily ? 96 : 172);
+        if (!daily) {
+            String[] ticks = new String[5];
+            for (int i = 0; i < ticks.length; i++) ticks[i] = cashflowAxisLabel(scale / 4 * i);
+            View grid = new View(this) {
+                final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
+                final DashPathEffect dash = new DashPathEffect(new float[]{dp(3), dp(4)}, 0);
+
+                @Override protected void onDraw(Canvas canvas) {
+                    float plotEnd = getHeight() - dp(25);
+                    pen.setTypeface(bodyFont);
+                    pen.setTextSize(chartAxisFontSize());
+                    for (int level = 0; level < ticks.length; level++) {
+                        float y = plotEnd - (plotEnd - dp(12)) * level / 4;
+                        pen.setColor(line);
+                        pen.setStrokeWidth(dp(1));
+                        pen.setPathEffect(dash);
+                        canvas.drawLine(dp(42), y, getWidth(), y, pen);
+                        pen.setPathEffect(null);
+                        pen.setColor(muted);
+                        canvas.drawText(ticks[level], 0, y + dp(3), pen);
+                    }
+                }
+            };
+            FrameLayout plot = new FrameLayout(this);
+            plot.addView(grid, new FrameLayout.LayoutParams(-1, -1));
+            bars.setPadding(dp(42), 0, 0, 0);
+            plot.addView(bars, new FrameLayout.LayoutParams(-1, -1));
+            content.addView(plot, new LinearLayout.LayoutParams(-1, chartHeight));
+        }
         TextView detail = text("", 12, muted, true);
         detail.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         List<View> updates = new ArrayList<>();
         Runnable update = () -> {
             ReportRange.Bucket bucket = buckets.get(selected[0]);
-            detail.setText(chartPeriod(bucket, daily ? ReportRange.Grain.DAY : ReportRange.Grain.MONTH)
+            detail.setText(chartPeriod(bucket, grain)
                 + (daily ? "\nPengeluaran hari terpilih: " + rupiah(bucket.expense)
                     : "\nMasuk " + rupiah(bucket.income) + " · Keluar " + rupiah(bucket.expense)));
             for (int i = 0; i < updates.size(); i++) {
@@ -2573,14 +2653,16 @@ public final class MainActivity extends Activity {
                     float baseline = getHeight() - dp(25);
                     float middle = getWidth() / 2f;
                     if (isSelected()) {
-                        brush.setColor(pale);
+                        brush.setColor((pale & 0xFFFFFF) | 0x50000000);
                         canvas.drawRoundRect(dp(1), dp(2), getWidth() - dp(1), getHeight() - dp(2), dp(8), dp(8), brush);
                     }
-                    brush.setColor(line);
-                    brush.setStrokeWidth(dp(1));
-                    canvas.drawLine(0, baseline, getWidth(), baseline, brush);
-                    float width = Math.min(getWidth() / 4f, dp(13));
-                    if (!daily) drawBar(canvas, middle - width - dp(2), baseline, width, bucket.income, moss);
+                    if (daily) {
+                        brush.setColor(line);
+                        brush.setStrokeWidth(dp(1));
+                        canvas.drawLine(0, baseline, getWidth(), baseline, brush);
+                    }
+                    float width = daily ? dp(12) : Math.min((getWidth() * .72f - dp(4)) / 2f, dp(24));
+                    if (!daily) drawBar(canvas, middle - width - dp(2), baseline, width, bucket.income, incomeColor);
                     drawBar(canvas, daily ? middle - width / 2 : middle + dp(2), baseline, width, bucket.expense, expenseColor);
                     brush.setColor(muted);
                     brush.setTextAlign(Paint.Align.CENTER);
@@ -2596,10 +2678,12 @@ public final class MainActivity extends Activity {
                     float height = (baseline - dp(12)) * (float) ((double) value / scale) * growth[0];
                     if (height <= 0) return;
                     brush.setColor(color);
-                    canvas.drawRoundRect(x, baseline - height, x + width, baseline, dp(3), dp(3), brush);
+                    float cap = Math.min(dp(5), height);
+                    canvas.drawRoundRect(x, baseline - height, x + width, baseline, cap, cap, brush);
+                    canvas.drawRect(x, baseline - cap / 2, x + width, baseline, brush);
                 }
             };
-            bar.setContentDescription(chartPeriod(bucket, daily ? ReportRange.Grain.DAY : ReportRange.Grain.MONTH)
+            bar.setContentDescription(chartPeriod(bucket, grain)
                 + (daily ? "" : ", pemasukan " + rupiah(bucket.income))
                 + ", pengeluaran " + rupiah(bucket.expense));
             bar.setFocusable(true);
@@ -2609,16 +2693,17 @@ public final class MainActivity extends Activity {
                 update.run();
             });
             updates.add(bar);
-            bars.addView(bar, daily ? new LinearLayout.LayoutParams(dp(48), dp(172)) :
-                new LinearLayout.LayoutParams(0, dp(172), 1));
+            bars.addView(bar, daily ? new LinearLayout.LayoutParams(dp(48), chartHeight) :
+                new LinearLayout.LayoutParams(0, chartHeight, 1));
         }
         if (daily) {
-            android.widget.HorizontalScrollView strip = new android.widget.HorizontalScrollView(this);
+            HorizontalScrollView strip = new HorizontalScrollView(this);
             strip.setTag(KEEP_HORIZONTAL_TOUCH);
-            strip.addView(bars, new android.widget.HorizontalScrollView.LayoutParams(-2, -2));
+            strip.setHorizontalScrollBarEnabled(true);
+            strip.addView(bars, new HorizontalScrollView.LayoutParams(-2, -2));
             content.addView(strip);
             strip.post(() -> strip.scrollTo(dp(48) * selected[0], 0));
-        } else content.addView(bars, new LinearLayout.LayoutParams(-1, -2));
+        }
         space(content, 8);
         content.addView(detail);
         update.run();
@@ -2633,6 +2718,24 @@ public final class MainActivity extends Activity {
             });
             animation.start();
         });
+    }
+
+    private long cashflowAxisStep(long maximum) {
+        double raw = maximum / 4.0;
+        double magnitude = Math.pow(10, Math.floor(Math.log10(raw)));
+        for (double step : new double[]{1, 2, 2.5, 5, 10}) {
+            if (step * magnitude >= raw) return (long) Math.ceil(step * magnitude);
+        }
+        return Math.max(1, (long) Math.ceil(raw));
+    }
+
+    private String cashflowAxisLabel(long value) {
+        NumberFormat number = NumberFormat.getNumberInstance(ID);
+        number.setMaximumFractionDigits(1);
+        if (value >= 1_000_000_000) return number.format(value / 1_000_000_000.0) + " M";
+        if (value >= 1_000_000) return number.format(value / 1_000_000.0) + " jt";
+        if (value >= 1_000) return number.format(value / 1_000.0) + " rb";
+        return Long.toString(value);
     }
 
     private String csv(String value) {
@@ -3673,6 +3776,51 @@ public final class MainActivity extends Activity {
             return input;
         }
 
+        EditText rupiahField(String caption, String initial) {
+            space(fields, 8);
+            TextView label = label(caption);
+            LinearLayout control = row();
+            control.setBackground(shape(surface, 10, true));
+            control.setPadding(dp(12), 0, dp(10), 0);
+            TextView prefix = text("Rp", 16, moss, true);
+            prefix.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            control.addView(prefix);
+            gap(control, 8);
+            EditText input = edit("0", "", InputType.TYPE_CLASS_NUMBER);
+            input.setId(View.generateViewId());
+            label.setLabelFor(input.getId());
+            input.setContentDescription(caption + ", rupiah");
+            input.setKeyListener(DigitsKeyListener.getInstance("0123456789."));
+            input.setRawInputType(InputType.TYPE_CLASS_NUMBER);
+            input.setBackground(null);
+            input.setPadding(0, dp(10), 0, dp(10));
+            input.setText(RupiahInput.format(initial));
+            input.addTextChangedListener(new TextWatcher() {
+                private boolean formatting;
+
+                @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence text, int start, int before, int count) {}
+
+                @Override public void afterTextChanged(Editable text) {
+                    if (formatting) return;
+                    String grouped = RupiahInput.format(text);
+                    if (grouped.contentEquals(text)) return;
+                    int start = RupiahInput.mapCaret(text, input.getSelectionStart(), grouped);
+                    int end = RupiahInput.mapCaret(text, input.getSelectionEnd(), grouped);
+                    formatting = true;
+                    try {
+                        text.replace(0, text.length(), grouped);
+                        input.setSelection(start, end);
+                    } finally {
+                        formatting = false;
+                    }
+                }
+            });
+            weighted(control, input);
+            fields.addView(control, new LinearLayout.LayoutParams(-1, -2));
+            return input;
+        }
+
         Spinner choices(String caption, String[] values) {
             space(fields, 8);
             label(caption);
@@ -3872,7 +4020,7 @@ public final class MainActivity extends Activity {
 
     private long amount(EditText field, boolean zeroAllowed) {
         try {
-            long number = Long.parseLong(value(field));
+            long number = Long.parseLong(RupiahInput.digits(value(field)));
             if (number >= (zeroAllowed ? 0 : 1) && number <= 1_000_000_000_000L) return number;
         } catch (NumberFormatException error) {
             // A missing or out-of-range number is handled by the field error below.
@@ -3921,8 +4069,7 @@ public final class MainActivity extends Activity {
         EditText title = form.field("Judul transaksi", current != null ? current.optString("title") : savingsWallet == null ? "" : "Setoran " + savingsWallet.optString("name"),
             InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         title.setHint("Contoh: Belanja makan siang");
-        EditText amount = form.field("Nominal", current == null ? "" : current.optString("amount"), InputType.TYPE_CLASS_NUMBER);
-        amount.setHint("Rp 0");
+        EditText amount = form.rupiahField("Nominal", current == null ? "" : current.optString("amount"));
         amount.setTextSize(19);
         List<String> names = java.util.Arrays.asList(names(wallets));
         space(form.fields, 10);
@@ -4058,7 +4205,7 @@ public final class MainActivity extends Activity {
         if (current != null && !categories.contains(current.optString("category"))) categories.add(current.optString("category"));
         Spinner category = form.choices("Kategori", categories.toArray(new String[0]));
         if (current != null) category.setSelection(categories.indexOf(current.optString("category")));
-        EditText limit = form.field("Batas rupiah", current == null ? "" : current.optString("limit"), InputType.TYPE_CLASS_NUMBER);
+        EditText limit = form.rupiahField("Batas rupiah", current == null ? "" : current.optString("limit"));
         Spinner mode = form.choices("Periode", new String[]{"Berulang setiap bulan", "Satu bulan kalender", "Rentang tanggal"});
         String[] range = data.monthRange(current == null ? period : current.optString("period", period));
         if (current != null) mode.setSelection(current.optInt("repeatEveryDays") > 0 ? 0 : current.has("startDate") ? 2 : 1);
@@ -4237,7 +4384,7 @@ public final class MainActivity extends Activity {
         EditText name = form.field("Nama dompet", current == null ? "" : current.optString("name"),
             InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         Spinner kind = current == null ? form.choices("Jenis dompet", new String[]{"Bank", "Tunai", "Dompet digital", "Kartu kredit"}) : null;
-        EditText opening = form.field("Saldo awal", current == null ? "0" : current.optString("openingBalance", "0"), InputType.TYPE_CLASS_NUMBER);
+        EditText opening = form.rupiahField("Saldo awal", current == null ? "0" : current.optString("openingBalance", "0"));
         String id = recordId(current);
         String[] types = {"bank", "cash", "ewallet", "credit"};
         String[] selectedColor = {current == null ? null : normalizeWalletColor(current.optString("color"))};
@@ -4305,7 +4452,7 @@ public final class MainActivity extends Activity {
         if (current != null && !categories.contains(current.optString("category"))) categories.add(current.optString("category"));
         Spinner category = form.choices("Kategori", categories.toArray(new String[0]));
         category.setSelection(Math.max(0, categories.indexOf(current == null ? "Tagihan & Utilitas" : current.optString("category"))));
-        EditText nominal = form.field("Jumlah rupiah", current == null ? "" : current.optString("amount"), InputType.TYPE_CLASS_NUMBER);
+        EditText nominal = form.rupiahField("Jumlah rupiah", current == null ? "" : current.optString("amount"));
         Spinner frequency = form.choices("Frekuensi", FREQUENCY_LABELS);
         frequency.setSelection(java.util.Arrays.asList(FREQUENCY_LABELS).indexOf(frequencyLabel(current == null ? "monthly" : current.optString("frequency"))));
         String[] date = dateField(form, "Tanggal berikutnya", current == null ? defaultDate() : current.optString("nextDate"));
@@ -4377,14 +4524,6 @@ public final class MainActivity extends Activity {
                     lines(canvas, 8, 16, 8, 11);
                     lines(canvas, 13, 16, 13, 6);
                     lines(canvas, 18, 16, 18, 9);
-                    break;
-                case "savings":
-                    rounded(canvas, 3, 8, 19, 18, 5);
-                    lines(canvas, 7, 8, 8, 4, 12, 7);
-                    lines(canvas, 7, 18, 7, 21, 5, 21);
-                    lines(canvas, 16, 18, 16, 21, 14, 21);
-                    lines(canvas, 19, 12, 22, 12, 22, 15, 19, 15);
-                    lines(canvas, 8, 11, 11, 11);
                     break;
                 case "wallet":
                     rounded(canvas, 3, 6, 20, 19, 3);

@@ -379,6 +379,7 @@ button:not(:disabled):active, summary:active { scale: .97; }
 .password-field { display: grid; gap: 6px; }
 .password-control { display: flex; align-items: stretch; gap: 6px; }
 .password-control input { flex: 1; min-width: 0; width: 100%; }
+.password-control input::-ms-reveal { display: none; }
 .password-control input[aria-invalid='true'] { border-color: var(--rose); box-shadow: 0 0 0 1px var(--rose); }
 .password-toggle {
   flex: 0 0 auto;

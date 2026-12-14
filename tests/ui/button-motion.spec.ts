@@ -15,6 +15,7 @@ async function expectIndicatorAt(indicator: Locator, control: Locator) {
 
 test('penanda dock mengikuti halaman aktif dengan label dan ikon tetap diam', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.route('**/api/v1/bootstrap', route => route.fulfill({ json: { configured: false } }));
   await page.goto('/');
   const dock = page.getByRole('navigation', { name: 'Navigasi utama' });
   const dashboard = dock.getByRole('button', { name: 'Dasbor' });

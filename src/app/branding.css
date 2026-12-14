@@ -1,0 +1,21 @@
+.fintrack-brand-mark.logo-mark {
+  flex: none;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.fintrack-brand-mark img {
+  width: 73%;
+  height: auto;
+  display: block;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.fintrack-brand-mark .fintrack-brand-dark,
+[data-theme='dark'] .fintrack-brand-mark .fintrack-brand-light {
+  display: none;
+}
+
+[data-theme='dark'] .fintrack-brand-mark .fintrack-brand-dark {
+  display: block;
+}

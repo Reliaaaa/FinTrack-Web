@@ -55,6 +55,11 @@ export function walletMarketValue(data: FinanceData, walletId: string, goldPrice
   return walletBalance(data, walletId);
 }
 
+export function investmentShare(investment: number, netWorth: number, valuationComplete: boolean): number | null {
+  if (!valuationComplete || !Number.isFinite(investment) || !Number.isFinite(netWorth) || netWorth <= 0) return null;
+  return investment / netWorth;
+}
+
 export const expenseCategories = ['Makanan & Minuman', 'Transportasi', 'Tagihan & Utilitas', 'Belanja', 'Hiburan', 'Kesehatan', 'Pendidikan', 'Lainnya'];
 export const incomeCategories = ['Gaji', 'Bonus', 'Usaha', 'Investasi', 'Lainnya'];
 export const monthKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;

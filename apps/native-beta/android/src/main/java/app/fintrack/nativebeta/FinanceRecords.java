@@ -31,6 +31,27 @@ final class FinanceRecords {
         }
     }
 
+    static String categoryUse(JSONObject snapshot, String category) throws JSONException {
+        for (String collection : new String[]{"entries", "recurring"}) {
+            JSONArray rows = snapshot.getJSONArray(collection);
+            for (int i = 0; i < rows.length(); i++) {
+                if (category.equalsIgnoreCase(rows.getJSONObject(i).optString("category"))) {
+                    return "entries".equals(collection) ? "transaksi" : "jadwal berulang";
+                }
+            }
+        }
+        return "";
+    }
+
+    static void removeCategory(JSONObject snapshot, String category) throws IOException, JSONException {
+        String usedBy = categoryUse(snapshot, category);
+        if (!usedBy.isEmpty()) throw new IOException("Kategori masih digunakan oleh " + usedBy + ".");
+        JSONArray budgets = snapshot.getJSONArray("budgets");
+        for (int i = budgets.length() - 1; i >= 0; i--) {
+            if (category.equalsIgnoreCase(budgets.getJSONObject(i).optString("category"))) budgets.remove(i);
+        }
+    }
+
     private static void apply(JSONObject row, JSONObject fields) throws JSONException {
         Iterator<String> keys = fields.keys();
         while (keys.hasNext()) {

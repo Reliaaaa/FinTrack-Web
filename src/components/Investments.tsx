@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent } from 'react';
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, PiggyBank, Plus, Wallet as WalletIcon } from 'lucide-react';
-import { goldHoldingGrams, goalPercent, isDigitalWallet, isFundingWallet, investmentMovement, walletBalance, walletMarketValue, type Entry, type FinanceData, type InvestmentMovement, type Wallet } from '@/lib/finance';
+import { goldHoldingGrams, goalPercent, isDigitalWallet, isFundingWallet, investmentMovement, investmentShare, walletBalance, walletMarketValue, type Entry, type FinanceData, type InvestmentMovement, type Wallet } from '@/lib/finance';
 import { dateLabel, formatGramInput, goldGrams, normalizeGramInput, parseGramInput, rupiah } from '@/lib/format';
 import type { GoldQuote } from '@/lib/gold';
 import { EditorModal } from './EditorModal';
@@ -42,6 +42,13 @@ export function SavingsCards({ data, onCreate, onRename, onRemove, onTransfer, o
     balance: walletBalance(data, wallet.id),
     marketValue: walletMarketValue(data, wallet.id, goldQuote?.pricePerGramIdr),
   }));
+  const savingsTotal = savings.reduce((total, item) => total + item.marketValue, 0);
+  const price = goldQuote?.pricePerGramIdr;
+  const missingGoldValuation = !(price && Number.isFinite(price) && price > 0)
+    && savings.some(({ wallet }) => wallet.investmentAsset === 'gold' && goldHoldingGrams(data, wallet.id) > 0);
+  const netWorth = data.wallets.reduce((total, wallet) => wallet.type === 'investment'
+    ? total : total + walletMarketValue(data, wallet.id, price), savingsTotal);
+  const share = investmentShare(savingsTotal, netWorth, !missingGoldValuation);
   const hasMoneySavings = savings.some(({ wallet }) => wallet.investmentAsset !== 'gold');
   const fundingWallets = data.wallets.filter(wallet => isDigitalWallet(wallet) && !wallet.archived);
   const canDeposit = fundingWallets.some(wallet => walletBalance(data, wallet.id) > 0);
@@ -65,9 +72,10 @@ export function SavingsCards({ data, onCreate, onRename, onRemove, onTransfer, o
     <div className="wallet-summary card">
       <div>
         <span>Total dana tersimpan</span>
-        <strong><NumberMotion>{rupiah(savings.reduce((total, item) => total + item.marketValue, 0))}</NumberMotion></strong>
+        <strong className="lead-finance-value"><NumberMotion>{rupiah(savingsTotal)}</NumberMotion></strong>
         <small>{savings.length} simpanan</small>
-        {!goldQuote && savings.some(({ wallet }) => wallet.investmentAsset === 'gold' && goldHoldingGrams(data, wallet.id) > 0) && <small>Sebagian nilai emas belum dapat dihitung.</small>}
+        <small>{share === null ? 'Tidak dapat dihitung' : `${depositPercent.format(share)} dari total kekayaan bersih`}</small>
+        {missingGoldValuation && <small>Sebagian nilai emas belum dapat dihitung.</small>}
       </div>
       <div className="wallet-summary-icon"><PiggyBank size={28} aria-hidden="true" /></div>
     </div>

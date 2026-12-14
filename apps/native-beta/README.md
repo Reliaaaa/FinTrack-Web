@@ -34,3 +34,9 @@ Pasang `apps/native-beta/build/android/FinTrack-Native-Beta-Android.apk` di Andr
 Lihat [panduan animasi Android](../../docs/android-animation.md).
 
 Rilis Android resmi memakai nama FinTrack dan ID paket yang sama dengan native beta. Unduh APK dari [GitHub Releases](https://github.com/Reliaaaa/FinTrack-Web/releases/tag/android-v1.1.0). APK WebView lama dipasang dengan ID paket terpisah. Untuk memindahkan data lokal, ekspor backup JSON melalui Pengaturan di WebView, lalu pulihkan di FinTrack Android. Data akun FinTrack Web tersedia setelah masuk kembali.
+
+## Pemeriksaan pembaruan
+
+**Cek pembaruan** membaca aset dari GitHub Releases FinTrack. Rilis Android yang menawarkan pembaruan beta perlu menyertakan APK dan aset `FinTrack-Android-Update.json` dengan properti `channel` bernilai `native-beta`, `packageName`, `versionCode` (angka), `versionName`, `signerSha256`, `apkName`, dan `apkSha256`. Ambil nilai dari APK yang sudah dibangun dan ditandatangani. GitHub juga harus menyediakan digest SHA-256 untuk kedua aset.
+
+APK untuk memperbarui instalasi beta memakai paket `app.fintrack.nativebeta`, sertifikat yang sama dengan instalasi sebelumnya, dan `versionCode` yang lebih tinggi. Jika metadata resmi belum tersedia, aplikasi menampilkan status dan menyediakan pemeriksaan ulang. Saat ada pembaruan terverifikasi, **Update APK** membuka halaman rilis GitHub agar pengguna dapat memilih unduhan dan mengonfirmasi pemasangan di Android.

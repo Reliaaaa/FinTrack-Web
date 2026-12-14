@@ -61,7 +61,14 @@ final class Ledger {
     }
 
     private boolean commit(JSONObject candidate) {
-        if (!storage.edit().putString("snapshot", candidate.toString()).commit()) return false;
+        String previous = storage.getString("snapshot", null);
+        if (!storage.edit().putString("snapshot", candidate.toString()).commit()) {
+            // SharedPreferences can update its in-process state before the disk write fails.
+            SharedPreferences.Editor rollback = storage.edit();
+            if (previous == null) rollback.remove("snapshot"); else rollback.putString("snapshot", previous);
+            rollback.commit();
+            return false;
+        }
         snapshot = candidate;
         return true;
     }
@@ -99,6 +106,21 @@ final class Ledger {
         try {
             JSONObject candidate = decode(snapshot.toString());
             FinanceRecords.change(candidate, collection, id, fields);
+            return commit(candidate);
+        } catch (JSONException | IOException invalid) {
+            return false;
+        }
+    }
+
+    String categoryUse(String category) throws JSONException {
+        return FinanceRecords.categoryUse(account == null ? snapshot : account, category);
+    }
+
+    boolean removeCategory(String category) {
+        if (account != null) return false;
+        try {
+            JSONObject candidate = localSnapshot();
+            FinanceRecords.removeCategory(candidate, category);
             return commit(candidate);
         } catch (JSONException | IOException invalid) {
             return false;

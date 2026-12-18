@@ -1160,10 +1160,19 @@ function EditorDialog({ editor, data, period, saving, opener, onClose, onSave }:
   const heading = editor.kind === 'transaction' ? 'Catat Transaksi' : editor.kind === 'wallet' ? (investment ? 'Simpanan' : 'Dompet') : editor.kind === 'budget' ? 'Anggaran' : 'Jadwal Berulang';
   const dialogTitle = current ? `Ubah ${heading}` : editor.kind === 'transaction' ? heading + ' Baru' : investment ? 'Buat Simpanan' : `Tambah ${heading}`;
   return <EditorModal title={dialogTitle} isTransaction={editor.kind === 'transaction'} eyebrow={current ? 'UBAH DATA' : 'DATA BARU'} submitLabel={`Simpan ${editor.kind === 'transaction' ? 'Transaksi' : heading}`} saving={saving} error={error} opener={opener} onClose={onClose} onSubmit={submit}>
-    {(editor.kind === 'transaction' || editor.kind === 'recurring') && <div className="type-tabs" role="group" aria-label="Tipe transaksi" style={{ '--tab-count': editor.kind === 'transaction' ? 3 : 2, '--tab-active': type === 'expense' ? 0 : type === 'income' ? 1 : 2 } as CSSProperties}>{(['expense', 'income', ...(editor.kind === 'transaction' ? ['transfer'] : [])] as EntryType[]).map(t => <MotionButton type="button" className={type === t ? `active ${t}` : ''} onClick={() => { setType(t); setCategory(t === 'income' ? 'Gaji' : 'Makanan & Minuman'); }} key={t}>{t === 'expense' ? 'Pengeluaran' : t === 'income' ? 'Pemasukan' : 'Transfer'}</MotionButton>)}</div>}
+    {(editor.kind === 'transaction' || editor.kind === 'recurring') && (
+      <div className="type-tabs" role="group" aria-label="Tipe transaksi" style={{ '--tab-count': editor.kind === 'transaction' ? 3 : 2 } as CSSProperties}>
+        {(['expense', 'income', ...(editor.kind === 'transaction' ? ['transfer'] : [])] as EntryType[]).map(option => (
+          <MotionButton key={option} type="button" className={type === option ? `active ${option}` : ''}
+            aria-pressed={type === option} onClick={() => { setType(option); setCategory(option === 'income' ? 'Gaji' : 'Makanan & Minuman'); }}>
+            <span>{option === 'expense' ? 'Pengeluaran' : option === 'income' ? 'Pemasukan' : 'Transfer'}</span>
+          </MotionButton>
+        ))}
+      </div>
+    )}
     {editor.kind === 'budget' && <label>Judul anggaran (opsional)<input value={budgetTitle} onChange={e => setBudgetTitle(e.target.value)} placeholder="Contoh: Uang makan 30 hari" maxLength={100} /></label>}
     {editor.kind === 'budget' && <label>Kategori<select value={category} onChange={e => setCategory(e.target.value)}>{[...new Set([...expenseCategories, ...data.budgets.map(b => b.category)])].map(c => <option key={c}>{c}</option>)}</select></label>}
-    {(editor.kind === 'transaction' || editor.kind === 'recurring' || editor.kind === 'wallet') && <label>{editor.kind === 'wallet' ? (investment ? 'Nama simpanan' : 'Nama dompet') : editor.kind === 'recurring' ? 'Nama jadwal' : 'Judul transaksi'}<input value={title} onChange={e => setTitle(e.target.value)} placeholder={editor.kind === 'wallet' ? (investment ? 'Contoh: Dana darurat' : 'Contoh: Bank BCA') : editor.kind === 'recurring' ? 'Contoh: Listrik bulanan' : 'Contoh: Belanja makan siang'} maxLength={100} autoFocus /></label>}
+    {(editor.kind === 'transaction' || editor.kind === 'recurring' || editor.kind === 'wallet') && <label>{editor.kind === 'wallet' ? (investment ? 'Nama simpanan' : 'Nama dompet') : editor.kind === 'recurring' ? 'Nama jadwal' : 'Judul transaksi'}<input value={title} onChange={e => setTitle(e.target.value)} placeholder={editor.kind === 'wallet' ? (investment ? 'Contoh: Dana darurat' : 'Contoh: Bank BCA') : editor.kind === 'recurring' ? 'Contoh: Listrik bulanan' : 'Contoh: Belanja makan siang'} maxLength={100} /></label>}
     {investment && <div className="setting-toggle goal-toggle">
       <div><Target size={18} aria-hidden="true" /><span><strong>Tambahkan goal</strong><small>Atur target dana agar progres simpanan terlihat</small></span></div>
       <label className="switch" aria-label="Aktifkan goal simpanan">

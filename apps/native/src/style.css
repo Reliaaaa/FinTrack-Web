@@ -2,3 +2,29 @@
   --font-body-self-hosted: "Segoe UI Variable", "Segoe UI";
   --font-heading-self-hosted: "Segoe UI Variable", "Segoe UI";
 }
+
+.modal-form .type-tabs {
+  grid-template-columns: repeat(var(--tab-count, 3), minmax(0, 1fr));
+  overflow: visible;
+  isolation: auto;
+  animation: none;
+}
+
+.modal-form .type-tabs::before {
+  content: none;
+}
+
+.modal-form .type-tabs button {
+  min-height: 40px;
+  overflow-wrap: anywhere;
+}
+
+.modal-form .type-tabs button.active {
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+[data-transaction-editor] > .modal {
+  animation: none;
+  will-change: auto;
+}

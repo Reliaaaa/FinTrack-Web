@@ -44,7 +44,7 @@ export function EditorModal({ title, eyebrow, submitLabel, isTransaction, saving
       dialog.style.setProperty('--motion-origin-y', `${originY - layoutTop}px`);
     }
     dialog.dataset.motionOriginReady = 'true';
-    dialog.querySelector<HTMLElement>('input,select,textarea')?.focus();
+    dialog.querySelector<HTMLElement>('input,select,textarea')?.focus({ preventScroll: true });
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') closeRef.current();
       if (event.key !== 'Tab') return;

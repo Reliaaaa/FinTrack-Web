@@ -97,24 +97,57 @@ test('peringatan anggaran persis 100% tetap kuning di dasbor dan tab Anggaran', 
   await expect(page.locator('.budget-card').filter({ hasText: 'Transportasi' }).locator('.status-pill.rose')).toHaveText('Melebihi batas');
 });
 
+test('transaksi terbaru bisa diubah atau dihapus dari dasbor', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 844 });
+  await page.goto('/?mode=lokal');
+  const edit = page.getByRole('button', { name: 'Ubah Belanja akhir bulan', exact: true });
+  await edit.click();
+  const editor = page.getByRole('dialog');
+  await editor.getByLabel('Judul transaksi').fill('Belanja setelah diubah');
+  await editor.getByRole('button', { name: 'Simpan Transaksi' }).click();
+  const remove = page.getByRole('button', { name: 'Hapus Belanja setelah diubah', exact: true });
+  await expect(remove).toBeVisible();
+
+  page.once('dialog', dialog => dialog.dismiss());
+  await remove.click();
+  await expect(remove).toBeVisible();
+  page.once('dialog', dialog => dialog.accept());
+  await remove.click();
+  await expect(remove).toHaveCount(0);
+  await page.reload();
+  await expect(remove).toHaveCount(0);
+});
+
+test('nominal rupiah kartu ringkasan Tagihan dan Laporan memakai ukuran yang sama', async ({ page }) => {
+  const fontSize = (element: Element) => getComputedStyle(element).fontSize;
+  await page.goto('/recurring?mode=lokal');
+  const recurringAmounts = page.locator('.recurring-stats .lead-finance-value .number-motion > span:first-child');
+  await expect(recurringAmounts).toHaveCount(2);
+  const amountSize = await recurringAmounts.first().evaluate(fontSize);
+  expect(await recurringAmounts.last().evaluate(fontSize)).toBe(amountSize);
+
+  await page.goto('/reports?mode=lokal');
+  const reportAmounts = page.locator('.report-stats .lead-finance-value .number-motion > span:first-child');
+  await expect(reportAmounts).toHaveCount(2);
+  expect(await reportAmounts.first().evaluate(fontSize)).toBe(amountSize);
+  expect(await reportAmounts.last().evaluate(fontSize)).toBe(amountSize);
+});
+
 test('laporan memakai bulan penuh dan transaksi terbesar mengikuti preset aktif', async ({ page }) => {
   await page.goto('/reports?mode=lokal');
   await expect(page.getByLabel('Tanggal mulai laporan')).toHaveValue('2026-12-01');
   await expect(page.getByLabel('Tanggal akhir laporan')).toHaveValue('2026-12-31');
   await expect(page.locator('.report-chart .section-heading')).toContainText('Rincian harian');
   await expect(page.locator('.top-spend-list')).not.toContainText('Belanja Oktober');
-  await expect(page.locator('.report-stats .lead-finance-value')).toContainText(/Rp\s*12\.000/);
-  const leadAmount = page.locator('.report-stats .lead-finance-value .number-motion > span');
-  const secondaryAmount = page.locator('.report-stats .card').first().locator('.number-motion > span');
-  const fontSize = (element: Element) => parseFloat(getComputedStyle(element).fontSize);
-  expect(await leadAmount.evaluate(fontSize)).toBeGreaterThan(await secondaryAmount.evaluate(fontSize));
+  const totalExpense = page.locator('.report-stats .card').filter({ hasText: 'Total pengeluaran' });
+  await expect(totalExpense).toContainText(/Rp\s*12\.000/);
 
   await page.getByRole('button', { name: /3 bulan/ }).click();
   await expect(page.getByLabel('Tanggal mulai laporan')).toHaveValue('2026-10-01');
   await expect(page.getByLabel('Tanggal akhir laporan')).toHaveValue('2026-12-31');
   await expect(page.locator('.report-chart .section-heading')).toContainText(/Ringkasan mingguan.*1 Okt 2026.*31 Des 2026/);
   await expect(page.locator('.top-spend-list')).toContainText('Belanja Oktober');
-  await expect(page.locator('.report-stats .lead-finance-value')).toContainText(/Rp\s*17\.000/);
+  await expect(totalExpense).toContainText(/Rp\s*17\.000/);
 
   await page.getByRole('button', { name: /6 bulan/ }).click();
   await expect(page.locator('.report-chart .section-heading')).toContainText('Ringkasan bulanan');

@@ -10,6 +10,15 @@ final class FinanceRecords {
     private FinanceRecords() {}
 
     static void change(JSONObject snapshot, String collection, String id, JSONObject fields) throws IOException, JSONException {
+        change(snapshot, collection, id, fields, true);
+    }
+
+    static void changeEntry(JSONObject snapshot, String id, JSONObject fields) throws IOException, JSONException {
+        change(snapshot, "entries", id, fields, false);
+    }
+
+    private static void change(JSONObject snapshot, String collection, String id, JSONObject fields, boolean allowCreate)
+            throws IOException, JSONException {
         JSONArray rows = snapshot.getJSONArray(collection);
         for (int index = 0; index < rows.length(); index++) {
             JSONObject row = rows.getJSONObject(index);
@@ -24,6 +33,7 @@ final class FinanceRecords {
             }
             return;
         }
+        if (!allowCreate) throw new IOException("Transaksi sudah tidak tersedia. Muat ulang data akun.");
         if (fields != null) {
             JSONObject row = new JSONObject().put("id", id);
             apply(row, fields);

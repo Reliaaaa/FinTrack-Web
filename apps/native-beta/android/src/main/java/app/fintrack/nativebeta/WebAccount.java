@@ -49,6 +49,12 @@ final class WebAccount {
         return append(account, "entries", entry);
     }
 
+    JSONObject changeEntry(JSONObject account, String id, JSONObject fields) throws IOException, JSONException {
+        JSONObject updated = new JSONObject(account.toString());
+        FinanceRecords.changeEntry(updated.getJSONObject("data"), id, fields);
+        return saveSnapshot(updated);
+    }
+
     JSONObject addWallet(JSONObject account, JSONObject wallet) throws IOException, JSONException {
         return append(account, "wallets", wallet);
     }

@@ -65,6 +65,23 @@ public final class SettingsSecurityTest {
         snapshot.put("recurring", new JSONArray());
         FinanceRecords.removeCategory(snapshot, "kopi");
         check(budgets.length() == 1 && budgets.getJSONObject(0).equals(untouched), "only matching budget removed");
+
+        JSONObject transfer = new JSONObject().put("id", "transfer").put("type", "transfer")
+            .put("targetWalletId", "target").put("receipt", "test-receipt");
+        JSONArray transactions = new JSONArray().put(transfer).put(entry);
+        snapshot.put("entries", transactions);
+        FinanceRecords.changeEntry(snapshot, "transfer", new JSONObject().put("type", "expense")
+            .put("targetWalletId", JSONObject.NULL).put("amount", 12000));
+        check(transactions.length() == 2 && !transfer.has("targetWalletId") && transfer.optInt("amount") == 12000
+            && "test-receipt".equals(transfer.optString("receipt")), "edit preserves receipt and clears the old transfer target");
+        FinanceRecords.changeEntry(snapshot, "transfer", null);
+        check(transactions.length() == 1 && transactions.getJSONObject(0) == entry, "delete preserves other transactions");
+        try {
+            FinanceRecords.changeEntry(snapshot, "transfer", new JSONObject().put("amount", 5000));
+            throw new AssertionError("editing a missing transaction created another transaction");
+        } catch (IOException refused) {
+            check(transactions.length() == 1, "no transaction recreated");
+        }
         System.out.println("Settings security checks passed");
     }
 }

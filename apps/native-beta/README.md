@@ -5,7 +5,7 @@ Aplikasi FinTrack Android dengan UI native yang mengikuti [dasbor web](../../doc
 | Halaman | Fitur |
 | --- | --- |
 | Dasbor | Ringkasan kekayaan bersih, pemasukan, pengeluaran, sisa anggaran, dan saldo |
-| Transaksi | Filter, ekspor CSV, catat transaksi, serta ubah dan hapus transaksi lokal di Android |
+| Transaksi | Filter, ekspor CSV, catat transaksi, serta ubah dan hapus transaksi biasa di mode lokal dan akun Web |
 | Anggaran | Lihat ringkasan dan kelola anggaran bulanan atau periode khusus di Android |
 | Investasi | Pantau simpanan rupiah, target emas, estimasi harga pasar, dan riwayat gram di bagian bawah tab Investasi Android |
 | Dompet & Akun | Lihat saldo gabungan dan atur warna, arsip, serta dompet yang belum dipakai di Android |
@@ -13,11 +13,11 @@ Aplikasi FinTrack Android dengan UI native yang mengikuti [dasbor web](../../doc
 | Laporan | Pilih periode, lihat grafik arus kas, lalu simpan CSV, Excel, atau PDF di Android |
 | Pengaturan | Ganti tema, kelola profil dan keamanan akun, ekspor transaksi, serta cadangkan dan pulihkan data Android |
 
-Mode lokal menyimpan data di perangkat dan berjalan offline. APK Android juga bisa masuk dengan email dan kata sandi FinTrack Web melalui **Pengaturan → Masuk dengan akun web**. Layar awal menawarkan login atau mode lokal. Setelah masuk, Android dapat membaca data akun, menambah transaksi baru, dan mengubah nama dan foto profil. Data lokal dan akun terpisah. Perubahan transaksi memakai versi snapshot yang sama dengan FinTrack Web agar perangkat tidak saling menimpa. Sesi disimpan dalam memori aplikasi. Android dapat bertukar backup dengan FinTrack Web untuk data yang memenuhi format web. Cadangan simpanan lokal lama yang membawa saldo awal hanya dapat dipulihkan di mode lokal Android.
+Mode lokal menyimpan data di perangkat dan berjalan offline. APK Android juga bisa masuk dengan email dan kata sandi FinTrack Web melalui **Pengaturan → Masuk dengan akun web**. Layar awal menawarkan login atau mode lokal. Setelah masuk, Android dapat membaca data akun, menambah, mengubah, dan menghapus transaksi biasa, serta mengubah nama dan foto profil. Data lokal dan akun terpisah. Perubahan transaksi memakai versi snapshot yang sama dengan FinTrack Web agar perangkat tidak saling menimpa. Sesi disimpan dalam memori aplikasi. Android dapat bertukar backup dengan FinTrack Web untuk data yang memenuhi format web. Cadangan simpanan lokal lama yang membawa saldo awal hanya dapat dipulihkan di mode lokal Android.
 
 Android dapat menyimpan ringkasan periode beserta transaksi sebagai PDF dan menampilkan estimasi rupiah dari harga pasar emas FinTrack. Setoran emas dicatat dalam gram dan boleh menyertakan dompet sumber untuk melihat persentase kontribusi. Saldo dompet sumber tetap sama. Pencatatan gram di mode lokal berjalan tanpa koneksi.
 
-Login Google, sinkronisasi perubahan offline, pengubahan transaksi akun yang sudah tersimpan dan pemrosesan jadwal otomatis dalam mode lokal belum tersedia.
+Login Google, sinkronisasi perubahan offline dan pemrosesan jadwal otomatis dalam mode lokal belum tersedia.
 
 Android memakai [Geist](https://github.com/vercel/geist-font) berlisensi SIL OFL, dengan angka tabular untuk nominal. Navigasi bawah menciut saat digulir. Geser kiri untuk membuka tab utama berikutnya dan geser kanan untuk membuka tab utama di sebelah kiri. Tahan ikon tab untuk membuka pintasan. Tombol cari membuka panel di atas halaman aktif. Animasi mengikuti pengaturan gerak Android. Opsi **Animasi angka minimal** di Pengaturan menghilangkan efek acak pada nominal.
 
@@ -33,7 +33,7 @@ Pasang `apps/native-beta/build/android/FinTrack-Native-Beta-Android.apk` di Andr
 
 Lihat [panduan animasi Android](../../docs/android-animation.md).
 
-Rilis Android resmi memakai nama FinTrack dan ID paket yang sama dengan native beta. Unduh APK dari [GitHub Releases](https://github.com/Reliaaaa/FinTrack-Web/releases/tag/android-v1.1.3). APK WebView lama dipasang dengan ID paket terpisah. Untuk memindahkan data lokal, ekspor backup JSON melalui Pengaturan di WebView, lalu pulihkan di FinTrack Android. Data akun FinTrack Web tersedia setelah masuk kembali.
+Rilis Android resmi memakai nama FinTrack dan ID paket yang sama dengan native beta. Unduh APK dari [GitHub Releases](https://github.com/Reliaaaa/FinTrack-Web/releases/tag/android-v1.1.4). APK WebView lama dipasang dengan ID paket terpisah. Untuk memindahkan data lokal, ekspor backup JSON melalui Pengaturan di WebView, lalu pulihkan di FinTrack Android. Data akun FinTrack Web tersedia setelah masuk kembali.
 
 ## Pemeriksaan pembaruan
 

@@ -1375,20 +1375,40 @@ public final class MainActivity extends Activity {
         return marker + rupiah(entry.optLong("amount"));
     }
 
-    private void transactionActions(View row, JSONObject entry) {
-        if (!data.inAccount() && !entry.has("goldMovement")) {
-            row.setMinimumHeight(dp(48));
-            clickable(row, surface, 10, false, () -> new AlertDialog.Builder(this)
-                .setTitle(entry.optString("title"))
-                .setItems(new String[]{"Ubah transaksi", "Hapus transaksi"}, (dialog, action) -> {
-                    if (action == 0) editEntry(null, entry);
-                    else new AlertDialog.Builder(this).setTitle("Hapus transaksi?")
-                        .setMessage(entry.optString("title"))
-                        .setNegativeButton("Batal", null)
-                        .setPositiveButton("Hapus", (confirmed, ignored) ->
-                            saved(data.changeEntry(entry.optString("id"), true))).show();
-                }).show());
+    private boolean ordinaryTransaction(JSONObject entry) {
+        if (entry.has("goldMovement") || entry.has("investmentGrams")) return false;
+        String source = entry.optString("walletId");
+        String target = entry.optString("targetWalletId");
+        for (JSONObject wallet : data.rows("wallets")) {
+            String id = wallet.optString("id");
+            if ("savings".equals(wallet.optString("type")) && (id.equals(source) || id.equals(target))) return false;
         }
+        return true;
+    }
+
+    private void transactionActions(LinearLayout list, JSONObject entry) {
+        String title = entry.optString("title");
+        String id = entry.optString("id");
+        LinearLayout actions = row();
+        actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        TextView edit = secondaryAction("Ubah", false, () -> editEntry(null, entry));
+        edit.setContentDescription("Ubah transaksi " + title);
+        actions.addView(edit);
+        gap(actions, 8);
+        TextView delete = secondaryAction("Hapus", true, () -> {
+            Form form = new Form();
+            form.fields.addView(text("Hapus transaksi “" + title + "”?", 14, ink, false));
+            form.showSheet("Hapus transaksi", "Hapus", true, () -> {
+                if (data.inAccount()) {
+                    saveWebEntryChange(id, null, form);
+                    return false;
+                }
+                return saved(data.changeEntry(id, true));
+            });
+        });
+        delete.setContentDescription("Hapus transaksi " + title);
+        actions.addView(delete);
+        list.addView(actions);
     }
 
     private void lineItem(LinearLayout page, String title, String detail, String value, int amountColor) {
@@ -1644,8 +1664,8 @@ public final class MainActivity extends Activity {
         amount.setGravity(Gravity.END);
         amount.setMaxWidth(dp(105));
         line.addView(amount, new LinearLayout.LayoutParams(-2, -2));
-        if (entry != null) transactionActions(line, entry);
         list.addView(line);
+        if (entry != null && ordinaryTransaction(entry)) transactionActions(list, entry);
     }
 
     private void showEntries(LinearLayout list) {
@@ -4170,6 +4190,13 @@ public final class MainActivity extends Activity {
                 }
             }
             if (account) {
+                if (current != null) {
+                    JSONObject fields = record("title", value(title), "type", type, "amount", value, "walletId", sourceId,
+                        "category", selectedCategory, "date", day, "note", value(note),
+                        "targetWalletId", type.equals("transfer") ? destinationId : null);
+                    saveWebEntryChange(current.optString("id"), fields, form);
+                    return false;
+                }
                 try {
                     JSONObject entry = new JSONObject().put("id", transactionId).put("title", value(title))
                         .put("type", type).put("amount", value).put("walletId", sourceId)
@@ -4186,6 +4213,15 @@ public final class MainActivity extends Activity {
             if (added) period = day.substring(0, 7);
             return saved(added);
         });
+    }
+
+    private void saveWebEntryChange(String id, JSONObject fields, Form form) {
+        if (webBusy) { notice("Permintaan akun sedang berjalan."); return; }
+        JSONObject snapshot = accountResponse;
+        if (snapshot == null) { notice("Masuk kembali untuk menyimpan transaksi."); return; }
+        form.enableSubmit(false);
+        requestAccount(() -> web.changeEntry(snapshot, id, fields), false, form,
+            () -> notice(fields == null ? "Transaksi dihapus." : "Transaksi diperbarui."));
     }
 
     private String[] dateField(Form form, String label, String initial) {

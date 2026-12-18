@@ -97,25 +97,15 @@ test('peringatan anggaran persis 100% tetap kuning di dasbor dan tab Anggaran', 
   await expect(page.locator('.budget-card').filter({ hasText: 'Transportasi' }).locator('.status-pill.rose')).toHaveText('Melebihi batas');
 });
 
-test('transaksi terbaru bisa diubah atau dihapus dari dasbor', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 844 });
+test('aksi transaksi tersedia di halaman Transaksi', async ({ page }) => {
   await page.goto('/?mode=lokal');
-  const edit = page.getByRole('button', { name: 'Ubah Belanja akhir bulan', exact: true });
-  await edit.click();
-  const editor = page.getByRole('dialog');
-  await editor.getByLabel('Judul transaksi').fill('Belanja setelah diubah');
-  await editor.getByRole('button', { name: 'Simpan Transaksi' }).click();
-  const remove = page.getByRole('button', { name: 'Hapus Belanja setelah diubah', exact: true });
-  await expect(remove).toBeVisible();
+  const recent = page.locator('.dashboard-compact-card').filter({ has: page.getByRole('heading', { name: 'Transaksi Terbaru' }) });
+  await expect(recent).toContainText('Belanja akhir bulan');
+  await expect(recent.getByRole('button', { name: /^(Ubah|Hapus)/ })).toHaveCount(0);
 
-  page.once('dialog', dialog => dialog.dismiss());
-  await remove.click();
-  await expect(remove).toBeVisible();
-  page.once('dialog', dialog => dialog.accept());
-  await remove.click();
-  await expect(remove).toHaveCount(0);
-  await page.reload();
-  await expect(remove).toHaveCount(0);
+  await recent.getByRole('button', { name: /Lihat semua/ }).click();
+  await expect(page.getByRole('button', { name: 'Ubah Belanja akhir bulan', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Hapus Belanja akhir bulan', exact: true })).toBeVisible();
 });
 
 test('nominal rupiah kartu ringkasan Tagihan dan Laporan memakai ukuran yang sama', async ({ page }) => {

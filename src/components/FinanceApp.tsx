@@ -543,7 +543,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
         </div>}
         {serverMode && conflict && <div className="demo-banner" role="alert"><ShieldCheck size={17} /><span><strong>Konflik data.</strong> Perubahan lokal Anda tersimpan sebagai draf di browser. Unduh salinannya sebelum memakai data server terbaru.</span><MotionButton onClick={saveConflictDraft}>Unduh draf <Download size={14} /></MotionButton><MotionButton onClick={loadLatest}>Muat data terbaru <ArrowRight size={14} /></MotionButton></div>}
         <div className="section-view" ref={sectionView} key={tab}>
-          {tab === 'dashboard' && <Dashboard data={data} current={current} categories={categories} trend={trend} period={period} open={openEditor} removeEntry={deleteEntry} go={setTab} goldPricePerGramIdr={goldQuote?.pricePerGramIdr} />}
+          {tab === 'dashboard' && <Dashboard data={data} current={current} categories={categories} trend={trend} period={period} open={openEditor} go={setTab} goldPricePerGramIdr={goldQuote?.pricePerGramIdr} />}
           {tab === 'transactions' && <Transactions searchRef={transactionSearch} data={data} entries={data.entries} open={openEditor} remove={deleteEntry} />}
           {tab === 'wallets' && <Wallets data={data} open={openEditor} remove={deleteWallet} commit={commit} />}
           {tab === 'investments' && <>
@@ -629,14 +629,13 @@ function budgetRangeLabel(budget: Budget, { start, end } = budgetRange(budget)) 
   return `${dateLabel(start)} sampai ${dateLabel(end)} · ${duration}`;
 }
 
-function Dashboard({ data, current, categories, trend, period, open, removeEntry, go, goldPricePerGramIdr }: {
+function Dashboard({ data, current, categories, trend, period, open, go, goldPricePerGramIdr }: {
   data: FinanceData;
   current: ReturnType<typeof metrics>;
   categories: ReturnType<typeof byCategory>;
   trend: ReturnType<typeof cashflow>;
   period: Date;
   open: (editor: Editor) => void;
-  removeEntry: (entry: Entry) => void;
   go: (tab: Tab) => void;
   goldPricePerGramIdr?: number;
 }) {
@@ -720,19 +719,13 @@ function Dashboard({ data, current, categories, trend, period, open, removeEntry
             </div> : <p className="digital-wallet-empty">Belum ada rekening bank atau e-wallet.</p>}
           </div>
         </div>
-        <div className="card padded-card dashboard-compact-card dashboard-recent-transactions">
+        <div className="card padded-card dashboard-compact-card">
           <SectionHeading title="Transaksi Terbaru" action={<MotionButton className="text-link" onClick={() => go('transactions')}>Lihat semua <ArrowRight size={14} /></MotionButton>} />
           {recent.length ? <div className="recent-list">
             {recent.map(entry => <div className="recent-row" key={entry.id}>
               <EntrySymbol type={entry.type} />
               <div className="recent-details"><strong>{entry.title}</strong><span>{entry.category} · {dateLabel(entry.date)}</span></div>
               <strong className={`amount ${entry.type}`}><NumberMotion>{transactionAmount(entry)}</NumberMotion></strong>
-              <div className="recent-transaction-actions">
-                <MotionButton type="button" className="row-action" aria-label={`Ubah ${entry.title}`}
-                  onClick={() => open({ kind: 'transaction', item: entry })}>Ubah</MotionButton>
-                <MotionButton type="button" className="row-action delete" aria-label={`Hapus ${entry.title}`}
-                  onClick={() => removeEntry(entry)}>Hapus</MotionButton>
-              </div>
             </div>)}
           </div> : <Empty title="Belum ada transaksi" detail="Pilih Catat Transaksi untuk mulai." />}
         </div>

@@ -114,6 +114,9 @@ public final class MainActivity extends Activity {
     private Bitmap avatarBitmap;
     private Typeface bodyFont, bodyStrong, headingFont;
     private static final int PICK_AVATAR = 82;
+    private static final int NOTIFICATION_PERMISSION = 83;
+    private String pendingAlert;
+    private int financeTarget = -1;
     private boolean enterPage = true, motionEnabled, animatePage, webBusy;
     private final List<View> animatedCards = new ArrayList<>();
     private final ExecutorService webRequests = Executors.newSingleThreadExecutor();
@@ -161,8 +164,55 @@ public final class MainActivity extends Activity {
         query = state == null ? "" : state.getString("query", "");
         filter = state == null ? 0 : state.getInt("filter", 0);
         entered = data.inAccount() || state != null && state.getBoolean("enteredLocal");
-        if (entered) render(); else showWelcome();
+        if (state == null) readFinanceTarget(getIntent());
+        else {
+            financeTarget = state.getInt("financeTarget", -1);
+            pendingAlert = state.getString("pendingAlert");
+        }
+        if (financeTarget >= 0 && FinanceWidget.localMode(this)) entered = true;
+        if (entered) {
+            applyFinanceTarget();
+            render();
+        } else {
+            FinanceWidget.clearAccount(this, null);
+            showWelcome();
+        }
         if (data.recovered) notice("Data lokal tidak terbaca. Data contoh dibuka.");
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        readFinanceTarget(intent);
+        if (data == null || financeTarget < 0 || (!entered && !FinanceWidget.localMode(this))) return;
+        entered = true;
+        applyFinanceTarget();
+        enterPage = true;
+        render();
+    }
+
+    private void readFinanceTarget(Intent intent) {
+        String action = intent == null ? null : intent.getAction();
+        if (FinanceWidget.OPEN_BUDGET.equals(action)) financeTarget = 2;
+        else if (FinanceWidget.OPEN_BILLS.equals(action)) financeTarget = 5;
+    }
+
+    private void applyFinanceTarget() {
+        if (financeTarget < 0) return;
+        tab = financeTarget;
+        period = java.time.YearMonth.now().toString();
+        financeTarget = -1;
+        tabHistory.clear();
+        renderedScroll = null;
+    }
+
+    private void refreshFinanceSurfaces() {
+        FinanceWidget.refresh(this, data, accountResponse == null ? null : accountResponse.optJSONObject("user"));
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (entered && data != null) refreshFinanceSurfaces();
     }
 
     @Override public Object onRetainNonConfigurationInstance() {
@@ -172,6 +222,7 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() {
         webRequests.shutdownNow();
         marketRequests.shutdownNow();
+        if (!isChangingConfigurations()) FinanceWidget.clearAccount(this, data);
         super.onDestroy();
     }
 
@@ -181,6 +232,8 @@ public final class MainActivity extends Activity {
         state.putInt("tab", tab);
         if (data != null && !data.inAccount()) state.putString("query", query);
         state.putInt("filter", filter);
+        state.putInt("financeTarget", financeTarget);
+        state.putString("pendingAlert", pendingAlert);
         state.putBoolean("enteredLocal", entered && data != null && !data.inAccount());
     }
 
@@ -320,6 +373,7 @@ public final class MainActivity extends Activity {
             if (webBusy) { notice("Tunggu proses akun selesai."); return; }
             entered = true;
             tab = 0;
+            applyFinanceTarget();
             enterPage = true;
             render();
         }));
@@ -513,6 +567,7 @@ public final class MainActivity extends Activity {
     }
 
     private void render() {
+        refreshFinanceSurfaces();
         closeSearch(false);
         int rememberedScroll = renderedScroll != null && renderedTab == tab ? renderedScroll.getScrollY() : 0;
         int direction = slideDirection;
@@ -610,13 +665,6 @@ public final class MainActivity extends Activity {
             int iconColor = item.isSelected() ? ink : moss;
             dockIcons[i] = glyphIcon(glyphs[i], iconColor);
             item.addView(dockIcons[i], new LinearLayout.LayoutParams(dp(22), dp(23)));
-            space(item, 2);
-            TextView caption = text(title, 10, iconColor, true);
-            caption.setGravity(Gravity.CENTER);
-            caption.setIncludeFontPadding(true);
-            caption.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
-            caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            item.addView(caption, new LinearLayout.LayoutParams(-1, -2));
             item.setContentDescription(title);
             item.setFocusable(true);
             item.setOnClickListener(view -> {
@@ -2957,6 +3005,17 @@ public final class MainActivity extends Activity {
             "minimalMotion", data.minimalMotion());
         card(page, display);
 
+        LinearLayout surfaces = panel();
+        lineItem(surfaces, "Widget & notifikasi", "Nominal notifikasi disembunyikan di layar terkunci.", null, moss);
+        space(surfaces, 8);
+        surfaceSwitch(surfaces, "Tampilkan nominal widget", "Tampilkan rupiah di layar utama.",
+            FinanceWidget.SHOW_AMOUNTS);
+        surfaceSwitch(surfaces, "Pengingat tagihan", "Ingatkan pada hari jatuh tempo mulai pukul 09.00.",
+            FinanceWidget.BILLS);
+        surfaceSwitch(surfaces, "Peringatan anggaran", "Beri tahu saat penggunaan pertama kali mencapai 80% atau 100%.",
+            FinanceWidget.BUDGET);
+        card(page, surfaces);
+
         LinearLayout privacy = panel();
         lineItem(privacy, "Data & Privasi", data.inAccount() ? "Data tersimpan di akun FinTrack Web."
             : "Data lokal tersimpan di perangkat ini.", null, moss);
@@ -2995,7 +3054,7 @@ public final class MainActivity extends Activity {
         card(page, local);
     }
 
-    private void settingSwitch(LinearLayout box, String title, String detail, String key, boolean checked) {
+    private android.widget.Switch preferenceSwitch(LinearLayout box, String title, String detail, boolean checked) {
         LinearLayout controls = row();
         LinearLayout copy = column();
         copy.addView(text(title, 14, ink, true));
@@ -3006,6 +3065,13 @@ public final class MainActivity extends Activity {
         toggle.setChecked(checked);
         toggle.setMinimumHeight(dp(48));
         toggle.setContentDescription(title);
+        controls.addView(toggle);
+        box.addView(controls);
+        return toggle;
+    }
+
+    private void settingSwitch(LinearLayout box, String title, String detail, String key, boolean checked) {
+        android.widget.Switch toggle = preferenceSwitch(box, title, detail, checked);
         toggle.setOnClickListener(view -> {
             boolean animate = Motion.enabled(this);
             if (!data.setting(key, toggle.isChecked())) {
@@ -3024,8 +3090,48 @@ public final class MainActivity extends Activity {
                 if (!isFinishing() && !isDestroyed() && toggle.isAttachedToWindow()) render();
             }, 220);
         });
-        controls.addView(toggle);
-        box.addView(controls);
+    }
+
+    private void surfaceSwitch(LinearLayout box, String title, String detail, String key) {
+        boolean isAlert = !FinanceWidget.SHOW_AMOUNTS.equals(key);
+        android.widget.Switch toggle = preferenceSwitch(box, title, detail, FinanceWidget.prefs(this).getBoolean(key, false));
+        toggle.setOnClickListener(view -> {
+            boolean enabled = toggle.isChecked();
+            if (enabled && isAlert && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                toggle.setChecked(false);
+                pendingAlert = key;
+                requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, NOTIFICATION_PERMISSION);
+                return;
+            }
+            if (enabled && isAlert && !getSystemService(android.app.NotificationManager.class).areNotificationsEnabled()) {
+                toggle.setChecked(false);
+                notice("Izinkan notifikasi FinTrack di pengaturan Android.");
+                return;
+            }
+            if (!saveSurfacePreference(key, enabled)) toggle.setChecked(!enabled);
+            if (!Motion.enabled(this)) toggle.jumpDrawablesToCurrentState();
+        });
+    }
+
+    private boolean saveSurfacePreference(String key, boolean enabled) {
+        if (!FinanceWidget.prefs(this).edit().putBoolean(key, enabled).commit()) {
+            notice("Preferensi belum tersimpan. Coba lagi.");
+            return false;
+        }
+        if (!enabled && !FinanceWidget.SHOW_AMOUNTS.equals(key)) FinanceWidget.cancelAlerts(this, key);
+        refreshFinanceSurfaces();
+        return true;
+    }
+
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request != NOTIFICATION_PERMISSION || pendingAlert == null) return;
+        String key = pendingAlert;
+        pendingAlert = null;
+        if (results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            if (saveSurfacePreference(key, true) && entered) render();
+        } else notice("Notifikasi belum diizinkan. Fitur lain tetap tersedia.");
     }
 
     private void manageAccount(boolean delete) {
@@ -3448,6 +3554,7 @@ public final class MainActivity extends Activity {
                             tabHistory.clear();
                             renderedScroll = null;
                             tab = 0;
+                            applyFinanceTarget();
                         }
                         if (form != null) form.dialog.dismiss();
                         if (onSuccess != null) onSuccess.run();
@@ -3491,6 +3598,7 @@ public final class MainActivity extends Activity {
         renderedScroll = null;
         renderedTab = -1;
         data.closeAccount();
+        refreshFinanceSurfaces();
         avatarBitmap = Pictures.avatar(data.photo());
         period = data.period();
         query = walletFilter = categoryFilter = fromDate = toDate = "";

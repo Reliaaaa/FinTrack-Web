@@ -19,7 +19,13 @@ Android dapat menyimpan ringkasan periode beserta transaksi sebagai PDF dan mena
 
 Login Google, sinkronisasi perubahan offline dan pemrosesan jadwal otomatis dalam mode lokal belum tersedia.
 
-Android memakai [IBM Plex Sans](https://github.com/IBM/plex) Regular (400) dan Bold (700) untuk isi, serta [Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans) ExtraBold (800) untuk judul. Ketiga TTF statis dan lisensi SIL OFL dibundel agar font tersedia offline. Nominal memakai angka tabular. Dock memakai tint transparan dan sorotan tepi serta menciut saat digulir. Geser kiri untuk membuka tab utama berikutnya dan geser kanan untuk membuka tab utama di sebelah kiri. Tahan ikon tab untuk membuka pintasan. Tombol cari membuka panel di atas halaman aktif. Animasi mengikuti pengaturan gerak Android. Opsi **Animasi angka minimal** di Pengaturan menghilangkan efek acak pada nominal.
+Android memakai [IBM Plex Sans](https://github.com/IBM/plex) Regular (400) dan Bold (700) untuk isi, serta [Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans) ExtraBold (800) untuk judul. Ketiga TTF statis dan lisensi SIL OFL dibundel agar font tersedia offline. Nominal memakai angka tabular. Dock ikon memakai tint transparan dan sorotan tepi serta menciut saat digulir. TalkBack membacakan nama tab. Geser kiri untuk membuka tab utama berikutnya dan geser kanan untuk membuka tab utama di sebelah kiri. Tahan ikon tab untuk membuka pintasan. Tombol cari membuka panel di atas halaman aktif. Animasi mengikuti pengaturan gerak Android. Opsi **Animasi angka minimal** di Pengaturan menghilangkan efek acak pada nominal.
+
+## Widget dan notifikasi
+
+Tambahkan widget **Ringkasan FinTrack** dari layar utama Android. Ketuk ringkasan anggaran atau tagihan untuk membuka bagiannya. Di **Pengaturan → Widget & notifikasi**, nominal widget bisa ditampilkan dan masing-masing jenis notifikasi bisa diaktifkan. Nominal widget tersembunyi saat pertama kali digunakan. Android meminta izin saat pengingat tagihan atau peringatan anggaran diaktifkan untuk pertama kali.
+
+Pengingat muncul pada hari tagihan jatuh tempo mulai pukul 09.00 waktu setempat. Pengiriman bisa tertunda oleh penghemat baterai Android. Peringatan anggaran muncul saat penggunaan pada periode aktif pertama kali mencapai 80% atau 100%. Notifikasi tidak memuat nominal dan disembunyikan pada layar terkunci. Data akun Web digunakan selama sesi Android aktif. Saat sesi ditutup, notifikasi akun dibersihkan dan widget tidak lagi memakai data akun. Pengingat data lokal tetap bisa berjalan tanpa koneksi.
 
 ## Build Android
 
@@ -28,6 +34,8 @@ Gunakan JDK 17 atau yang lebih baru, Android SDK Platform 35, dan Build-Tools 35
 ```bash
 bash apps/native-beta/build-android.sh
 ```
+
+Untuk build rilis, set `FINTRACK_RELEASE_KEYSTORE`, `FINTRACK_RELEASE_KEY_ALIAS`, `FINTRACK_RELEASE_STORE_PASS`, dan `FINTRACK_RELEASE_KEY_PASS` dari identitas penandatangan resmi yang sudah ada. Build lokal tanpa variabel rilis memakai kunci uji.
 
 Pasang `apps/native-beta/build/android/FinTrack-Native-Beta-Android.apk` di Android 14 atau lebih baru. Build lokal memakai ID `app.fintrack.nativebeta`, yang juga dipakai rilis Android resmi. Android hanya menerima pembaruan APK dengan sertifikat penandatangan yang sama.
 

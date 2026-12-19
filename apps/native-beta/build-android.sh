@@ -34,11 +34,21 @@ jar --create --file "$stage/classes.jar" -C "$stage/classes" .
 (cd "$stage/dex" && zip -q "$stage/base.apk" classes.dex)
 "$tools/zipalign" -f -p 4 "$stage/base.apk" "$stage/aligned.apk"
 
-if [[ ! -f "$output/beta-debug.keystore" ]]; then
-  keytool -genkeypair -keystore "$output/beta-debug.keystore" -storepass android -keypass android \
-    -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=FinTrack Native Beta' >/dev/null
+if [[ -n "${FINTRACK_RELEASE_KEYSTORE:-}" ]]; then
+  : "${FINTRACK_RELEASE_KEY_ALIAS:?Set the existing release key alias.}"
+  : "${FINTRACK_RELEASE_STORE_PASS:?Set the release keystore password.}"
+  : "${FINTRACK_RELEASE_KEY_PASS:?Set the release key password.}"
+  test -f "$FINTRACK_RELEASE_KEYSTORE"
+  "$tools/apksigner" sign --ks "$FINTRACK_RELEASE_KEYSTORE" --ks-key-alias "$FINTRACK_RELEASE_KEY_ALIAS" \
+    --ks-pass env:FINTRACK_RELEASE_STORE_PASS --key-pass env:FINTRACK_RELEASE_KEY_PASS \
+    --out "$output/FinTrack-Native-Beta-Android.apk" "$stage/aligned.apk"
+else
+  if [[ ! -f "$output/beta-debug.keystore" ]]; then
+    keytool -genkeypair -keystore "$output/beta-debug.keystore" -storepass android -keypass android \
+      -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=FinTrack Native Beta' >/dev/null
+  fi
+  "$tools/apksigner" sign --ks "$output/beta-debug.keystore" --ks-pass pass:android --key-pass pass:android \
+    --out "$output/FinTrack-Native-Beta-Android.apk" "$stage/aligned.apk"
 fi
-"$tools/apksigner" sign --ks "$output/beta-debug.keystore" --ks-pass pass:android --key-pass pass:android \
-  --out "$output/FinTrack-Native-Beta-Android.apk" "$stage/aligned.apk"
 "$tools/apksigner" verify "$output/FinTrack-Native-Beta-Android.apk"
 printf '%s\n' "$output/FinTrack-Native-Beta-Android.apk"

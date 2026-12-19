@@ -21,6 +21,8 @@ import android.text.InputType;
 import android.text.TextWatcher;
 import android.text.TextUtils;
 import android.text.method.DigitsKeyListener;
+import android.transition.Fade;
+import android.transition.TransitionManager;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -99,6 +101,8 @@ public final class MainActivity extends Activity {
     private int renderedTab = -1;
     private TextView pageHeadline;
     private FrameLayout navigationScreen, searchOverlay;
+    private FrameLayout contentFrame;
+    private boolean contentDark;
     private View pageLayer, searchPanel, searchShade, searchOpener;
     private boolean drawerClosing;
     private float touchX, touchY;
@@ -336,15 +340,15 @@ public final class MainActivity extends Activity {
 
     private void palette() {
         boolean dark = data.dark();
-        ink = rgb(dark ? "#E3EED4" : "#0F2A1D");
-        muted = rgb(dark ? "#BED0B5" : "#48624B");
-        moss = rgb(dark ? "#A4C89A" : "#375534");
-        onAction = rgb(dark ? "#102C1F" : "#F8FBF2");
-        pageStart = rgb(dark ? "#102C1F" : "#DBE8D4");
-        pageEnd = rgb(dark ? "#183629" : "#E8F0D8");
-        surface = rgb(dark ? "#213D2D" : "#F4F8ED");
-        line = rgb(dark ? "#43604E" : "#CBD9C3");
-        pale = dark ? PaletteColor.oklch(.39, .048, 154) : PaletteColor.oklch(.92, .041, 140);
+        ink = rgb(dark ? "#D6F7E8" : "#0F2A1D");
+        muted = rgb(dark ? "#5EBE97" : "#48624B");
+        moss = rgb(dark ? "#5EBE97" : "#375534");
+        onAction = rgb(dark ? "#071D16" : "#F8FBF2");
+        pageStart = rgb(dark ? "#071D16" : "#DBE8D4");
+        pageEnd = rgb(dark ? "#0E3B2E" : "#E8F0D8");
+        surface = rgb(dark ? "#0E3B2E" : "#F4F8ED");
+        line = rgb(dark ? "#2E7D5B" : "#CBD9C3");
+        pale = dark ? rgb("#174D38") : PaletteColor.oklch(.92, .041, 140);
         negative = rgb(dark ? "#FFB2C3" : "#A83D58");
         configureSystemBars(dark);
     }
@@ -353,7 +357,7 @@ public final class MainActivity extends Activity {
         int api = android.os.Build.VERSION.SDK_INT;
         android.view.Window window = getWindow();
         window.setStatusBarColor(android.graphics.Color.TRANSPARENT);
-        window.setNavigationBarColor(api >= 26 ? android.graphics.Color.TRANSPARENT : rgb("#183629"));
+        window.setNavigationBarColor(api >= 26 ? android.graphics.Color.TRANSPARENT : rgb(dark ? "#071D16" : "#183629"));
         if (api >= 29) {
             window.setStatusBarContrastEnforced(false);
             window.setNavigationBarContrastEnforced(true);
@@ -389,22 +393,35 @@ public final class MainActivity extends Activity {
     }
 
     private void setEdgeToEdgeContent(View content) {
-        FrameLayout frame = new FrameLayout(this);
-        frame.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{pageStart, pageEnd}));
-        frame.addView(content, new FrameLayout.LayoutParams(-1, -1));
-        frame.setOnApplyWindowInsetsListener((view, insets) -> {
-            if (android.os.Build.VERSION.SDK_INT >= 30) {
-                android.graphics.Insets safe = insets.getInsets(WindowInsets.Type.systemBars()
-                    | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
-                view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
-            } else {
-                view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
-                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+        if (contentFrame == null) {
+            contentFrame = new FrameLayout(this);
+            contentFrame.setOnApplyWindowInsetsListener((view, insets) -> {
+                if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    android.graphics.Insets safe = insets.getInsets(WindowInsets.Type.systemBars()
+                        | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                    view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+                } else {
+                    view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                        insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+                }
+                return insets;
+            });
+            setContentView(contentFrame);
+        } else {
+            TransitionManager.endTransitions(contentFrame);
+            if (contentDark != data.dark() && Motion.enabled(this)) {
+                Fade fade = new Fade(Fade.OUT);
+                fade.addTarget(contentFrame.getChildAt(0));
+                fade.setDuration(220);
+                fade.setInterpolator(Motion.ENTER);
+                TransitionManager.beginDelayedTransition(contentFrame, fade);
             }
-            return insets;
-        });
-        setContentView(frame);
-        frame.requestApplyInsets();
+            contentFrame.removeAllViews();
+        }
+        contentDark = data.dark();
+        contentFrame.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{pageStart, pageEnd}));
+        contentFrame.addView(content, new FrameLayout.LayoutParams(-1, -1));
+        contentFrame.requestApplyInsets();
     }
 
     private ImageView brandIcon() {
@@ -658,7 +675,7 @@ public final class MainActivity extends Activity {
         add.setOnLongClickListener(view -> { showShortcuts(view, 1); return true; });
         layer.addView(add, overlay(dp(50), dp(50), Gravity.BOTTOM | Gravity.RIGHT, pageGutter, 80));
         View search = toolsButton("search", "Cari transaksi", () -> {});
-        int accentWash = data.dark() ? 0xEC284235 : 0xF2F5FAF1;
+        int accentWash = data.dark() ? 0xEC174D38 : 0xF2F5FAF1;
         clickable(search, accentWash, 24, true, () -> showSearch(search));
         search.setElevation(dp(9));
         layer.addView(search, overlay(dp(48), dp(48), Gravity.BOTTOM | Gravity.LEFT, pageGutter, 80));
@@ -711,7 +728,7 @@ public final class MainActivity extends Activity {
 
     private void anchoredMenu(View anchor, String[] labels, Runnable[] actions) {
         LinearLayout menu = panel();
-        menu.setBackground(shape(data.dark() ? 0xF2213D2D : 0xF2F4F8ED, 22, true));
+        menu.setBackground(shape(data.dark() ? 0xF20E3B2E : 0xF2F4F8ED, 22, true));
         int width = dp(222);
         PopupWindow popup = new PopupWindow(menu, width, -2, true);
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
@@ -1131,7 +1148,7 @@ public final class MainActivity extends Activity {
     }
 
     private void dashboard(LinearLayout page) {
-        TextView banner = text(data.inAccount() ? "Akun web · Transaksi tersinkron ke FinTrack." : "Mode lokal · Data contoh tersimpan di perangkat.", 12, moss, true);
+        TextView banner = text(data.inAccount() ? "Akun web · Transaksi tersinkron ke FinTrack." : "Mode lokal · Data contoh tersimpan di perangkat.", 12, data.dark() ? ink : moss, true);
         clickable(banner, pale, 11, true, () -> open(7));
         banner.setPadding(dp(14), dp(12), dp(14), dp(12));
         page.addView(banner);
@@ -1642,11 +1659,12 @@ public final class MainActivity extends Activity {
         LinearLayout line = row();
         line.setPadding(dp(8), dp(9), dp(8), dp(9));
         if (entry == null) line.setBackground(shape(pale, 8, false));
-        TextView date = text(entry == null ? "TANGGAL" : displayDate(entry.optString("date")), 11, muted, entry == null);
+        int labelColor = entry == null && data.dark() ? ink : muted;
+        TextView date = text(entry == null ? "TANGGAL" : displayDate(entry.optString("date")), 11, labelColor, entry == null);
         line.addView(date, new LinearLayout.LayoutParams(dp(70), -2));
         gap(line, 5);
         LinearLayout details = column();
-        if (entry == null) details.addView(text("TRANSAKSI", 11, muted, true));
+        if (entry == null) details.addView(text("TRANSAKSI", 11, labelColor, true));
         else {
             details.addView(text(entry.optString("title"), 13, ink, true));
             String note = entry.optString("note");
@@ -1660,7 +1678,8 @@ public final class MainActivity extends Activity {
         weighted(line, details);
         gap(line, 6);
         int color = entry != null && "expense".equals(entry.optString("type")) ? negative : moss;
-        TextView amount = text(entry == null ? "NOMINAL" : entryAmount(entry), entry == null ? 11 : 13, color, true);
+        TextView amount = text(entry == null ? "NOMINAL" : entryAmount(entry), entry == null ? 11 : 13,
+            entry == null ? labelColor : color, true);
         amount.setGravity(Gravity.END);
         amount.setMaxWidth(dp(105));
         line.addView(amount, new LinearLayout.LayoutParams(-2, -2));
@@ -2594,8 +2613,8 @@ public final class MainActivity extends Activity {
         int initial = dashboardChartSelection[selectionIndex];
         if (initial < 0 || initial >= buckets.size()) initial = daily ? 0 : buckets.size() - 1;
         int[] selected = {initial};
-        int incomeColor = data.dark() ? rgb("#AEC3B0") : moss;
-        int expenseColor = rgb("#6B9071");
+        int incomeColor = data.dark() ? ink : moss;
+        int expenseColor = data.dark() ? moss : rgb("#6B9071");
         if (daily) {
             content.addView(text("Pengeluaran harian · " + monthLabel(period), 13, ink, true));
             space(content, 6);
@@ -3869,7 +3888,7 @@ public final class MainActivity extends Activity {
 
         void showSheet(String title, String submit, boolean destructive, Save save) {
             LinearLayout sheet = column();
-            sheet.setBackground(shape(data.dark() ? rgb("#23382D") : rgb("#F6FAF0"), 24, true));
+            sheet.setBackground(shape(data.dark() ? surface : rgb("#F6FAF0"), 24, true));
             sheet.setElevation(dp(12));
             FrameLayout scene = new FrameLayout(MainActivity.this);
             View shade = new View(MainActivity.this);
@@ -4121,7 +4140,7 @@ public final class MainActivity extends Activity {
                 for (int i = 0; i < order.length; i++) {
                     boolean selected = order[i] == kind[0];
                     segments[i].setSelected(selected);
-                    segments[i].setTextColor(selected ? (kind[0] == 1 ? negative : ink) : moss);
+                    segments[i].setTextColor(selected && kind[0] == 1 ? negative : selected || data.dark() ? ink : moss);
                     segments[i].setBackground(shape(selected ? surface : pale, 11, false));
                 }
             };

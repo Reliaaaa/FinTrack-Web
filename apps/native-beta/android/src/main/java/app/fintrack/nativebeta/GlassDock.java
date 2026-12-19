@@ -120,9 +120,9 @@ final class GlassDock extends LinearLayout {
             backdropDirty = false;
         }
 
-        int top = dark ? (blurred ? 0xDE334C3C : 0xF2364D3D) : (blurred ? 0xEBFEFFF9 : 0xF4FEFFF9);
-        int middle = dark ? (blurred ? 0xD422392D : 0xEE273C31) : (blurred ? 0xD8F4F8ED : 0xEEF4F8ED);
-        int bottom = dark ? (blurred ? 0xE21B3025 : 0xF41D3025) : (blurred ? 0xDDE6F1E4 : 0xF1E8F2E5);
+        int top = dark ? (blurred ? 0xDE174D38 : 0xF2174D38) : (blurred ? 0xEBFEFFF9 : 0xF4FEFFF9);
+        int middle = dark ? (blurred ? 0xD40E3B2E : 0xEE0E3B2E) : (blurred ? 0xD8F4F8ED : 0xEEF4F8ED);
+        int bottom = dark ? (blurred ? 0xE2071D16 : 0xF4071D16) : (blurred ? 0xDDE6F1E4 : 0xF1E8F2E5);
         gradient(top, middle, bottom);
         canvas.drawRect(shell, paint);
         paint.setShader(null);
@@ -130,14 +130,14 @@ final class GlassDock extends LinearLayout {
         if (getChildCount() > 0) drawSelection(canvas);
         canvas.restoreToCount(save);
 
-        paint.setColor(dark ? 0x704D6655 : 0x603D6A53);
+        paint.setColor(dark ? 0x702E7D5B : 0x603D6A53);
         paint.setStrokeWidth(dp(.85f));
         paint.setStyle(Paint.Style.STROKE);
         canvas.drawRoundRect(shell, curve, curve, paint);
         rim.set(shell);
         rim.inset(dp(1.1f), dp(1.1f));
         paint.setStrokeWidth(dp(1.65f));
-        gradient(dark ? 0x57E2F5E8 : 0xFFFFFFFF, dark ? 0x15E2F5E8 : 0x5CFFFFFF, dark ? 0x23BCE3CB : 0xC5FFFFFF);
+        gradient(dark ? 0x57D6F7E8 : 0xFFFFFFFF, dark ? 0x15D6F7E8 : 0x5CFFFFFF, dark ? 0x235EBE97 : 0xC5FFFFFF);
         float inner = shellRadius(rim.height());
         canvas.drawRoundRect(rim, inner, inner, paint);
         paint.setShader(null);

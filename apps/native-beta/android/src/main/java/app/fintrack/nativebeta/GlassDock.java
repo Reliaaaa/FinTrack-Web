@@ -16,6 +16,8 @@ import android.widget.LinearLayout;
 final class GlassDock extends LinearLayout {
     private final boolean dark, motion;
     private final float density;
+    private final View source;
+    private DockOptics optics;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final int CORNER_DP = 24;
     private static final int SELECTION_INSET_DP = 7;
@@ -23,10 +25,11 @@ final class GlassDock extends LinearLayout {
     private float position, stretch;
     private ValueAnimator transition;
 
-    GlassDock(Context context, boolean dark, boolean motion, float initial, float initialStretch) {
+    GlassDock(Context context, boolean dark, boolean motion, float initial, float initialStretch, View source) {
         super(context);
         this.dark = dark;
         this.motion = motion;
+        this.source = source;
         this.position = initial;
         this.stretch = initialStretch;
         density = getResources().getDisplayMetrics().density;
@@ -87,8 +90,17 @@ final class GlassDock extends LinearLayout {
         super.onDetachedFromWindow();
     }
 
+    void refreshGlass() {
+        if (optics != null) optics.invalidateBackdrop();
+        invalidate();
+    }
+
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
+        if (canvas.isHardwareAccelerated()) {
+            if (optics == null) optics = new DockOptics(this, dark, density);
+            optics.draw(canvas, this, source, dp(CORNER_DP));
+        }
         if (getChildCount() > 0) drawSelection(canvas);
     }
 

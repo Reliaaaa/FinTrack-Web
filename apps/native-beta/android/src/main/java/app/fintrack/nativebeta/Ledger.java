@@ -128,7 +128,8 @@ final class Ledger {
     }
 
     boolean setting(String key, Object value) {
-        if (account != null && !key.equals("dark") && !key.equals("minimalMotion")) return false;
+        if (account != null && !key.equals("dark") && !key.equals("minimalMotion")
+            && !key.equals("glassMotion") && !key.equals("surfaceButtons")) return false;
         try {
             JSONObject candidate = decode(snapshot.toString()).put(key, value);
             return commit(candidate);
@@ -184,6 +185,8 @@ final class Ledger {
     }
     void closeAccount() { account = null; }
     boolean inAccount() { return account != null; }
+    boolean glassMotion() { return snapshot.optBoolean("glassMotion", true); }
+    boolean surfaceButtons() { return snapshot.optBoolean("surfaceButtons"); }
     boolean minimalMotion() { return snapshot.optBoolean("minimalMotion"); }
     String photo() { return snapshot.optString("photo", ""); }
     String name() { return (account == null ? snapshot : account).optString("name", "Budi"); }

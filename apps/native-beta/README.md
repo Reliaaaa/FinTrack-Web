@@ -21,6 +21,8 @@ Login Google, sinkronisasi perubahan offline dan pemrosesan jadwal otomatis dala
 
 Android memakai [IBM Plex Sans](https://github.com/IBM/plex) Regular (400) dan Bold (700) untuk isi, serta [Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans) ExtraBold (800) untuk judul. Ketiga TTF statis dan lisensi SIL OFL dibundel agar font tersedia offline. Nominal memakai angka tabular. Dock dengan label di bawah ikon memakai tint transparan dan sorotan tepi serta menciut saat digulir. TalkBack membacakan nama tab. Geser kiri untuk membuka tab utama berikutnya dan geser kanan untuk membuka tab utama di sebelah kiri. Tahan ikon tab untuk membuka pintasan. Tombol cari membuka panel di atas halaman aktif. Animasi mengikuti pengaturan gerak Android. Opsi **Animasi angka minimal** di Pengaturan menghilangkan efek acak pada nominal.
 
+Di **Pengaturan → Tampilan**, pilih **Transparent Liquid Button** atau **Surface Liquid Button** dan atur **Animasi glass**. Dock memakai backdrop Android native dan material [React Native Liquid Glass](https://github.com/luckylca/react-native-liquid-glass), dengan lapisan tint sebagai fallback. Lisensi shader disertakan dalam APK.
+
 ## Widget dan notifikasi
 
 Tambahkan widget **Ringkasan FinTrack** dari layar utama Android. Ketuk ringkasan anggaran atau tagihan untuk membuka bagiannya. Di **Pengaturan → Widget & notifikasi**, nominal widget bisa ditampilkan dan masing-masing jenis notifikasi bisa diaktifkan. Nominal widget tersembunyi saat pertama kali digunakan. Android meminta izin saat pengingat tagihan atau peringatan anggaran diaktifkan untuk pertama kali.

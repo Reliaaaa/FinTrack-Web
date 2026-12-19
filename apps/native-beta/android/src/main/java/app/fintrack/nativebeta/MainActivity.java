@@ -525,12 +525,21 @@ public final class MainActivity extends Activity {
     }
 
     private TextView button(String label, boolean primary, Runnable action) {
-        TextView view = text(label, 13, primary ? onAction : moss, true);
+        TextView view = text(label, 13, primary ? ink : moss, true);
         view.setGravity(Gravity.CENTER);
         view.setPadding(dp(14), dp(9), dp(14), dp(9));
         view.setMinHeight(dp(48));
-        clickable(view, primary ? moss : surface, 12, !primary, action);
+        liquidButton(view, 12, primary, action);
         return view;
+    }
+
+    private void liquidButton(View view, int radius, boolean accent, Runnable action) {
+        boolean animate = motionEnabled && data.glassMotion();
+        view.setBackground(GlassSurface.button(data.dark(), data.surfaceButtons(), accent, animate, dp(radius), dp(1)));
+        view.setOnClickListener(v -> action.run());
+        view.setFocusable(true);
+        if (animate) Motion.press(view);
+        else view.setStateListAnimator(null);
     }
 
     private void space(LinearLayout view, int size) {
@@ -650,7 +659,8 @@ public final class MainActivity extends Activity {
         float initialStretch = glassDock == null ? 0f : glassDock.stretch();
         boolean changedTab = previousDock != destination;
         previousDock = destination;
-        GlassDock floatingDock = new GlassDock(this, data.dark(), motionEnabled, initial, initialStretch);
+        boolean animateGlass = motionEnabled && data.glassMotion();
+        GlassDock floatingDock = new GlassDock(this, data.dark(), animateGlass, initial, initialStretch, chrome);
         glassDock = floatingDock;
         String[] glyphs = {"dashboard", "transactions", "budget", "savings", "wallet", "more"};
         View[] dockIcons = new View[glyphs.length];
@@ -662,7 +672,7 @@ public final class MainActivity extends Activity {
             item.setMinimumHeight(dp(52));
             item.setPadding(0, dp(4), 0, dp(4));
             if (i == tab || (i == 5 && tab >= 5)) item.setSelected(true);
-            int iconColor = item.isSelected() ? ink : moss;
+            int iconColor = item.isSelected() || data.dark() ? ink : moss;
             dockIcons[i] = glyphIcon(glyphs[i], iconColor);
             item.addView(dockIcons[i], new LinearLayout.LayoutParams(dp(22), dp(23)));
             space(item, 2);
@@ -677,7 +687,7 @@ public final class MainActivity extends Activity {
             item.setOnClickListener(view -> {
                 if (index < 5) {
                     if (index != tab) open(index);
-                    else Motion.dockIcon(dockIcons[index], dp(1), motionEnabled);
+                    else Motion.dockIcon(dockIcons[index], dp(1), animateGlass);
                 } else showMore(item);
             });
             item.setOnLongClickListener(view -> { showShortcuts(view, index); return true; });
@@ -685,7 +695,8 @@ public final class MainActivity extends Activity {
         }
         int dockMargin = Math.min(pageGutter - 6, Math.max(10, (screenWidth - 300) / 2));
         layer.addView(floatingDock, overlay(roomy ? dp(415) : -1, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, dockMargin, 9));
-        if (changedTab && motionEnabled) floatingDock.post(() -> {
+        if (animatePage) floatingDock.postDelayed(floatingDock::refreshGlass, 350);
+        if (changedTab && animateGlass) floatingDock.post(() -> {
             if (floatingDock != glassDock) return;
             floatingDock.select(destination);
             if (Math.abs(initial - destination) > .001f) Motion.dockIcon(dockIcons[destination], dp(2), true);
@@ -694,7 +705,8 @@ public final class MainActivity extends Activity {
         TextView heading = pageHeadline;
         scroll.setOnScrollChangeListener((view, x, y, oldX, oldY) -> {
             float folded = Math.min(1f, Math.max(0f, y / (float) dp(92)));
-            floatingDock.setTranslationY(motionEnabled ? dp(2) * folded : 0f);
+            floatingDock.setTranslationY(animateGlass ? dp(2) * folded : 0f);
+            floatingDock.refreshGlass();
             if (motionEnabled) {
                 if (heading != null) {
                     heading.setAlpha(1f - .65f * folded);
@@ -718,14 +730,13 @@ public final class MainActivity extends Activity {
         TextView add = button("+", true, () -> editEntry(null));
         add.setTextSize(27);
         add.setPadding(0, 0, 0, dp(2));
-        clickable(add, moss, 25, false, () -> editEntry(null));
+        liquidButton(add, 25, true, () -> editEntry(null));
         add.setContentDescription("Tambah transaksi");
         add.setElevation(dp(9));
         add.setOnLongClickListener(view -> { showShortcuts(view, 1); return true; });
         layer.addView(add, overlay(dp(50), dp(50), Gravity.BOTTOM | Gravity.RIGHT, pageGutter, 80));
         View search = toolsButton("search", "Cari transaksi", () -> {});
-        int accentWash = data.dark() ? 0xEC174D38 : 0xF2F5FAF1;
-        clickable(search, accentWash, 24, true, () -> showSearch(search));
+        liquidButton(search, 24, false, () -> showSearch(search));
         search.setElevation(dp(9));
         layer.addView(search, overlay(dp(48), dp(48), Gravity.BOTTOM | Gravity.LEFT, pageGutter, 80));
         floatingDock.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) -> {
@@ -1028,7 +1039,7 @@ public final class MainActivity extends Activity {
             }
         };
         view.setContentDescription(description);
-        clickable(view, surface, 13, true, action);
+        liquidButton(view, 13, false, action);
         return view;
     }
 
@@ -3005,11 +3016,38 @@ public final class MainActivity extends Activity {
         }
 
         LinearLayout display = panel();
-        lineItem(display, "Tampilan", "Pilih tema dan animasi angka.", null, moss);
+        lineItem(display, "Tampilan", "Pilih tema, animasi, dan gaya tombol.", null, moss);
         space(display, 8);
         settingSwitch(display, "Mode gelap", "Warna lebih redup untuk malam hari", "dark", data.dark());
         settingSwitch(display, "Animasi angka minimal", "Tampilkan angka langsung tanpa efek acak",
             "minimalMotion", data.minimalMotion());
+        settingSwitch(display, "Animasi glass", "Gerakkan sorotan dock dan efek tekan tombol.",
+            "glassMotion", data.glassMotion());
+        display.addView(text("Gaya Liquid Button", 14, ink, true));
+        android.widget.RadioGroup styles = new android.widget.RadioGroup(this);
+        styles.setOrientation(LinearLayout.VERTICAL);
+        String[] labels = {"Transparent Liquid Button", "Surface Liquid Button"};
+        for (String label : labels) {
+            android.widget.RadioButton option = new android.widget.RadioButton(this);
+            option.setId(View.generateViewId());
+            option.setText(label);
+            option.setTextColor(ink);
+            option.setTypeface(bodyFont);
+            option.setMinHeight(dp(48));
+            styles.addView(option);
+        }
+        int selectedStyle = styles.getChildAt(data.surfaceButtons() ? 1 : 0).getId();
+        styles.check(selectedStyle);
+        styles.setOnCheckedChangeListener((group, checked) -> {
+            if (checked == selectedStyle) return;
+            if (!data.setting("surfaceButtons", checked == styles.getChildAt(1).getId())) {
+                styles.check(selectedStyle);
+                notice("Gaya tombol belum tersimpan. Coba lagi.");
+                return;
+            }
+            render();
+        });
+        display.addView(styles);
         card(page, display);
 
         LinearLayout surfaces = panel();
@@ -4044,7 +4082,10 @@ public final class MainActivity extends Activity {
                 gap(footer, 8);
             }
             sheetSubmit = button(submit, true, () -> {});
-            if (destructive) clickable(sheetSubmit, negative, 11, false, () -> {});
+            if (destructive) {
+                sheetSubmit.setTextColor(onAction);
+                clickable(sheetSubmit, negative, 11, false, () -> {});
+            }
             weighted(footer, sheetSubmit);
             sheet.addView(footer);
 

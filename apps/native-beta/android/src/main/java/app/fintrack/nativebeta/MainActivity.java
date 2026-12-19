@@ -133,9 +133,9 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        bodyFont = font("Regular", 400);
-        bodyStrong = font("Semibold", 600);
-        headingFont = font("Heading", 720);
+        bodyFont = font("IBMPlexSans-Regular");
+        bodyStrong = font("IBMPlexSans-Bold");
+        headingFont = font("PlusJakartaSans-ExtraBold");
         try {
             data = new Ledger(this);
         } catch (IOException error) {
@@ -255,13 +255,8 @@ public final class MainActivity extends Activity {
         return false;
     }
 
-    private Typeface font(String fallback, int weight) {
-        if (android.os.Build.VERSION.SDK_INT >= 26) {
-            Typeface variable = new Typeface.Builder(getAssets(), "fonts/Geist.ttf")
-                .setFontVariationSettings("'wght' " + weight).build();
-            if (variable != null) return variable;
-        }
-        return Typeface.createFromAsset(getAssets(), "fonts/Geist-" + fallback + ".ttf");
+    private Typeface font(String name) {
+        return Typeface.createFromAsset(getAssets(), "fonts/" + name + ".ttf");
     }
 
     private void showWelcome() {
@@ -600,7 +595,7 @@ public final class MainActivity extends Activity {
         float initialStretch = glassDock == null ? 0f : glassDock.stretch();
         boolean changedTab = previousDock != destination;
         previousDock = destination;
-        GlassDock floatingDock = new GlassDock(this, chrome, data.dark(), motionEnabled, pale, initial, initialStretch);
+        GlassDock floatingDock = new GlassDock(this, data.dark(), motionEnabled, initial, initialStretch);
         glassDock = floatingDock;
         String[] glyphs = {"dashboard", "transactions", "budget", "savings", "wallet", "more"};
         View[] dockIcons = new View[glyphs.length];
@@ -645,7 +640,6 @@ public final class MainActivity extends Activity {
         scroll.setOnScrollChangeListener((view, x, y, oldX, oldY) -> {
             float folded = Math.min(1f, Math.max(0f, y / (float) dp(92)));
             floatingDock.setTranslationY(motionEnabled ? dp(2) * folded : 0f);
-            floatingDock.backdropChanged();
             if (motionEnabled) {
                 if (heading != null) {
                     heading.setAlpha(1f - .65f * folded);
@@ -692,8 +686,7 @@ public final class MainActivity extends Activity {
         if (motionEnabled && direction != 0) {
             scroll.setTranslationX(direction * dp(34));
             scroll.setAlpha(.78f);
-            scroll.animate().translationX(0).alpha(1f).setDuration(230).setInterpolator(Motion.ENTER)
-                .setUpdateListener(animation -> floatingDock.backdropChanged()).start();
+            scroll.animate().translationX(0).alpha(1f).setDuration(230).setInterpolator(Motion.ENTER).start();
         }
         if (animatePage) {
             int step = Math.min(18, 81 / Math.max(1, animatedCards.size() - 1));
@@ -777,14 +770,18 @@ public final class MainActivity extends Activity {
         shade.setOnClickListener(view -> closeSearch(true));
         overlay.addView(shade, new FrameLayout.LayoutParams(-1, -1));
         searchShade = shade;
-        LinearLayout panel = panel();
+        LinearLayout panel = column();
+        panel.setBackground(GlassSurface.create(data.dark(), dp(24), dp(1)));
+        panel.setPadding(dp(14), dp(14), dp(14), dp(14));
         panel.setElevation(dp(14));
         searchPanel = panel;
         LinearLayout title = row();
         View lens = new Glyph("search");
         title.addView(lens, new LinearLayout.LayoutParams(dp(24), dp(24)));
         gap(title, 10);
-        weighted(title, text("Cari transaksi", 20, ink, true));
+        TextView heading = text("Cari transaksi", 20, ink, true);
+        heading.setTypeface(headingFont);
+        weighted(title, heading);
         TextView close = button("×", false, () -> closeSearch(true));
         close.setContentDescription("Tutup pencarian");
         title.addView(close, new LinearLayout.LayoutParams(dp(48), dp(48)));
@@ -3888,7 +3885,8 @@ public final class MainActivity extends Activity {
 
         void showSheet(String title, String submit, boolean destructive, Save save) {
             LinearLayout sheet = column();
-            sheet.setBackground(shape(data.dark() ? surface : rgb("#F6FAF0"), 24, true));
+            sheet.setBackground(transaction ? GlassSurface.create(data.dark(), dp(24), dp(1))
+                : shape(data.dark() ? surface : rgb("#F6FAF0"), 24, true));
             sheet.setElevation(dp(12));
             FrameLayout scene = new FrameLayout(MainActivity.this);
             View shade = new View(MainActivity.this);

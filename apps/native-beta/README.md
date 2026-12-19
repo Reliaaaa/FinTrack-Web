@@ -19,7 +19,7 @@ Android dapat menyimpan ringkasan periode beserta transaksi sebagai PDF dan mena
 
 Login Google, sinkronisasi perubahan offline dan pemrosesan jadwal otomatis dalam mode lokal belum tersedia.
 
-Android memakai [Geist](https://github.com/vercel/geist-font) berlisensi SIL OFL, dengan angka tabular untuk nominal. Navigasi bawah menciut saat digulir. Geser kiri untuk membuka tab utama berikutnya dan geser kanan untuk membuka tab utama di sebelah kiri. Tahan ikon tab untuk membuka pintasan. Tombol cari membuka panel di atas halaman aktif. Animasi mengikuti pengaturan gerak Android. Opsi **Animasi angka minimal** di Pengaturan menghilangkan efek acak pada nominal.
+Android memakai [IBM Plex Sans](https://github.com/IBM/plex) Regular (400) dan Bold (700) untuk isi, serta [Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans) ExtraBold (800) untuk judul. Ketiga TTF statis dan lisensi SIL OFL dibundel agar font tersedia offline. Nominal memakai angka tabular. Dock memakai tint transparan dan sorotan tepi serta menciut saat digulir. Geser kiri untuk membuka tab utama berikutnya dan geser kanan untuk membuka tab utama di sebelah kiri. Tahan ikon tab untuk membuka pintasan. Tombol cari membuka panel di atas halaman aktif. Animasi mengikuti pengaturan gerak Android. Opsi **Animasi angka minimal** di Pengaturan menghilangkan efek acak pada nominal.
 
 ## Build Android
 
@@ -29,7 +29,7 @@ Gunakan JDK 17 atau yang lebih baru, Android SDK Platform 35, dan Build-Tools 35
 bash apps/native-beta/build-android.sh
 ```
 
-Pasang `apps/native-beta/build/android/FinTrack-Native-Beta-Android.apk` di Android 6 atau lebih baru. Build lokal memakai ID `app.fintrack.nativebeta`, yang juga dipakai rilis Android resmi. Android hanya menerima pembaruan APK dengan sertifikat penandatangan yang sama.
+Pasang `apps/native-beta/build/android/FinTrack-Native-Beta-Android.apk` di Android 14 atau lebih baru. Build lokal memakai ID `app.fintrack.nativebeta`, yang juga dipakai rilis Android resmi. Android hanya menerima pembaruan APK dengan sertifikat penandatangan yang sama.
 
 Lihat [panduan animasi Android](../../docs/android-animation.md).
 

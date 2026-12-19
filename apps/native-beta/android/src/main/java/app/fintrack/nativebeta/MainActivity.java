@@ -665,6 +665,13 @@ public final class MainActivity extends Activity {
             int iconColor = item.isSelected() ? ink : moss;
             dockIcons[i] = glyphIcon(glyphs[i], iconColor);
             item.addView(dockIcons[i], new LinearLayout.LayoutParams(dp(22), dp(23)));
+            space(item, 2);
+            TextView caption = text(title, 10, iconColor, true);
+            caption.setGravity(Gravity.CENTER);
+            caption.setIncludeFontPadding(true);
+            caption.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
+            caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            item.addView(caption, new LinearLayout.LayoutParams(-1, -2));
             item.setContentDescription(title);
             item.setFocusable(true);
             item.setOnClickListener(view -> {

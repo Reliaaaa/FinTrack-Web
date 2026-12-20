@@ -9,20 +9,23 @@ uniform float highlightStrength;
 uniform float noiseStrength;
 uniform float materialOpacity;
 uniform float cornerRadiusPx;
+uniform float insetPx;
 
 half4 main(float2 position) {
     float2 size = max(resolution, float2(1.0));
     float2 uv = clamp(position / size, float2(0.0), float2(1.0));
 
-    // Keep the local material's optical field identical to the Skia fallback.
     float bend = sin((uv.x * 1.35 + uv.y * 0.72) * 6.28318) * surfaceWarp * 0.0018;
     float2 lightUv = clamp(uv + float2(bend, -bend * 0.55), float2(0.0), float2(1.0));
     float vertical = 1.0 - smoothstep(0.0, 1.0, lightUv.y);
-    float radius = clamp(cornerRadiusPx / min(size.x, size.y), 0.0, 0.5);
-    float2 p = uv - float2(0.5);
-    float2 q = abs(p) - float2(0.5 - radius);
+    // Use one pixel scale for both axes so the highlight follows the dock's corners.
+    float2 halfSize = size * 0.5 - float2(insetPx);
+    float shortSide = 2.0 * min(halfSize.x, halfSize.y);
+    float radius = clamp(cornerRadiusPx, 0.0, shortSide * 0.5);
+    float2 p = position - size * 0.5;
+    float2 q = abs(p) - (halfSize - float2(radius));
     float signedEdgeDistance = length(max(q, float2(0.0))) + min(max(q.x, q.y), 0.0) - radius;
-    float edgeDepth = max(-signedEdgeDistance, 0.0);
+    float edgeDepth = max(-signedEdgeDistance, 0.0) / shortSide;
 
     float2 outside = max(q, float2(0.0));
     float2 edgeNormal = length(outside) > 0.0001
@@ -33,7 +36,9 @@ half4 main(float2 position) {
     float edgeLight = 0.2 + 0.8 * pow(edgeFacing, 1.35);
     float fresnel = (1.0 - smoothstep(0.0, 0.105, edgeDepth)) * edgeLight;
     float innerShadow = smoothstep(0.005, 0.045, edgeDepth) * (1.0 - smoothstep(0.045, 0.14, edgeDepth));
-    float sideReflection = exp(-pow((uv.x - 0.025) * 24.0, 2.0)) + exp(-pow((uv.x - 0.975) * 24.0, 2.0));
+    float sideDepth = (halfSize.x - abs(p.x)) / shortSide;
+    float sideBand = (sideDepth - 0.025) * 24.0;
+    float sideReflection = exp(-sideBand * sideBand);
 
     float3 body = mix(baseTint.rgb, accentTint.rgb, 0.12 + vertical * 0.18);
     float3 color = body;

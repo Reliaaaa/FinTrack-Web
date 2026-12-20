@@ -15,6 +15,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
 final class DockOptics {
+    private static final float INSET_PX = 1f;
     private static String shaderSource;
     private final RenderNode backdrop = new RenderNode("FinTrack dock backdrop");
     private final Path clip = new Path();
@@ -52,6 +53,7 @@ final class DockOptics {
             shader.setFloatUniform("highlightStrength", 1.55f);
             shader.setFloatUniform("noiseStrength", .005f);
             shader.setFloatUniform("materialOpacity", 1f);
+            shader.setFloatUniform("insetPx", INSET_PX);
             return shader;
         } catch (IOException | RuntimeException unavailable) {
             android.util.Log.w("FinTrackGlass", "Using static dock material", unavailable);
@@ -83,7 +85,7 @@ final class DockOptics {
                 oldHeight = height;
                 dirty = false;
             }
-            bounds.set(1f, 1f, width - 1f, height - 1f);
+            bounds.set(INSET_PX, INSET_PX, width - INSET_PX, height - INSET_PX);
             clip.reset();
             clip.addRoundRect(bounds, radius, radius, Path.Direction.CW);
             int save = canvas.save();

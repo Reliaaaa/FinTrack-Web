@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { seedData, addDays, budgetSpent, budgetsForMonth, budgetsOverlap, countDays, digitalWalletBalances, goldHoldingGrams, walletBalance, walletMarketValue, nextOccurrence } from '../src/lib/finance.ts';
+import { seedData, addDays, budgetSpent, budgetsForMonth, budgetsOverlap, countDays, digitalWalletBalances, goldHoldingGrams, goldWithdrawalNote, newestTransactions, remainingGoldSources, walletBalance, walletMarketValue, nextOccurrence } from '../src/lib/finance.ts';
 import { createFinanceBackup, parseFinanceBackup } from '../src/lib/backup.ts';
 import { byCategoryForMonths, cashflow, entriesForMonths, metrics } from '../src/lib/metrics.ts';
 import { financeSchema } from '../src/server/validation.ts';
-import { icsText } from '../src/lib/export.ts';
+import { icsText, transactionRows } from '../src/lib/export.ts';
 import { goldSpotIdrPerGram } from '../src/lib/gold.ts';
 
 test('transfer moves money without changing total wealth', () => {
@@ -251,4 +251,43 @@ test('anggaran bulanan berulang mencakup bulan penuh dari bulan mulai yang tersi
   for (const invalid of [{ startDate: undefined }, { endDate: '2028-03-15' }, { repeatEveryDays: 29 }]) {
     assert.equal(financeSchema.safeParse({ ...data, budgets: [{ ...budget, ...invalid }] }).success, false);
   }
+});
+
+test('transaction history sorts by date and keeps the saved order across types on the same day', () => {
+  const entry = (id, type, date) => ({ id, type, date });
+  const entries = [
+    entry('new-expense', 'expense', '2026-12-10'),
+    entry('old-income', 'income', '2026-12-09'),
+    entry('same-day-income', 'income', '2026-12-10'),
+    entry('latest-transfer', 'transfer', '2026-12-11'),
+  ];
+  assert.deepEqual(newestTransactions(entries).map(item => item.id), ['latest-transfer', 'new-expense', 'same-day-income', 'old-income']);
+  assert.equal(entries[0].id, 'new-expense');
+});
+
+test('gold withdrawals reduce oldest lots and record a destination without crediting rupiah', () => {
+  const wallets = [
+    { id: 'gold', name: 'Emas saya', type: 'investment', investmentAsset: 'gold', openingBalance: 0 },
+    { id: 'cash', name: 'Tunai', type: 'cash', openingBalance: 1000 },
+    { id: 'bank', name: 'Bank', type: 'bank', openingBalance: 2000 },
+  ].map(wallet => ({ ...wallet, color: '#000000' }));
+  const entry = { date: '2026-12-10', category: 'Investasi', title: 'Emas', type: 'transfer' };
+  const withdrawal = { ...entry, id: 'withdrawal', walletId: 'gold', amount: 0, investmentGrams: 0.75, goldMovement: 'withdrawal', note: 'Harga jual dicatat terpisah' };
+  const data = {
+    name: 'QA', budgets: [], recurring: [], wallets,
+    entries: [
+      { ...withdrawal, note: goldWithdrawalNote(withdrawal, 'bank') },
+      { ...entry, id: 'deposit', walletId: 'gold', amount: 0, investmentGrams: 0.6, goldMovement: 'deposit', goldSourceWalletId: 'bank' },
+      { ...entry, id: 'legacy', walletId: 'cash', targetWalletId: 'gold', amount: 500, investmentGrams: 0.5 },
+    ],
+  };
+  assert.equal(financeSchema.safeParse(data).success, true);
+  assert.equal(goldHoldingGrams(data, 'gold'), 0.35);
+  assert.deepEqual(remainingGoldSources(data.entries, 'gold'), [{ sourceId: 'bank', grams: 0.35 }]);
+  assert.equal(walletBalance(data, 'bank'), 2000);
+  assert.equal(walletBalance(data, 'cash'), 500);
+  const [row] = transactionRows(data, data.entries);
+  assert.equal(row.destination, 'Bank');
+  assert.equal(row.note, '0,75 gram · Harga jual dicatat terpisah');
+  assert.equal(goldWithdrawalNote(data.entries[0], ''), withdrawal.note);
 });

@@ -11,6 +11,31 @@ export type Recurring = { id: string; title: string; type: 'income' | 'expense';
 export type FinanceData = { wallets: Wallet[]; entries: Entry[]; budgets: Budget[]; recurring: Recurring[]; name: string };
 export type InvestmentMovement = { investmentId: string; direction: 'deposit' | 'withdrawal' };
 
+export function newestTransactions(entries: readonly Entry[]) {
+  // Same-day entries keep the saved order. New transactions are prepended.
+  return [...entries].sort((a, b) => b.date.localeCompare(a.date));
+}
+
+// Shared with Android for grams-only withdrawals in existing snapshots.
+const goldDestinationPrefix = 'Dompet tujuan emas: ';
+
+export function goldDestinationWalletId(entry?: Entry) {
+  if (entry?.goldMovement !== 'withdrawal' || !entry.note?.startsWith(goldDestinationPrefix)) return '';
+  return entry.note.slice(goldDestinationPrefix.length).split('\n', 1)[0].trim();
+}
+
+export function entryNote(entry?: Entry) {
+  const note = entry?.note ?? '';
+  if (entry?.goldMovement !== 'withdrawal' || !note.startsWith(goldDestinationPrefix)) return note;
+  const nextLine = note.indexOf('\n');
+  return nextLine < 0 ? '' : note.slice(nextLine + 1);
+}
+
+export function goldWithdrawalNote(entry: Entry | undefined, walletId: string) {
+  const note = entryNote(entry);
+  return walletId ? goldDestinationPrefix + walletId + (note ? '\n' + note : '') : note;
+}
+
 export function isFundingWallet(wallet: Wallet) {
   return wallet.type !== 'investment' && wallet.type !== 'credit';
 }
@@ -44,6 +69,29 @@ export function goldHoldingGrams(data: FinanceData, walletId: string, excludeEnt
     const outgoing = entry.walletId === walletId ? entry.investmentGrams ?? 0 : 0;
     return grams + incoming - outgoing;
   }, 0) * 1_000_000) / 1_000_000;
+}
+
+export function remainingGoldSources(entries: readonly Entry[], walletId: string) {
+  const deposits: { date: string; sourceId: string; weight: number }[] = [];
+  let withdrawn = 0;
+  for (const entry of entries) {
+    if (entry.type !== 'transfer' || !entry.investmentGrams) continue;
+    const weight = Math.round(entry.investmentGrams * 1_000_000);
+    if (entry.goldMovement ? entry.walletId === walletId && entry.goldMovement === 'deposit' : entry.targetWalletId === walletId) {
+      deposits.push({ date: entry.date, sourceId: entry.goldMovement ? entry.goldSourceWalletId ?? '' : entry.walletId, weight });
+    } else if (entry.walletId === walletId) {
+      withdrawn += weight;
+    }
+  }
+  // Consume the oldest deposits first, including ties in reverse saved order.
+  deposits.reverse().sort((a, b) => a.date.localeCompare(b.date));
+  const sources = new Map<string, number>();
+  for (const { weight, sourceId } of deposits) {
+    const consumed = Math.min(weight, withdrawn);
+    withdrawn -= consumed;
+    if (weight > consumed) sources.set(sourceId, (sources.get(sourceId) ?? 0) + weight - consumed);
+  }
+  return [...sources].map(([sourceId, weight]) => ({ sourceId, grams: weight / 1_000_000 })).sort((a, b) => b.grams - a.grams);
 }
 
 export function walletMarketValue(data: FinanceData, walletId: string, goldPricePerGramIdr?: number): number {

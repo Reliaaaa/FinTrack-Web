@@ -32,6 +32,7 @@ public final class FinanceWidget extends AppWidgetProvider {
     static final String BILLS = "billReminders";
     static final String BUDGET = "budgetAlerts";
     static final String OPEN_BILLS = "app.fintrack.nativebeta.OPEN_BILLS";
+    static final String OPEN_TRANSACTIONS = "app.fintrack.nativebeta.OPEN_TRANSACTIONS";
     static final String OPEN_BUDGET = "app.fintrack.nativebeta.OPEN_BUDGET";
     private static final String TICK = "app.fintrack.nativebeta.FINANCE_TICK";
     private static final String SCOPE = "scope";
@@ -104,15 +105,21 @@ public final class FinanceWidget extends AppWidgetProvider {
         if (ids.length == 0 && !billsEnabled && !budgetsEnabled) return;
 
         RemoteViews widget = new RemoteViews(context.getPackageName(), R.layout.finance_widget);
+        widget.setOnClickPendingIntent(R.id.widget_flow, open(context, OPEN_TRANSACTIONS, 3));
         widget.setOnClickPendingIntent(R.id.widget_budget, open(context, OPEN_BUDGET, 2));
         widget.setOnClickPendingIntent(R.id.widget_bill, open(context, OPEN_BILLS, 5));
         if (ledger == null) {
+            widget.setTextViewText(R.id.widget_flow_value, "Data belum tersedia");
             widget.setTextViewText(R.id.widget_budget_value, "Buka FinTrack untuk memuat data");
             widget.setTextViewText(R.id.widget_bill_value, "Data belum tersedia");
         } else {
             LocalDate today = now.toLocalDate();
             String month = YearMonth.from(today).toString();
             boolean show = settings.getBoolean(SHOW_AMOUNTS, false);
+            if (ids.length > 0) {
+                long flow = show ? ledger.total(month, "income", null) - ledger.total(month, "expense", null) : 0;
+                widget.setTextViewText(R.id.widget_flow_value, show ? rupiah(flow) : "Nominal disembunyikan");
+            }
             if (ids.length > 0 || budgetsEnabled) {
                 List<JSONObject> budgets = ledger.budgets(month);
                 long remaining = 0;
@@ -149,7 +156,16 @@ public final class FinanceWidget extends AppWidgetProvider {
                     : next.format(DateTimeFormatter.ofPattern("d MMM uuuu", ID)) + (show ? " • " + rupiah(amount) : ""));
             }
         }
-        if (ids.length > 0) manager.updateAppWidget(ids, widget);
+        if (ids.length > 0) {
+            // Existing two-row widgets continue to fit without being resized by the launcher.
+            RemoteViews compact = new RemoteViews(widget);
+            compact.setViewVisibility(R.id.widget_header, android.view.View.GONE);
+            compact.setViewVisibility(R.id.widget_flow, android.view.View.GONE);
+            java.util.Map<android.util.SizeF, RemoteViews> layouts = new java.util.LinkedHashMap<>();
+            layouts.put(new android.util.SizeF(220, 120), compact);
+            layouts.put(new android.util.SizeF(220, 180), widget);
+            manager.updateAppWidget(ids, new RemoteViews(layouts));
+        }
     }
 
     private static void budgetAlert(Context context, SharedPreferences settings, String scope, Ledger ledger,

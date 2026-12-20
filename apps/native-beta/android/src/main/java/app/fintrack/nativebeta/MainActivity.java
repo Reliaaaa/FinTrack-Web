@@ -195,6 +195,7 @@ public final class MainActivity extends Activity {
         String action = intent == null ? null : intent.getAction();
         if (FinanceWidget.OPEN_BUDGET.equals(action)) financeTarget = 2;
         else if (FinanceWidget.OPEN_BILLS.equals(action)) financeTarget = 5;
+        else if (FinanceWidget.OPEN_TRANSACTIONS.equals(action)) financeTarget = 1;
     }
 
     private void applyFinanceTarget() {
@@ -575,6 +576,29 @@ public final class MainActivity extends Activity {
         return params;
     }
 
+    private View tabletNavigation() {
+        ScrollView navigation = new ScrollView(this);
+        navigation.setBackgroundColor(surface);
+        navigation.setFillViewport(true);
+        LinearLayout tabs = column();
+        tabs.setPadding(dp(12), dp(16), dp(12), dp(16));
+        TextView title = text("FinTrack", 19, ink, true);
+        title.setTypeface(headingFont);
+        tabs.addView(title);
+        space(tabs, 18);
+        for (int index = 0; index < TABS.length; index++) {
+            final int destination = index;
+            TextView item = button(TABS[index], index == tab, () -> open(destination));
+            item.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            item.setSelected(index == tab);
+            if (index == tab) item.setBackground(shape(pale, 12, true));
+            tabs.addView(item);
+            space(tabs, 5);
+        }
+        navigation.addView(tabs);
+        return navigation;
+    }
+
     private void render() {
         refreshFinanceSurfaces();
         closeSearch(false);
@@ -594,8 +618,14 @@ public final class MainActivity extends Activity {
         FrameLayout layer = new FrameLayout(this);
         pageLayer = layer;
         screen.addView(layer, new FrameLayout.LayoutParams(-1, -1));
+        int screenWidth = getResources().getConfiguration().screenWidthDp;
+        boolean tablet = screenWidth >= 600 && getResources().getConfiguration().smallestScreenWidthDp >= 600;
+        int railWidth = tablet ? dp(screenWidth >= 840 ? 188 : 152) : 0;
         LinearLayout chrome = column();
-        layer.addView(chrome, new FrameLayout.LayoutParams(-1, -1));
+        FrameLayout.LayoutParams chromeParams = new FrameLayout.LayoutParams(-1, -1);
+        chromeParams.leftMargin = railWidth;
+        layer.addView(chrome, chromeParams);
+        if (tablet) layer.addView(tabletNavigation(), new FrameLayout.LayoutParams(railWidth, -1, Gravity.LEFT));
 
         LinearLayout bar = row();
         bar.setPadding(dp(16), dp(8), dp(16), dp(8));
@@ -637,10 +667,9 @@ public final class MainActivity extends Activity {
         scroll.setFillViewport(true);
         chrome.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout page = column();
-        int screenWidth = getResources().getConfiguration().screenWidthDp;
         int pageGutter = Math.max(20, Math.min(28, Math.round(screenWidth * .062f)));
-        page.setPadding(dp(pageGutter), dp(20), dp(pageGutter), dp(142));
-        int pageWidth = screenWidth >= 760 ? dp(720) : -1;
+        page.setPadding(dp(pageGutter), dp(20), dp(pageGutter), dp(tablet ? 78 : 142));
+        int pageWidth = !tablet && screenWidth >= 760 ? dp(720) : -1;
         scroll.addView(page, new ScrollView.LayoutParams(pageWidth, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
 
         switch (tab) {
@@ -651,7 +680,7 @@ public final class MainActivity extends Activity {
             case 5: recurring(page); break;
             case 6: reports(page); break;
             case 7: settings(page); break;
-            default: dashboard(page); break;
+            default: dashboard(page, tablet && screenWidth >= 840); break;
         }
 
         int destination = Math.min(tab, 5);
@@ -694,9 +723,9 @@ public final class MainActivity extends Activity {
             floatingDock.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
         }
         int dockMargin = Math.min(pageGutter - 6, Math.max(10, (screenWidth - 300) / 2));
-        layer.addView(floatingDock, overlay(roomy ? dp(415) : -1, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, dockMargin, 9));
-        if (animatePage) floatingDock.postDelayed(floatingDock::refreshGlass, 350);
-        if (changedTab && animateGlass) floatingDock.post(() -> {
+        if (!tablet) layer.addView(floatingDock, overlay(roomy ? dp(415) : -1, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, dockMargin, 9));
+        if (!tablet && animatePage) floatingDock.postDelayed(floatingDock::refreshGlass, 350);
+        if (!tablet && changedTab && animateGlass) floatingDock.post(() -> {
             if (floatingDock != glassDock) return;
             floatingDock.select(destination);
             if (Math.abs(initial - destination) > .001f) Motion.dockIcon(dockIcons[destination], dp(2), true);
@@ -705,8 +734,10 @@ public final class MainActivity extends Activity {
         TextView heading = pageHeadline;
         scroll.setOnScrollChangeListener((view, x, y, oldX, oldY) -> {
             float folded = Math.min(1f, Math.max(0f, y / (float) dp(92)));
-            floatingDock.setTranslationY(animateGlass ? dp(2) * folded : 0f);
-            floatingDock.refreshGlass();
+            if (!tablet) {
+                floatingDock.setTranslationY(animateGlass ? dp(2) * folded : 0f);
+                floatingDock.refreshGlass();
+            }
             if (motionEnabled) {
                 if (heading != null) {
                     heading.setAlpha(1f - .65f * folded);
@@ -734,12 +765,14 @@ public final class MainActivity extends Activity {
         add.setContentDescription("Tambah transaksi");
         add.setElevation(dp(9));
         add.setOnLongClickListener(view -> { showShortcuts(view, 1); return true; });
-        layer.addView(add, overlay(dp(50), dp(50), Gravity.BOTTOM | Gravity.RIGHT, pageGutter, 80));
+        layer.addView(add, overlay(dp(50), dp(50), Gravity.BOTTOM | Gravity.RIGHT, pageGutter, tablet ? 12 : 80));
         View search = toolsButton("search", "Cari transaksi", () -> {});
         liquidButton(search, 24, false, () -> showSearch(search));
         search.setElevation(dp(9));
-        layer.addView(search, overlay(dp(48), dp(48), Gravity.BOTTOM | Gravity.LEFT, pageGutter, 80));
-        floatingDock.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+        FrameLayout.LayoutParams searchPosition = overlay(dp(48), dp(48), Gravity.BOTTOM | Gravity.LEFT, pageGutter, tablet ? 12 : 80);
+        searchPosition.leftMargin += railWidth;
+        layer.addView(search, searchPosition);
+        if (!tablet) floatingDock.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) -> {
             int height = b - t;
             if (height == oldB - oldT) return;
             int aboveDock = height + dp(16);
@@ -1210,7 +1243,7 @@ public final class MainActivity extends Activity {
         card(page, boxes);
     }
 
-    private void dashboard(LinearLayout page) {
+    private void dashboard(LinearLayout page, boolean wide) {
         TextView banner = text(data.inAccount() ? "Akun web · Transaksi tersinkron ke FinTrack." : "Mode lokal · Data contoh tersimpan di perangkat.", 12, data.dark() ? ink : moss, true);
         clickable(banner, pale, 11, true, () -> open(7));
         banner.setPadding(dp(14), dp(12), dp(14), dp(12));
@@ -1248,7 +1281,9 @@ public final class MainActivity extends Activity {
             summary("Pemasukan", income, "Bulan terpilih", "down", true));
         pair(page, summary("Pengeluaran", expense, "Bulan terpilih", "up", true),
             summary("Sisa anggaran", limits - spent, "Bulan terpilih", "budget", true));
-        card(page, summary("Uang tunai", cash, "Total saldo kas", "banknote"));
+        LinearLayout left = wide ? column() : page;
+        LinearLayout right = wide ? column() : page;
+        card(left, summary("Uang tunai", cash, "Total saldo kas", "banknote"));
         LinearLayout digitalCard = summary("Uang Digital", digital, "Total saldo rekening bank dan e-wallet", "phone");
         divider(digitalCard);
         digitalCard.addView(text("Rincian saldo", 14, ink, true));
@@ -1268,8 +1303,8 @@ public final class MainActivity extends Activity {
         if (!digitalWalletFound) empty(digitalCard, "Belum ada rekening bank atau e-wallet.");
         space(digitalCard, 8);
         digitalCard.addView(button("Lihat semua dompet", false, () -> open(4)));
-        card(page, digitalCard);
-        card(page, dashboardBudgets(budgets));
+        card(right, digitalCard);
+        card(left, dashboardBudgets(budgets));
 
         LinearLayout recent = panel();
         recent.addView(text("Transaksi terbaru", 16, ink, true));
@@ -1279,9 +1314,12 @@ public final class MainActivity extends Activity {
             divider(recent);
             entryRow(recent, entry);
         }
-        card(page, recent);
-        card(page, spendingDonut(entries, expense));
-        card(page, dashboardCashflow());
+        card(right, recent);
+        if (wide) pair(page, spendingDonut(entries, expense), dashboardCashflow());
+        else {
+            card(page, spendingDonut(entries, expense));
+            card(page, dashboardCashflow());
+        }
 
         LinearLayout goals = panel();
         goals.addView(text("Simpanan & Goals", 16, ink, true));
@@ -1312,8 +1350,9 @@ public final class MainActivity extends Activity {
         if (billCount == 0) empty(bills, "Belum ada tagihan aktif.");
         space(bills, 8);
         bills.addView(button("Lihat jadwal", false, () -> open(5)));
-        card(page, bills);
-        card(page, goals);
+        card(right, bills);
+        card(left, goals);
+        if (wide) pair(page, left, right);
     }
 
     private LinearLayout dashboardBudgets(List<JSONObject> budgets) {
@@ -1433,6 +1472,8 @@ public final class MainActivity extends Activity {
         String subtitle = entry.optString("category") + " · " + entry.optString("date") + " · " + data.walletName(entry.optString("walletId"));
         if (entry.has("goldMovement")) subtitle += " · Emas"
             + (entry.has("goldSourceWalletId") ? " · " + data.walletName(entry.optString("goldSourceWalletId")) : "");
+        String goldDestination = GoldHistory.destination(entry);
+        if (!goldDestination.isEmpty()) subtitle += " → " + data.walletName(goldDestination);
         else if (type.equals("transfer")) subtitle += " → " + data.walletName(entry.optString("targetWalletId"));
         boolean expense = "expense".equals(type), income = "income".equals(type);
         int accent = expense ? negative : income ? moss : rgb(data.dark() ? "#B5D1E9" : "#406784");
@@ -1689,18 +1730,18 @@ public final class MainActivity extends Activity {
             for (JSONObject wallet : data.rows("wallets")) names.put(wallet.optString("id"), wallet.optString("name"));
         }
         boolean amountSearch = keyword.startsWith("rp") || keyword.matches(".*[0-9].*");
-        for (JSONObject entry : data.rows("entries")) {
+        for (JSONObject entry : data.transactionHistory()) {
             if (applyFilters && !visibleTransaction(entry)) continue;
             if (!keyword.isEmpty()) {
                 String words = entry.optString("title") + " " + entry.optString("category") + " " + entry.optString("note") + " "
                     + entry.optString("amount") + " " + matchingWalletName(names, entry, "walletId")
-                    + " " + matchingWalletName(names, entry, "targetWalletId") + " " + matchingWalletName(names, entry, "goldSourceWalletId");
+                    + " " + matchingWalletName(names, entry, "targetWalletId") + " " + matchingWalletName(names, entry, "goldSourceWalletId")
+                    + " " + names.getOrDefault(GoldHistory.destination(entry), "");
                 if (!words.toLowerCase(ID).contains(keyword)
                     && (!amountSearch || !entryAmount(entry).toLowerCase(ID).contains(keyword))) continue;
             }
             entries.add(entry);
         }
-        Collections.sort(entries, (first, second) -> second.optString("date").compareTo(first.optString("date")));
         return entries;
     }
 
@@ -1714,7 +1755,8 @@ public final class MainActivity extends Activity {
         if (filter != 0 && !TYPES[filter - 1].equals(entry.optString("type"))) return false;
         if (!categoryFilter.isEmpty() && !categoryFilter.equals(entry.optString("category"))) return false;
         if (!walletFilter.isEmpty() && !walletFilter.equals(entry.optString("walletId"))
-            && !walletFilter.equals(entry.optString("targetWalletId")) && !walletFilter.equals(entry.optString("goldSourceWalletId"))) return false;
+            && !walletFilter.equals(entry.optString("targetWalletId")) && !walletFilter.equals(entry.optString("goldSourceWalletId"))
+            && !walletFilter.equals(GoldHistory.destination(entry))) return false;
         return (fromDate.isEmpty() || date.compareTo(fromDate) >= 0) && (toDate.isEmpty() || date.compareTo(toDate) <= 0);
     }
 
@@ -1734,6 +1776,11 @@ public final class MainActivity extends Activity {
             String detail = entry.optString("category") + " · " + data.walletName(entry.optString("walletId"));
             if (entry.has("goldSourceWalletId")) detail += " · " + data.walletName(entry.optString("goldSourceWalletId"));
             if (entry.has("targetWalletId")) detail += " → " + data.walletName(entry.optString("targetWalletId"));
+            String goldDestination = GoldHistory.destination(entry);
+            if (!goldDestination.isEmpty()) {
+                detail += " → " + data.walletName(goldDestination);
+                note = GoldHistory.noteWithDestination(entry, null);
+            }
             if (!note.isEmpty()) detail += " · " + note;
             space(details, 4);
             details.addView(text(detail, 11, muted, false));
@@ -1747,7 +1794,10 @@ public final class MainActivity extends Activity {
         amount.setMaxWidth(dp(105));
         line.addView(amount, new LinearLayout.LayoutParams(-2, -2));
         list.addView(line);
-        if (entry != null && ordinaryTransaction(entry)) transactionActions(list, entry);
+        if (entry != null) {
+            if (ordinaryTransaction(entry)) transactionActions(list, entry);
+            else goldEditAction(list, entry);
+        }
     }
 
     private void showEntries(LinearLayout list) {
@@ -2032,56 +2082,108 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private java.util.Set<String> goldWalletIds() {
+        java.util.Set<String> ids = new LinkedHashSet<>();
+        for (JSONObject wallet : data.rows("wallets")) {
+            if ("gold".equals(wallet.optString("investmentAsset"))) ids.add(wallet.optString("id"));
+        }
+        return ids;
+    }
+
+    private void goldEditAction(LinearLayout list, JSONObject entry) {
+        String id = GoldHistory.wallet(entry, goldWalletIds());
+        if (id.isEmpty()) return;
+        boolean deposit = GoldHistory.deposit(entry, id);
+        if (!deposit && !entry.has("goldMovement")) return;
+        for (JSONObject wallet : data.rows("wallets")) {
+            if (!id.equals(wallet.optString("id"))) continue;
+            TextView edit = secondaryAction("Ubah emas", false, () -> goldMovement(wallet, deposit, entry));
+            edit.setContentDescription("Ubah emas " + entry.optString("title"));
+            list.addView(edit);
+            break;
+        }
+    }
+
     private void goldMovement(JSONObject wallet, boolean deposit) {
+        goldMovement(wallet, deposit, null);
+    }
+
+    private void goldMovement(JSONObject wallet, boolean deposit, JSONObject current) {
         if (webBusy) { notice("Permintaan akun sedang berjalan."); return; }
         Form form = new Form();
         double holding = data.goldGrams(wallet);
         form.fields.addView(text("Tersimpan: " + grams(holding), 14, moss, true));
-        EditText weight = form.field("Jumlah gram", "", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        java.text.DecimalFormat decimal = new java.text.DecimalFormat("0.######",
+            java.text.DecimalFormatSymbols.getInstance(ID));
+        double oldWeight = current == null ? 0 : current.optDouble("investmentGrams", 0);
+        EditText weight = form.field("Jumlah gram", current == null ? "" : decimal.format(oldWeight),
+            InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        weight.setKeyListener(DigitsKeyListener.getInstance("0123456789,."));
+        weight.setRawInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        weight.setText(current == null ? "" : decimal.format(oldWeight));
         weight.setHint("0,000000");
-        List<JSONObject> sources = new ArrayList<>();
+        boolean legacy = current != null && !current.has("goldMovement");
+        String oldWallet = current == null ? "" : deposit
+            ? current.optString(legacy ? "walletId" : "goldSourceWalletId") : GoldHistory.destination(current);
+        List<String> sourceIds = new ArrayList<>();
         List<String> sourceLabels = new ArrayList<>();
-        sourceLabels.add("Tanpa dompet sumber");
-        if (deposit) for (JSONObject source : data.rows("wallets")) {
+        if (!legacy) {
+            sourceIds.add("");
+            sourceLabels.add(deposit ? "Tanpa dompet sumber" : "Tanpa dompet tujuan");
+        }
+        for (JSONObject source : data.rows("wallets")) {
             String type = source.optString("type");
-            if (source.optBoolean("archived") || !("bank".equals(type) || "cash".equals(type) || "ewallet".equals(type))) continue;
-            sources.add(source);
+            String sourceId = source.optString("id");
+            if (legacy && !sourceId.equals(oldWallet)) continue;
+            if (!sourceId.equals(oldWallet) && (source.optBoolean("archived")
+                || !("bank".equals(type) || "cash".equals(type) || "ewallet".equals(type)))) continue;
+            sourceIds.add(sourceId);
             sourceLabels.add(source.optString("name"));
         }
-        Spinner source = deposit ? form.choices("Dompet sumber (opsional)", sourceLabels.toArray(new String[0])) : null;
-        if (deposit) form.fields.addView(text("Dompet sumber hanya dicatat. Saldo rupiah tidak berkurang.", 12, muted, false));
-        String[] date = {defaultDate()};
-        space(form.fields, 10);
-        form.label("Tanggal");
-        TextView dateButton = button(displayDate(date[0]), false, () -> {});
-        dateButton.setOnClickListener(view -> pickDate(date[0], chosen -> { date[0] = chosen; dateButton.setText(displayDate(chosen)); }));
-        form.fields.addView(dateButton);
-        String id = UUID.randomUUID().toString();
+        if (!oldWallet.isEmpty() && !sourceIds.contains(oldWallet)) {
+            sourceIds.add(oldWallet);
+            sourceLabels.add(data.walletName(oldWallet));
+        }
+        Spinner source = form.choices(deposit ? "Dompet sumber" : "Dompet tujuan", sourceLabels.toArray(new String[0]));
+        source.setSelection(Math.max(0, sourceIds.indexOf(oldWallet)));
+        if (legacy) source.setEnabled(false);
+        form.fields.addView(text(legacy ? "Perubahan gram atau tanggal mempertahankan transfer rupiah lama."
+            : "Dompet hanya dicatat. Saldo rupiah tidak berubah.", 12, muted, false));
+        String[] date = dateField(form, "Tanggal", current == null ? defaultDate() : current.optString("date"));
         String title = (deposit ? "Setoran " : "Penarikan ") + wallet.optString("name");
-        if (title.length() > 100) title = title.substring(0, 100);
-        final String movementTitle = title;
-        form.show(deposit ? "Setor emas" : "Tarik emas", () -> {
+        String movementTitle = title.substring(0, Math.min(100, title.length()));
+        String id = current == null ? UUID.randomUUID().toString() : current.optString("id");
+        form.show(current != null ? "Ubah catatan emas" : deposit ? "Setor emas" : "Tarik emas", () -> {
             double grams = GoldQuote.parseGrams(value(weight));
-            if (grams <= 0 || !deposit && Math.round(grams * 1_000_000) > Math.round(data.goldGrams(wallet) * 1_000_000)) {
-                weight.setError(grams <= 0 ? "Isi berat positif hingga enam desimal." : "Berat melebihi simpanan.");
+            double next = data.goldBalance(wallet) + (deposit ? grams - oldWeight : oldWeight - grams);
+            if (grams <= 0 || Math.round(next * 1_000_000) < 0) {
+                weight.setError(grams <= 0 ? "Isi berat positif hingga enam desimal." : "Berat tercatat akan kurang dari nol.");
                 return false;
             }
-            String direction = deposit ? "deposit" : "withdrawal";
-            String sourceId = source == null || source.getSelectedItemPosition() <= 0
-                ? null : sources.get(source.getSelectedItemPosition() - 1).optString("id");
+            String picked = sourceIds.get(source.getSelectedItemPosition());
+            String walletId = picked.isEmpty() ? null : picked;
+            Object[] fields = legacy ? new Object[]{"date", date[0], "investmentGrams", grams}
+                : new Object[]{"title", movementTitle, "category", "Investasi", "walletId", wallet.optString("id"),
+                    "type", "transfer", "amount", 0, "date", date[0], "investmentGrams", grams,
+                    "goldMovement", deposit ? "deposit" : "withdrawal",
+                    "goldSourceWalletId", deposit ? walletId : null,
+                    "note", deposit ? (current == null ? null : current.optString("note")) : GoldHistory.noteWithDestination(current, walletId)};
             if (data.inAccount()) {
-                try {
-                    JSONObject entry = new JSONObject().put("id", id).put("title", movementTitle).put("category", "Investasi")
-                        .put("walletId", wallet.optString("id")).put("type", "transfer").put("amount", 0).put("date", date[0])
-                        .put("investmentGrams", grams).put("goldMovement", direction);
-                    if (sourceId != null) entry.put("goldSourceWalletId", sourceId);
-                    saveWebTransaction(entry, form);
-                } catch (org.json.JSONException invalid) { notice("Catatan emas belum bisa disiapkan."); }
+                JSONObject update = record(fields);
+                if (current == null) {
+                    update.remove("goldSourceWalletId");
+                    if (deposit && walletId != null) {
+                        try { update.put("goldSourceWalletId", walletId); }
+                        catch (org.json.JSONException bad) { notice("Catatan emas belum bisa disimpan."); return false; }
+                    }
+                    if (update.isNull("note")) update.remove("note");
+                    try { update.put("id", id); }
+                    catch (org.json.JSONException bad) { notice("Catatan emas belum bisa disimpan."); return false; }
+                    saveWebTransaction(update, form);
+                } else saveWebEntryChange(id, update, form);
                 return false;
             }
-            return saved(data.add("entries", "title", movementTitle, "category", "Investasi", "walletId", wallet.optString("id"),
-                "type", "transfer", "amount", 0, "date", date[0], "investmentGrams", grams,
-                "goldMovement", direction, "goldSourceWalletId", sourceId));
+            return saved(current == null ? data.add("entries", fields) : data.changeEntry(id, false, fields));
         });
     }
 
@@ -2152,24 +2254,12 @@ public final class MainActivity extends Activity {
                         rupiah(Math.round(holding * goldQuote.idrPerGram)), moss);
                     gold.addView(text("Sumber harga goldprice.dev", 12, muted, false));
                 }
-                Map<String, Double> contributions = new LinkedHashMap<>();
+                Map<String, Double> contributions = GoldHistory.remainingSources(data.transactionHistory(), wallet.optString("id"));
                 double deposited = 0;
-                for (JSONObject entry : data.rows("entries")) {
-                    String walletId = wallet.optString("id");
-                    boolean explicit = "deposit".equals(entry.optString("goldMovement")) && walletId.equals(entry.optString("walletId"));
-                    boolean legacy = !entry.has("goldMovement") && "transfer".equals(entry.optString("type"))
-                        && walletId.equals(entry.optString("targetWalletId"));
-                    if (!explicit && !legacy) continue;
-                    double contribution = entry.optDouble("investmentGrams", 0);
-                    if (contribution <= 0) continue;
-                    String source = explicit ? entry.optString("goldSourceWalletId") : entry.optString("walletId");
-                    Double previous = contributions.get(source);
-                    contributions.put(source, (previous == null ? 0 : previous) + contribution);
-                    deposited += contribution;
-                }
+                for (double source : contributions.values()) deposited += source;
                 if (deposited > 0) {
                     divider(gold);
-                    gold.addView(text("Sumber setoran emas", 14, ink, true));
+                    gold.addView(text("Sumber emas tersisa", 14, ink, true));
                     NumberFormat percent = NumberFormat.getPercentInstance(ID);
                     percent.setMaximumFractionDigits(1);
                     for (Map.Entry<String, Double> contribution : contributions.entrySet()) {
@@ -2224,7 +2314,7 @@ public final class MainActivity extends Activity {
                 if (explicit || legacy) movements.add(entry);
             }
             if (movements.isEmpty()) empty(history, "Belum ada setoran atau penarikan emas pada periode ini.");
-            for (int index = 0; index < Math.min(5, movements.size()); index++) {
+            for (int index = 0; index < Math.min(20, movements.size()); index++) {
                 JSONObject entry = movements.get(index);
                 boolean deposit = entry.has("goldMovement") ? "deposit".equals(entry.optString("goldMovement"))
                     : goldWalletIds.contains(entry.optString("targetWalletId"));
@@ -2232,11 +2322,14 @@ public final class MainActivity extends Activity {
                 String source = entry.optString("goldSourceWalletId");
                 String detail = data.walletName(wallet) + " · " + longDate(entry.optString("date"));
                 if (!source.isEmpty()) detail += " · " + data.walletName(source);
+                String destination = GoldHistory.destination(entry);
+                if (!destination.isEmpty()) detail += " → " + data.walletName(destination);
                 divider(history);
                 lineItem(history, entry.optString("title"), detail, (deposit ? "+" : "−") + grams(entry.optDouble("investmentGrams", 0)),
                     deposit ? moss : negative);
+                goldEditAction(history, entry);
             }
-            if (movements.size() > 5) history.addView(button("Lihat semua transaksi", false, () -> open(1)));
+            if (movements.size() > 20) history.addView(button("Lihat semua transaksi", false, () -> open(1)));
             card(page, history);
         }
     }
@@ -2404,7 +2497,7 @@ public final class MainActivity extends Activity {
             reportStart = initial[0];
             reportEnd = initial[1];
         }
-        List<JSONObject> all = data.rows("entries");
+        List<JSONObject> all = data.transactionHistory();
         ReportRange report = new ReportRange(reportStart, reportEnd, all);
         ReportRange previous = report.preceding(all);
         String range = longDate(report.start) + " – " + longDate(report.end);
@@ -2414,9 +2507,7 @@ public final class MainActivity extends Activity {
         gap(exports, 6);
         weighted(exports, button("Excel", false, () -> saveReportFile(report, true)));
         gap(exports, 6);
-        weighted(exports, button("Simpan PDF", true, () -> printSummary(range, new String[]{
-            range, data.name(), report.entries.size() + " transaksi", "Pemasukan: " + rupiah(report.income),
-            "Pengeluaran: " + rupiah(report.expense), "Arus kas bersih: " + rupiah(report.income - report.expense)}, report.entries)));
+        weighted(exports, button("Simpan PDF", true, () -> printSummary(range, report, null)));
         page.addView(exports);
         space(page, 12);
         page.addView(text("Tanggal mulai", 12, moss, true));
@@ -2864,36 +2955,38 @@ public final class MainActivity extends Activity {
     }
 
     private void printDashboard() {
-        String month = monthLabel(period);
-        String[] lines = {"Ringkasan · " + month, data.name(), "",
-            "Pemasukan: " + rupiah(data.total(period, "income", null)),
-            "Pengeluaran: " + rupiah(data.total(period, "expense", null)),
-            "Arus kas bersih: " + rupiah(data.total(period, "income", null) - data.total(period, "expense", null))};
-        printSummary(month, lines, Collections.emptyList());
+        String[] dates = data.monthRange(period);
+        ReportRange report = new ReportRange(dates[0], dates[1], data.transactionHistory());
+        long wealth = 0;
+        for (JSONObject wallet : data.rows("wallets")) wealth += walletMarketValue(wallet);
+        printSummary(monthLabel(period), report, goldQuote == null && hasGoldWallet() ? null : wealth);
     }
 
-    private void printSummary(String title, String[] lines, List<JSONObject> entries) {
+    private void printSummary(String title, ReportRange report, Long wealth) {
         android.print.PrintManager printer = (android.print.PrintManager) getSystemService(PRINT_SERVICE);
         if (printer == null) { notice("Layanan cetak Android belum tersedia."); return; }
-        final int rowsPerPage = 30;
-        final int pageCount = Math.max(1, (entries.size() + rowsPerPage - 1) / rowsPerPage);
         printer.print("FinTrack · " + title, new android.print.PrintDocumentAdapter() {
             android.print.PrintAttributes settings;
+            int rowsPerPage, pageCount;
             @Override public void onLayout(android.print.PrintAttributes old, android.print.PrintAttributes next,
                 android.os.CancellationSignal cancel, LayoutResultCallback callback, Bundle extras) {
                 settings = next;
+                android.print.pdf.PrintedPdfDocument layout = new android.print.pdf.PrintedPdfDocument(MainActivity.this, next);
+                try {
+                    rowsPerPage = Math.max(1, (layout.getPageContentRect().height() - 100) / 20);
+                    pageCount = 1 + (report.entries.size() + rowsPerPage - 1) / rowsPerPage;
+                } finally { layout.close(); }
                 if (cancel.isCanceled()) callback.onLayoutCancelled();
                 else callback.onLayoutFinished(new android.print.PrintDocumentInfo.Builder("FinTrack.pdf").setPageCount(pageCount)
                     .setContentType(android.print.PrintDocumentInfo.CONTENT_TYPE_DOCUMENT).build(), !next.equals(old));
             }
+
             @Override public void onWrite(android.print.PageRange[] pages, android.os.ParcelFileDescriptor target,
                 android.os.CancellationSignal cancel, WriteResultCallback callback) {
                 if (cancel.isCanceled()) { callback.onWriteCancelled(); return; }
                 android.print.pdf.PrintedPdfDocument pdf = new android.print.pdf.PrintedPdfDocument(MainActivity.this, settings);
                 try (java.io.FileOutputStream out = new java.io.FileOutputStream(target.getFileDescriptor())) {
                     List<android.print.PageRange> printed = new ArrayList<>();
-                    Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                    paint.setColor(rgb("#0F2A1D"));
                     for (int index = 0; index < pageCount; index++) {
                         if (cancel.isCanceled()) { callback.onWriteCancelled(); return; }
                         boolean requested = false;
@@ -2904,32 +2997,17 @@ public final class MainActivity extends Activity {
                         android.graphics.pdf.PdfDocument.Page page = pdf.startPage(index);
                         Canvas canvas = page.getCanvas();
                         android.graphics.Rect bounds = page.getInfo().getContentRect();
-                        float width = bounds.width() - 44;
-                        float x = 22, y = 29;
-                        paint.setTypeface(headingFont);
-                        paint.setTextSize(23);
-                        pdfLine(canvas, paint, "FinTrack · " + (index + 1) + "/" + pageCount, x, y, width);
-                        paint.setTypeface(bodyFont);
-                        paint.setTextSize(11);
-                        y += 24;
-                        if (index == 0) {
-                            for (String line : lines) {
-                                pdfLine(canvas, paint, line, x, y, width);
-                                y += 17;
+                        FinancePdf document = new FinancePdf(canvas, bounds.width(), bounds.height(), headingFont, bodyFont);
+                        if (index == 0) document.overview(title, report, wealth, MainActivity.this::rupiah);
+                        else {
+                            document.ledgerHeader(title, index + 1, pageCount);
+                            int start = (index - 1) * rowsPerPage;
+                            int limit = Math.min(report.entries.size(), start + rowsPerPage);
+                            for (int row = start; row < limit; row++) {
+                                JSONObject entry = report.entries.get(row);
+                                document.transaction(row - start, displayDate(entry.optString("date")),
+                                    entry.optString("title"), entryAmount(entry));
                             }
-                        } else {
-                            pdfLine(canvas, paint, title, x, y, width);
-                            y += 22;
-                        }
-                        int limit = Math.min(entries.size(), (index + 1) * rowsPerPage);
-                        for (int row = index * rowsPerPage; row < limit; row++) {
-                            JSONObject entry = entries.get(row);
-                            String label = longDate(entry.optString("date")) + "  " + entry.optString("title");
-                            String value = entryAmount(entry);
-                            float amountWidth = paint.measureText(value);
-                            pdfLine(canvas, paint, label, x, y, width - amountWidth - 10);
-                            canvas.drawText(value, x + width - amountWidth, y, paint);
-                            y += 17;
                         }
                         pdf.finishPage(page);
                         printed.add(new android.print.PageRange(index, index));
@@ -2941,13 +3019,6 @@ public final class MainActivity extends Activity {
                 finally { pdf.close(); }
             }
         }, new android.print.PrintAttributes.Builder().setMediaSize(android.print.PrintAttributes.MediaSize.ISO_A4).build());
-    }
-
-    private void pdfLine(Canvas canvas, Paint paint, String line, float x, float y, float width) {
-        if (width <= 0) return;
-        String singleLine = line.replace('\n', ' ').replace('\r', ' ');
-        int length = paint.breakText(singleLine, true, width, null);
-        canvas.drawText(singleLine, 0, length, x, y, paint);
     }
 
     private void settings(LinearLayout page) {

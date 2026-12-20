@@ -23,9 +23,13 @@ Android memakai [IBM Plex Sans](https://github.com/IBM/plex) Regular (400) dan B
 
 Di **Pengaturan → Tampilan**, pilih **Transparent Liquid Button** atau **Surface Liquid Button** dan atur **Animasi glass**. Dock memakai backdrop Android native dan material [React Native Liquid Glass](https://github.com/luckylca/react-native-liquid-glass), dengan lapisan tint sebagai fallback. Lisensi shader disertakan dalam APK.
 
+Di layar tablet, navigasi berpindah ke bilah sisi dan dasbor menggunakan lebar konten yang tersedia. Ekspor PDF memuat kartu ringkasan, grafik arus kas, kategori pengeluaran, dan halaman riwayat transaksi untuk periode terpilih.
+
+Setoran emas bisa diubah dari Riwayat Emas atau Riwayat Transaksi. Saat menarik emas, dompet tujuan bersifat opsional dan tersimpan sebagai keterangan pada transaksi. Saldo rupiah dompet hanya berubah jika ada transaksi rupiah tersendiri. Sumber emas tersisa memakai urutan setoran terlama saat mengurangi jumlah yang ditarik.
+
 ## Widget dan notifikasi
 
-Tambahkan widget **Ringkasan FinTrack** dari layar utama Android. Ketuk ringkasan anggaran atau tagihan untuk membuka bagiannya. Di **Pengaturan → Widget & notifikasi**, nominal widget bisa ditampilkan dan masing-masing jenis notifikasi bisa diaktifkan. Nominal widget tersembunyi saat pertama kali digunakan. Android meminta izin saat pengingat tagihan atau peringatan anggaran diaktifkan untuk pertama kali.
+Tambahkan widget **Ringkasan FinTrack** dari layar utama Android. Ketuk ringkasan arus kas, anggaran, atau tagihan untuk membuka bagiannya. Di **Pengaturan → Widget & notifikasi**, nominal widget bisa ditampilkan dan masing-masing jenis notifikasi bisa diaktifkan. Nominal widget tersembunyi saat pertama kali digunakan. Android meminta izin saat pengingat tagihan atau peringatan anggaran diaktifkan untuk pertama kali.
 
 Pengingat muncul pada hari tagihan jatuh tempo mulai pukul 09.00 waktu setempat. Pengiriman bisa tertunda oleh penghemat baterai Android. Peringatan anggaran muncul saat penggunaan pada periode aktif pertama kali mencapai 80% atau 100%. Notifikasi tidak memuat nominal dan disembunyikan pada layar terkunci. Data akun Web digunakan selama sesi Android aktif. Saat sesi ditutup, notifikasi akun dibersihkan dan widget tidak lagi memakai data akun. Pengingat data lokal tetap bisa berjalan tanpa koneksi.
 

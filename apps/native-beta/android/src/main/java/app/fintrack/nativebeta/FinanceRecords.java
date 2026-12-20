@@ -1,13 +1,20 @@
 package app.fintrack.nativebeta;
 
 import java.io.IOException;
+import java.util.Collections;
 import java.util.Iterator;
+import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 final class FinanceRecords {
     private FinanceRecords() {}
+
+    static void newestFirst(List<JSONObject> entries, boolean appendsEntries) {
+        if (appendsEntries) Collections.reverse(entries);
+        entries.sort((a, b) -> b.optString("date").compareTo(a.optString("date")));
+    }
 
     static void change(JSONObject snapshot, String collection, String id, JSONObject fields) throws IOException, JSONException {
         change(snapshot, collection, id, fields, true);
@@ -77,7 +84,8 @@ final class FinanceRecords {
             for (int index = 0; index < rows.length(); index++) {
                 JSONObject row = rows.getJSONObject(index);
                 if (id.equals(row.optString("walletId")) || id.equals(row.optString("targetWalletId"))
-                    || id.equals(row.optString("goldSourceWalletId")) || id.equals(row.optString("preferredWalletId"))) return true;
+                    || id.equals(row.optString("goldSourceWalletId")) || id.equals(GoldHistory.destination(row))
+                    || id.equals(row.optString("preferredWalletId"))) return true;
             }
         }
         return false;

@@ -204,12 +204,18 @@ final class Ledger {
         return list;
     }
 
+    List<JSONObject> transactionHistory() {
+        List<JSONObject> entries = rows("entries");
+        // Local snapshots append transactions. Web snapshots keep newest entries first.
+        FinanceRecords.newestFirst(entries, !inAccount());
+        return entries;
+    }
+
     List<JSONObject> entries(String period) {
         List<JSONObject> list = new ArrayList<>();
-        for (JSONObject row : rows("entries")) {
+        for (JSONObject row : transactionHistory()) {
             if (row.optString("date").startsWith(period + "-")) list.add(row);
         }
-        Collections.sort(list, (a, b) -> b.optString("date").compareTo(a.optString("date")));
         return list;
     }
 
@@ -274,7 +280,9 @@ final class Ledger {
         return total;
     }
 
-    double goldGrams(JSONObject wallet) {
+    double goldGrams(JSONObject wallet) { return Math.max(0, goldBalance(wallet)); }
+
+    double goldBalance(JSONObject wallet) {
         double total = 0;
         for (JSONObject entry : rows("entries")) {
             double grams = entry.optDouble("investmentGrams", 0);
@@ -285,7 +293,7 @@ final class Ledger {
                 if (wallet.optString("id").equals(entry.optString("targetWalletId"))) total += grams;
             }
         }
-        return Math.max(0, total);
+        return total;
     }
 
     long balance(JSONObject wallet) { return balance(wallet, ""); }

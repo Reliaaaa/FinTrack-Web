@@ -114,7 +114,11 @@ final class WebAccount {
         for (int index = 0; index < entries.length(); index++) {
             if (entry.getString("id").equals(entries.getJSONObject(index).optString("id"))) return updated;
         }
-        entries.put(entry);
+        if ("entries".equals(collection)) {
+            JSONArray reordered = new JSONArray().put(entry);
+            for (int index = 0; index < entries.length(); index++) reordered.put(entries.get(index));
+            updated.getJSONObject("data").put(collection, reordered);
+        } else entries.put(entry);
         return saveSnapshot(updated);
     }
 

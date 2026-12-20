@@ -426,6 +426,8 @@ test('Laporan mengekspor periode tanggal yang sama ke CSV, Excel, dan PDF', asyn
   await expect(report.getByRole('heading', { name: 'Laporan Keuangan' })).toBeVisible();
   await expect(report.getByText(label(startDate) + ' – ' + label(endDate))).toBeVisible();
   await expect(report.getByRole('table')).toBeVisible();
+  await expect(report.getByRole('heading', { name: 'Pergerakan arus kas' })).toBeVisible();
+  await expect(report.getByRole('heading', { name: 'Pengeluaran per kategori' })).toBeVisible();
   await expect(report.getByText('Pemasukan', { exact: true }).first()).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Navigasi utama' })).toBeHidden();
   await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
@@ -555,6 +557,8 @@ test('simpanan dapat diisi dari bank dan ditarik ke e-wallet tanpa menghitungnya
 });
 
 test('setoran emas dalam gram tercatat bersama sumber tanpa mengubah saldo', async ({ page }) => {
+  test.slow();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 375, height: 844 });
   await page.route('**/api/v1/gold/spot', route => route.fulfill({ status: 503, json: { error: 'Harga tidak tersedia' } }));
   await page.goto('/investments');
@@ -586,10 +590,27 @@ test('setoran emas dalam gram tercatat bersama sumber tanpa mengubah saldo', asy
   await expect(savings.locator('dl div').filter({ hasText: 'Tunai' })).toContainText('25%');
   await expect(history.getByText(/Tunai → Emas saya/)).toBeVisible();
 
+  await history.getByRole('listitem').filter({ hasText: 'Tunai → Emas saya' }).getByRole('button', { name: 'Ubah Setoran emas' }).click();
+  await dialog.getByLabel('Berat emas (gram)').fill('0,75');
+  await dialog.getByRole('button', { name: 'Simpan perubahan' }).click();
+  await expect(savings).toContainText('2,25 gram');
+
+  await savings.getByRole('button', { name: 'Tarik', exact: true }).click();
+  await dialog.getByLabel('Berat emas (gram)').fill('1,5');
+  await dialog.getByLabel('Dompet tujuan (opsional)').selectOption('bca');
+  await dialog.getByRole('button', { name: 'Tarik emas' }).click();
+  await expect(savings).toContainText('0,75 gram');
+  await expect(savings.locator('dl')).not.toContainText('BCA');
+  await expect(savings.locator('dl')).toContainText('100%');
+  await expect(history).toContainText('Emas saya → Bank BCA Utama');
+
   await history.getByRole('button', { name: 'Semua transaksi' }).click();
   await page.getByRole('button', { name: 'Semua dompet' }).click();
   await page.getByRole('option', { name: 'Emas saya' }).click();
   const deposit = page.getByRole('row').filter({ hasText: 'Sumber: Bank BCA Utama' });
+  const withdrawal = page.getByRole('row').filter({ hasText: 'Penarikan emas' });
+  await expect(withdrawal).toContainText('Ke Bank BCA Utama');
+  await expect(withdrawal).not.toContainText('Dompet tujuan emas:');
   await expect(deposit).toContainText('+1,5 gram');
   await expect(deposit).not.toContainText(/Rp/);
   await deposit.getByRole('button', { name: 'Ubah Setoran emas' }).click();

@@ -1,4 +1,4 @@
-import { monthKey, nextOccurrence, type Entry, type FinanceData, type Recurring } from './finance';
+import { entryNote, goldDestinationWalletId, monthKey, newestTransactions, nextOccurrence, type Entry, type FinanceData, type Recurring } from './finance';
 import { dateLabel, goldGrams, monthLabel, rupiah } from './format';
 
 const entryLabels = { income: 'Pemasukan', expense: 'Pengeluaran', transfer: 'Transfer' } as const;
@@ -6,20 +6,24 @@ const columns = ['Tanggal', 'Tipe', 'Judul', 'Kategori', 'Dompet asal', 'Nominal
 
 export function transactionRows(data: FinanceData, entries: readonly Entry[]) {
   const wallets = new Map(data.wallets.map(wallet => [wallet.id, wallet.name]));
-  return [...entries].sort((a, b) => b.date.localeCompare(a.date)).map(entry => ({
-    id: entry.id,
-    date: entry.date,
-    kind: entry.type,
-    type: entryLabels[entry.type],
-    title: entry.title,
-    category: entry.category,
-    source: wallets.get(entry.walletId) ?? '',
-    amount: entry.amount,
-    note: entry.goldMovement
-      ? [goldGrams(entry.investmentGrams ?? 0), wallets.get(entry.goldSourceWalletId ?? ''), entry.note].filter(Boolean).join(' · ')
-      : entry.note ?? '',
-    destination: entry.targetWalletId ? wallets.get(entry.targetWalletId) ?? '' : '',
-  }));
+  return newestTransactions(entries).map(entry => {
+    const goldDestination = goldDestinationWalletId(entry);
+    const grams = entry.investmentGrams === undefined ? '' : goldGrams(entry.investmentGrams);
+    const note = [entry.goldMovement ? grams : '', wallets.get(entry.goldSourceWalletId ?? ''), entryNote(entry)].filter(Boolean).join(' · ');
+    return {
+      id: entry.id,
+      date: entry.date,
+      kind: entry.type,
+      type: entryLabels[entry.type],
+      title: entry.title,
+      category: entry.category,
+      source: wallets.get(entry.walletId) ?? '',
+      amount: entry.amount,
+      grams,
+      note,
+      destination: goldDestination ? wallets.get(goldDestination) ?? 'Dompet dihapus' : wallets.get(entry.targetWalletId ?? '') ?? '',
+    };
+  });
 }
 
 export function transactionTotals(entries: readonly Entry[]) {

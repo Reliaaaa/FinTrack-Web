@@ -76,7 +76,7 @@ public final class FinanceWidget extends AppWidgetProvider {
     @Override public void onReceive(Context context, Intent intent) {
         super.onReceive(context, intent);
         String action = intent.getAction();
-        if (TICK.equals(action) || Intent.ACTION_BOOT_COMPLETED.equals(action)
+        if (TICK.equals(action) || Intent.ACTION_BOOT_COMPLETED.equals(action) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
             || Intent.ACTION_TIME_CHANGED.equals(action) || Intent.ACTION_TIMEZONE_CHANGED.equals(action)) {
             updateStored(context);
         }
@@ -110,27 +110,34 @@ public final class FinanceWidget extends AppWidgetProvider {
         widget.setOnClickPendingIntent(R.id.widget_bill, open(context, OPEN_BILLS, 5));
         if (ledger == null) {
             widget.setTextViewText(R.id.widget_flow_value, "Data belum tersedia");
-            widget.setTextViewText(R.id.widget_budget_value, "Buka FinTrack untuk memuat data");
+            widget.setTextViewText(R.id.widget_budget_value, "Buka FinTrack");
+            widget.setProgressBar(R.id.widget_budget_progress, 100, 0, false);
             widget.setTextViewText(R.id.widget_bill_value, "Data belum tersedia");
         } else {
             LocalDate today = now.toLocalDate();
-            String month = YearMonth.from(today).toString();
+            YearMonth currentMonth = YearMonth.from(today);
+            String month = currentMonth.toString();
             boolean show = settings.getBoolean(SHOW_AMOUNTS, false);
             if (ids.length > 0) {
-                long flow = show ? ledger.total(month, "income", null) - ledger.total(month, "expense", null) : 0;
-                widget.setTextViewText(R.id.widget_flow_value, show ? rupiah(flow) : "Nominal disembunyikan");
+                long[][] cashFlow = FinanceOverview.widgetCashFlow(ledger.rows("entries"), currentMonth);
+                long[] current = cashFlow[cashFlow.length - 1];
+                widget.setImageViewBitmap(R.id.widget_flow_chart, WidgetCashChart.draw(cashFlow));
+                widget.setTextViewText(R.id.widget_flow_value, show ? rupiah(current[0] - current[1]) : "Nominal tersembunyi");
             }
             if (ids.length > 0 || budgetsEnabled) {
                 List<JSONObject> budgets = ledger.budgets(month);
-                long remaining = 0;
+                long remaining = 0, totalLimit = 0;
                 for (JSONObject budget : budgets) {
                     long limit = budget.optLong("limit");
                     long spent = ledger.budgetSpent(budget, month);
                     remaining += limit - spent;
+                    totalLimit += limit;
                     if (budgetsEnabled) budgetAlert(context, settings, scope, ledger, budget, month, spent, limit);
                 }
-                widget.setTextViewText(R.id.widget_budget_value, budgets.isEmpty() ? "Belum ada anggaran"
-                    : show ? rupiah(remaining) : "Nominal disembunyikan");
+                widget.setTextViewText(R.id.widget_budget_value, budgets.isEmpty() ? "Belum diatur"
+                    : show ? rupiah(remaining) : "Tersembunyi");
+                int used = totalLimit > 0 ? (int) Math.round(100 * (1 - remaining / (double) totalLimit)) : 0;
+                widget.setProgressBar(R.id.widget_budget_progress, 100, Math.max(0, Math.min(100, used)), false);
             }
             if (ids.length > 0 || billsEnabled) {
                 LocalDate next = null;
@@ -153,19 +160,10 @@ public final class FinanceWidget extends AppWidgetProvider {
                     }
                 }
                 widget.setTextViewText(R.id.widget_bill_value, next == null ? "Belum ada tagihan"
-                    : next.format(DateTimeFormatter.ofPattern("d MMM uuuu", ID)) + (show ? " • " + rupiah(amount) : ""));
+                    : next.format(DateTimeFormatter.ofPattern("d MMM uuuu", ID)) + (show ? "\n" + rupiah(amount) : ""));
             }
         }
-        if (ids.length > 0) {
-            // Existing two-row widgets continue to fit without being resized by the launcher.
-            RemoteViews compact = new RemoteViews(widget);
-            compact.setViewVisibility(R.id.widget_header, android.view.View.GONE);
-            compact.setViewVisibility(R.id.widget_flow, android.view.View.GONE);
-            java.util.Map<android.util.SizeF, RemoteViews> layouts = new java.util.LinkedHashMap<>();
-            layouts.put(new android.util.SizeF(220, 120), compact);
-            layouts.put(new android.util.SizeF(220, 180), widget);
-            manager.updateAppWidget(ids, new RemoteViews(layouts));
-        }
+        if (ids.length > 0) manager.updateAppWidget(ids, widget);
     }
 
     private static void budgetAlert(Context context, SharedPreferences settings, String scope, Ledger ledger,

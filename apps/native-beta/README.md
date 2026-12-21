@@ -7,7 +7,7 @@ Aplikasi FinTrack Android dengan UI native yang mengikuti [dasbor web](../../doc
 | Dasbor | Ringkasan kekayaan bersih, pemasukan, pengeluaran, sisa anggaran, dan saldo |
 | Transaksi | Filter, ekspor CSV, catat transaksi, serta ubah dan hapus transaksi biasa di mode lokal dan akun Web |
 | Anggaran | Lihat ringkasan dan kelola anggaran bulanan atau periode khusus di Android |
-| Investasi | Pantau simpanan rupiah, target emas, estimasi harga pasar, dan riwayat gram di bagian bawah tab Investasi Android |
+| Investasi | Pantau simpanan rupiah, target emas, estimasi harga pasar, serta halaman Riwayat Investasi untuk semua setoran dan penarikan rupiah maupun emas |
 | Dompet & Akun | Lihat saldo gabungan dan atur warna, arsip, serta dompet yang belum dipakai di Android |
 | Tagihan Berulang | Lihat jadwal berikutnya, saring, kelola jadwal, dan tambahkan ke kalender Android |
 | Laporan | Pilih periode, lihat grafik arus kas, lalu simpan CSV, Excel, atau PDF di Android |
@@ -25,11 +25,11 @@ Di **Pengaturan → Tampilan**, pilih **Transparent Liquid Button** atau **Surfa
 
 Di layar tablet, navigasi berpindah ke bilah sisi dan dasbor menggunakan lebar konten yang tersedia. Ekspor PDF memuat kartu ringkasan, grafik arus kas, kategori pengeluaran, dan halaman riwayat transaksi untuk periode terpilih.
 
-Setoran emas bisa diubah dari Riwayat Emas atau Riwayat Transaksi. Saat menarik emas, dompet tujuan bersifat opsional dan tersimpan sebagai keterangan pada transaksi. Saldo rupiah dompet hanya berubah jika ada transaksi rupiah tersendiri. Sumber emas tersisa memakai urutan setoran terlama saat mengurangi jumlah yang ditarik.
+Buka **Investasi → Riwayat Investasi** untuk melihat catatan seluruh periode dengan filter **Semua**, **Setoran**, dan **Penarikan**. Setoran emas bisa diubah dari sini atau dari Riwayat Transaksi. Saat menarik emas, dompet tujuan bersifat opsional dan tersimpan sebagai keterangan pada transaksi. Saldo rupiah dompet hanya berubah jika ada transaksi rupiah tersendiri. Sumber emas tersisa memakai urutan setoran terlama saat mengurangi jumlah yang ditarik.
 
 ## Widget dan notifikasi
 
-Tambahkan widget **Ringkasan FinTrack** dari layar utama Android. Ketuk ringkasan arus kas, anggaran, atau tagihan untuk membuka bagiannya. Di **Pengaturan → Widget & notifikasi**, nominal widget bisa ditampilkan dan masing-masing jenis notifikasi bisa diaktifkan. Nominal widget tersembunyi saat pertama kali digunakan. Android meminta izin saat pengingat tagihan atau peringatan anggaran diaktifkan untuk pertama kali.
+Tambahkan widget **Ringkasan FinTrack** dari layar utama Android. Widget menampilkan grafik batang pemasukan dan pengeluaran enam bulan, progres anggaran, dan tagihan terdekat. Ketuk kartu arus kas, anggaran, atau tagihan untuk membuka bagiannya. Di **Pengaturan → Widget & notifikasi**, nominal widget bisa ditampilkan dan masing-masing jenis notifikasi bisa diaktifkan. Nominal widget tersembunyi saat pertama kali digunakan. Android meminta izin saat pengingat tagihan atau peringatan anggaran diaktifkan untuk pertama kali.
 
 Pengingat muncul pada hari tagihan jatuh tempo mulai pukul 09.00 waktu setempat. Pengiriman bisa tertunda oleh penghemat baterai Android. Peringatan anggaran muncul saat penggunaan pada periode aktif pertama kali mencapai 80% atau 100%. Notifikasi tidak memuat nominal dan disembunyikan pada layar terkunci. Data akun Web digunakan selama sesi Android aktif. Saat sesi ditutup, notifikasi akun dibersihkan dan widget tidak lagi memakai data akun. Pengingat data lokal tetap bisa berjalan tanpa koneksi.
 

@@ -99,6 +99,10 @@ public final class MainActivity extends Activity {
     private int slideDirection;
     private ScrollView renderedScroll;
     private int renderedTab = -1;
+    private boolean investmentHistoryOpen;
+    private InvestmentHistory.Filter investmentHistoryFilter = InvestmentHistory.Filter.ALL;
+    private static final int INVESTMENT_HISTORY_PAGE = 40;
+    private int investmentHistoryLimit = INVESTMENT_HISTORY_PAGE;
     private TextView pageHeadline;
     private FrameLayout navigationScreen, searchOverlay;
     private FrameLayout contentFrame;
@@ -161,6 +165,11 @@ public final class MainActivity extends Activity {
         if (!data.inAccount()) avatarBitmap = Pictures.avatar(data.photo());
         period = state == null ? data.period() : state.getString("period", data.period());
         tab = state == null ? 0 : state.getInt("tab", 0);
+        if (state != null && tab == 3) {
+            investmentHistoryOpen = state.getBoolean("investmentHistoryOpen");
+            investmentHistoryFilter = InvestmentHistory.Filter.values()[state.getInt("investmentHistoryFilter")];
+            investmentHistoryLimit = state.getInt("investmentHistoryLimit", INVESTMENT_HISTORY_PAGE);
+        }
         query = state == null ? "" : state.getString("query", "");
         filter = state == null ? 0 : state.getInt("filter", 0);
         entered = data.inAccount() || state != null && state.getBoolean("enteredLocal");
@@ -200,6 +209,7 @@ public final class MainActivity extends Activity {
 
     private void applyFinanceTarget() {
         if (financeTarget < 0) return;
+        investmentHistoryOpen = false;
         tab = financeTarget;
         period = java.time.YearMonth.now().toString();
         financeTarget = -1;
@@ -231,6 +241,9 @@ public final class MainActivity extends Activity {
         super.onSaveInstanceState(state);
         state.putString("period", period);
         state.putInt("tab", tab);
+        state.putBoolean("investmentHistoryOpen", investmentHistoryOpen);
+        state.putInt("investmentHistoryFilter", investmentHistoryFilter.ordinal());
+        state.putInt("investmentHistoryLimit", investmentHistoryLimit);
         if (data != null && !data.inAccount()) state.putString("query", query);
         state.putInt("filter", filter);
         state.putInt("financeTarget", financeTarget);
@@ -245,6 +258,10 @@ public final class MainActivity extends Activity {
 
     private boolean goBackTab() {
         if (!entered) return false;
+        if (investmentHistoryOpen) {
+            showInvestmentHistory(false);
+            return true;
+        }
         Integer previous = tabHistory.pollLast();
         if (previous == null && tab == 0) return false;
         navigate(previous == null ? 0 : previous, -1, false);
@@ -278,12 +295,15 @@ public final class MainActivity extends Activity {
                         event.getRawY() - touchY, getResources().getDisplayMetrics().density, event.getEventTime() - event.getDownTime());
                     int adjacent = searchOverlay == null ? NavigationGesture.adjacent(tab, direction) : -1;
                     boolean closeDrawer = direction == NavigationGesture.Direction.RIGHT && searchOverlay != null;
-                    if (closeDrawer || adjacent >= 0) {
+                    boolean closeHistory = direction == NavigationGesture.Direction.RIGHT
+                        && investmentHistoryOpen && searchOverlay == null;
+                    if (closeDrawer || closeHistory || adjacent >= 0) {
                         MotionEvent cancel = MotionEvent.obtain(event);
                         cancel.setAction(MotionEvent.ACTION_CANCEL);
                         super.dispatchTouchEvent(cancel);
                         cancel.recycle();
                         if (closeDrawer) closeSearch(true);
+                        else if (closeHistory) showInvestmentHistory(false);
                         else navigate(adjacent, direction == NavigationGesture.Direction.LEFT ? 1 : -1, true);
                         return true;
                     }
@@ -314,6 +334,7 @@ public final class MainActivity extends Activity {
     }
 
     private void showWelcome() {
+        investmentHistoryOpen = false;
         palette();
         motionEnabled = Motion.enabled(this);
         ScrollView scroll = new ScrollView(this);
@@ -600,6 +621,7 @@ public final class MainActivity extends Activity {
     }
 
     private void render() {
+        if (tab != 3) investmentHistoryOpen = false;
         refreshFinanceSurfaces();
         closeSearch(false);
         int rememberedScroll = renderedScroll != null && renderedTab == tab ? renderedScroll.getScrollY() : 0;
@@ -637,7 +659,7 @@ public final class MainActivity extends Activity {
             bar.addView(icon, new LinearLayout.LayoutParams(dp(36), dp(36)));
             gap(bar, 9);
         }
-        String compactTitle = tab == 0 ? "FinTrack" : TABS[tab];
+        String compactTitle = investmentHistoryOpen ? "Riwayat Investasi" : tab == 0 ? "FinTrack" : TABS[tab];
         String expandedTitle = "FinTrack";
         TextView brand = text(expandedTitle, 17, ink, true);
         brand.setTypeface(headingFont);
@@ -646,10 +668,12 @@ public final class MainActivity extends Activity {
         weighted(bar, brand);
         int controls = dp(48);
         boolean roomy = getResources().getConfiguration().screenWidthDp >= 440;
-        View month = iconButton(R.drawable.lucide_calendar_days, moss, surface, true,
-            "Pilih bulan. Periode " + monthLabel(period), this::chooseMonth);
-        bar.addView(month, new LinearLayout.LayoutParams(controls, controls));
-        gap(bar, 5);
+        if (!investmentHistoryOpen) {
+            View month = iconButton(R.drawable.lucide_calendar_days, moss, surface, true,
+                "Pilih bulan. Periode " + monthLabel(period), this::chooseMonth);
+            bar.addView(month, new LinearLayout.LayoutParams(controls, controls));
+            gap(bar, 5);
+        }
         bar.addView(toolsButton(data.dark() ? "sun" : "moon", "Ganti tema", () -> saved(data.setting("dark", !data.dark()))),
             new LinearLayout.LayoutParams(controls, controls));
         gap(bar, 5);
@@ -675,7 +699,10 @@ public final class MainActivity extends Activity {
         switch (tab) {
             case 1: transactions(page); break;
             case 2: budgets(page); break;
-            case 3: investments(page); break;
+            case 3:
+                if (investmentHistoryOpen) investmentHistory(page);
+                else investments(page);
+                break;
             case 4: wallets(page); break;
             case 5: recurring(page); break;
             case 6: reports(page); break;
@@ -715,7 +742,7 @@ public final class MainActivity extends Activity {
             item.setFocusable(true);
             item.setOnClickListener(view -> {
                 if (index < 5) {
-                    if (index != tab) open(index);
+                    if (index != tab || investmentHistoryOpen) open(index);
                     else Motion.dockIcon(dockIcons[index], dp(1), animateGlass);
                 } else showMore(item);
             });
@@ -1077,6 +1104,10 @@ public final class MainActivity extends Activity {
     }
 
     private void open(int target) {
+        if (target == 3 && investmentHistoryOpen) {
+            showInvestmentHistory(false);
+            return;
+        }
         navigate(target, target == tab ? 0 : Integer.signum(target - tab), true);
     }
 
@@ -2195,6 +2226,7 @@ public final class MainActivity extends Activity {
     private void investments(LinearLayout page) {
         heading(page, "Target keuangan", "Investasi",
             "Pantau tabungan rupiah dan emas.");
+        action(page, "Riwayat Investasi", () -> showInvestmentHistory(true));
         LinearLayout create = row();
         weighted(create, button("Buat tabungan emas", true, this::createGoldWallet));
         gap(create, 8);
@@ -2225,13 +2257,11 @@ public final class MainActivity extends Activity {
         totals.addView(text(share, 12, muted, false));
         card(page, totals);
         boolean empty = true;
-        Set<String> goldWalletIds = new LinkedHashSet<>();
         for (JSONObject wallet : data.rows("wallets")) {
             if (!"savings".equals(wallet.optString("type"))) continue;
             empty = false;
             long balance = data.balance(wallet), goal = wallet.optLong("goal");
             if ("gold".equals(wallet.optString("investmentAsset"))) {
-                goldWalletIds.add(wallet.optString("id"));
                 LinearLayout gold = panel();
                 double holding = data.goldGrams(wallet);
                 LinearLayout cardHeader = row();
@@ -2301,36 +2331,86 @@ public final class MainActivity extends Activity {
             card(page, card);
         }
         if (empty) empty(page, "Belum ada simpanan.");
-        if (!goldWalletIds.isEmpty()) {
-            LinearLayout history = panel();
-            history.addView(text("Riwayat emas", 18, ink, true));
-            space(history, 5);
-            history.addView(text(monthLabel(period), 12, muted, false));
-            List<JSONObject> movements = new ArrayList<>();
-            for (JSONObject entry : data.entries(period)) {
-                boolean explicit = entry.has("goldMovement") && goldWalletIds.contains(entry.optString("walletId"));
-                boolean legacy = "transfer".equals(entry.optString("type")) && entry.optDouble("investmentGrams", 0) > 0
-                    && (goldWalletIds.contains(entry.optString("walletId")) || goldWalletIds.contains(entry.optString("targetWalletId")));
-                if (explicit || legacy) movements.add(entry);
+    }
+
+    private void showInvestmentHistory(boolean open) {
+        investmentHistoryOpen = open;
+        if (open) {
+            investmentHistoryFilter = InvestmentHistory.Filter.ALL;
+            investmentHistoryLimit = INVESTMENT_HISTORY_PAGE;
+        }
+        renderedScroll = null;
+        enterPage = true;
+        render();
+    }
+
+    private void investmentHistory(LinearLayout page) {
+        page.addView(secondaryAction("Kembali ke Investasi", false, () -> showInvestmentHistory(false)));
+        space(page, 8);
+        heading(page, "Simpanan rupiah dan emas", "Riwayat Investasi",
+            "Setoran dan penarikan dari seluruh periode.");
+        LinearLayout filters = row();
+        String[] labels = {"Semua", "Setoran", "Penarikan"};
+        for (InvestmentHistory.Filter option : InvestmentHistory.Filter.values()) {
+            if (option != InvestmentHistory.Filter.ALL) gap(filters, 6);
+            boolean selected = option == investmentHistoryFilter;
+            TextView control = button(labels[option.ordinal()], selected, () -> {
+                if (investmentHistoryFilter == option) return;
+                investmentHistoryFilter = option;
+                investmentHistoryLimit = INVESTMENT_HISTORY_PAGE;
+                render();
+            });
+            control.setSelected(selected);
+            control.setTextSize(12);
+            control.setPadding(dp(4), dp(8), dp(4), dp(8));
+            weighted(filters, control);
+        }
+        page.addView(filters);
+        space(page, 12);
+
+        List<InvestmentHistory.Movement> visible = new ArrayList<>();
+        for (InvestmentHistory.Movement movement : InvestmentHistory.collect(data.rows("wallets"), data.transactionHistory())) {
+            if (movement.matches(investmentHistoryFilter)) visible.add(movement);
+        }
+        LinearLayout history = panel();
+        history.addView(text(visible.size() + " catatan · Terbaru dulu", 12, muted, false));
+        if (visible.isEmpty()) empty(history, "Belum ada catatan untuk filter ini.");
+        appendInvestmentHistory(history, visible, 0, Math.min(visible.size(), investmentHistoryLimit));
+        card(page, history);
+    }
+
+    private void appendInvestmentHistory(LinearLayout history, List<InvestmentHistory.Movement> movements, int start, int end) {
+        for (int index = start; index < end; index++) {
+            InvestmentHistory.Movement movement = movements.get(index);
+            JSONObject entry = movement.entry;
+            boolean deposit = movement.deposit;
+            String name = movement.wallet.optString("name");
+            if (!movement.relatedWalletId.isEmpty()) {
+                String other = data.walletName(movement.relatedWalletId);
+                name = deposit ? other + " → " + name : name + " → " + other;
             }
-            if (movements.isEmpty()) empty(history, "Belum ada setoran atau penarikan emas pada periode ini.");
-            for (int index = 0; index < Math.min(20, movements.size()); index++) {
-                JSONObject entry = movements.get(index);
-                boolean deposit = entry.has("goldMovement") ? "deposit".equals(entry.optString("goldMovement"))
-                    : goldWalletIds.contains(entry.optString("targetWalletId"));
-                String wallet = entry.has("goldMovement") || !deposit ? entry.optString("walletId") : entry.optString("targetWalletId");
-                String source = entry.optString("goldSourceWalletId");
-                String detail = data.walletName(wallet) + " · " + longDate(entry.optString("date"));
-                if (!source.isEmpty()) detail += " · " + data.walletName(source);
-                String destination = GoldHistory.destination(entry);
-                if (!destination.isEmpty()) detail += " → " + data.walletName(destination);
-                divider(history);
-                lineItem(history, entry.optString("title"), detail, (deposit ? "+" : "−") + grams(entry.optDouble("investmentGrams", 0)),
-                    deposit ? moss : negative);
-                goldEditAction(history, entry);
-            }
-            if (movements.size() > 20) history.addView(button("Lihat semua transaksi", false, () -> open(1)));
-            card(page, history);
+            double weight = entry.optDouble("investmentGrams", 0);
+            String amount = weight > 0 ? grams(weight) : rupiah(entry.optLong("amount"));
+            String detail = (deposit ? "Setoran" : "Penarikan") + " · " + longDate(entry.optString("date")) + "\n" + name;
+            divider(history);
+            FrameLayout icon = new FrameLayout(this);
+            int accent = deposit ? moss : negative;
+            icon.setLayoutParams(new LinearLayout.LayoutParams(dp(30), dp(30)));
+            icon.setBackground(shape(pale, 8, false));
+            icon.addView(glyphIcon(deposit ? "down" : "up", accent),
+                new FrameLayout.LayoutParams(dp(17), dp(17), Gravity.CENTER));
+            lineItem(history, icon,
+                entry.optString("title"), detail, (deposit ? "+" : "−") + amount, deposit ? moss : negative, ink);
+            if (weight > 0) goldEditAction(history, entry);
+        }
+        if (end < movements.size()) {
+            TextView next = button("Tampilkan lebih banyak", false, () -> {});
+            next.setOnClickListener(view -> {
+                history.removeView(next);
+                investmentHistoryLimit = end + INVESTMENT_HISTORY_PAGE;
+                appendInvestmentHistory(history, movements, end, Math.min(movements.size(), investmentHistoryLimit));
+            });
+            history.addView(next);
         }
     }
 

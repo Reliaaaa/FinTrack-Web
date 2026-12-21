@@ -4,10 +4,31 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import org.json.JSONObject;
 
 final class FinanceOverview {
     private FinanceOverview() {}
+
+    static long[][] widgetCashFlow(List<JSONObject> entries, YearMonth current) {
+        long[][] months = new long[6][2];
+        Map<String, Integer> slots = new HashMap<>();
+        for (int i = 0; i < months.length; i++) {
+            slots.put(current.minusMonths(months.length - i - 1).toString(), i);
+        }
+        for (JSONObject entry : entries) {
+            String date = entry.optString("date");
+            if (date.length() < 7) continue;
+            Integer slot = slots.get(date.substring(0, 7));
+            if (slot == null) continue;
+            String type = entry.optString("type");
+            if ("income".equals(type)) months[slot][0] += entry.optLong("amount");
+            if ("expense".equals(type)) months[slot][1] += entry.optLong("amount");
+        }
+        return months;
+    }
 
     static int reached(long spent, long limit) {
         if (limit <= 0) return 0;

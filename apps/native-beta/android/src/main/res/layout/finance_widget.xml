@@ -1,36 +1,70 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background" android:layout_width="match_parent"
-    android:layout_height="match_parent" android:orientation="vertical" android:padding="12dp"
+    android:layout_height="match_parent" android:orientation="vertical" android:padding="6dp"
     android:background="@drawable/finance_widget_background">
-    <TextView android:id="@+id/widget_header" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:text="Ringkasan Keuangan" android:textColor="#D6F7E8" android:textSize="14sp" android:textStyle="bold" />
-    <LinearLayout android:id="@+id/widget_flow" android:orientation="vertical"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginTop="6dp" android:minHeight="46dp" android:gravity="center_vertical"
-        android:background="@drawable/finance_widget_tile" android:padding="8dp">
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="Arus kas bulan ini" android:textColor="#164439" android:textStyle="bold" android:textSize="12sp" />
-        <TextView android:id="@+id/widget_flow_value" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end"
-            android:textColor="#164439" android:textSize="15sp" />
+    <LinearLayout android:id="@+id/widget_flow" android:orientation="horizontal"
+        android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="6"
+        android:gravity="center_vertical" android:paddingHorizontal="9dp" android:paddingVertical="4dp"
+        android:background="@drawable/finance_widget_flow">
+        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="11" android:orientation="vertical" android:gravity="center_vertical"
+            android:paddingEnd="5dp">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="Arus kas bulan ini" android:textColor="#174D38" android:textStyle="bold"
+                android:textSize="11sp" android:includeFontPadding="false" />
+            <TextView android:id="@+id/widget_flow_value" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="3dp" android:includeFontPadding="false"
+                android:maxLines="2" android:ellipsize="end" android:textColor="#071D16"
+                android:textSize="16sp" android:textStyle="bold" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="10" android:orientation="vertical" android:gravity="center">
+            <ImageView android:id="@+id/widget_flow_chart" android:layout_width="match_parent"
+                android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitXY"
+                android:src="@drawable/finance_widget_chart_preview"
+                android:contentDescription="Grafik arus kas enam bulan. Hijau tua untuk pemasukan, hijau muda untuk pengeluaran." />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="horizontal" android:gravity="center"
+                android:importantForAccessibility="noHideDescendants">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="● Masuk" android:textColor="#174D38" android:textSize="9sp"
+                    android:includeFontPadding="false" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp" android:text="● Keluar"
+                    android:textColor="#426532" android:textSize="9sp" android:includeFontPadding="false" />
+            </LinearLayout>
+        </LinearLayout>
     </LinearLayout>
-    <LinearLayout android:id="@+id/widget_budget" android:orientation="vertical"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:minHeight="48dp" android:gravity="center_vertical">
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="Sisa anggaran bulan ini" android:textStyle="bold" android:textColor="#D6F7E8" android:textSize="13sp" />
-        <TextView android:id="@+id/widget_budget_value" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:maxLines="2" android:ellipsize="end"
-            android:textColor="#D6F7E8" android:textSize="14sp" />
-    </LinearLayout>
-    <LinearLayout android:id="@+id/widget_bill" android:orientation="vertical"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:minHeight="48dp" android:gravity="center_vertical">
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="Tagihan terdekat" android:textStyle="bold" android:textColor="#D6F7E8" android:textSize="13sp" />
-        <TextView android:id="@+id/widget_bill_value" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:maxLines="2" android:ellipsize="end"
-            android:textColor="#D6F7E8" android:textSize="14sp" />
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="5" android:layout_marginTop="5dp" android:orientation="horizontal">
+        <LinearLayout android:id="@+id/widget_budget" android:orientation="vertical"
+            android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_marginEnd="5dp" android:gravity="center_vertical"
+            android:paddingHorizontal="8dp" android:paddingVertical="4dp"
+            android:background="@drawable/finance_widget_tile">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="Sisa anggaran" android:textStyle="bold" android:textColor="#17382D"
+                android:textSize="11sp" android:includeFontPadding="false" />
+            <TextView android:id="@+id/widget_budget_value" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="2dp" android:maxLines="1" android:ellipsize="end"
+                android:textColor="#071D16" android:textSize="13sp" android:textStyle="bold" android:includeFontPadding="false" />
+            <ProgressBar android:id="@+id/widget_budget_progress" style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent" android:layout_height="4dp" android:layout_marginTop="4dp"
+                android:max="100" android:progressDrawable="@drawable/finance_widget_progress"
+                android:importantForAccessibility="no" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/widget_bill" android:orientation="vertical"
+            android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:gravity="center_vertical" android:paddingHorizontal="8dp" android:paddingVertical="4dp"
+            android:background="@drawable/finance_widget_bill">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="Tagihan terdekat" android:textStyle="bold" android:textColor="#D6F7E8"
+                android:textSize="11sp" android:includeFontPadding="false" />
+            <TextView android:id="@+id/widget_bill_value" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="2dp" android:maxLines="2" android:ellipsize="end"
+                android:textColor="#FFFFFF" android:textSize="13sp" android:textStyle="bold" android:includeFontPadding="false" />
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

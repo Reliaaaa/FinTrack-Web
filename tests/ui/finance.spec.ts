@@ -542,7 +542,9 @@ test('simpanan dapat diisi dari bank dan ditarik ke e-wallet tanpa menghitungnya
   await dialog.getByRole('button', { name: 'Tarik dana' }).click();
   await page.reload();
   await expect(savings).toContainText(/Rp\s*350\.000/);
-  await expect(page.getByText(/Dana darurat → GoPay/)).toBeVisible();
+  await page.getByRole('button', { name: 'Riwayat Investasi' }).click();
+  const investmentHistory = page.getByRole('region', { name: 'Riwayat Investasi' });
+  await expect(investmentHistory.getByText('Dana darurat → GoPay')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
   await bottom.getByRole('button', { name: 'Transaksi', exact: true }).click();

@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useMemo, useState, type FormEvent } from 'react';
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, PiggyBank, Plus, Wallet as WalletIcon } from 'lucide-react';
 import { goldDestinationWalletId, goldHoldingGrams, goldWithdrawalNote, newestTransactions, remainingGoldSources, goalPercent, isDigitalWallet, isFundingWallet, investmentMovement, investmentShare, walletBalance, walletMarketValue, type Entry, type FinanceData, type InvestmentMovement, type Wallet } from '@/lib/finance';
 import { dateLabel, formatGramInput, goldGrams, normalizeGramInput, parseGramInput, rupiah } from '@/lib/format';
@@ -31,13 +31,11 @@ type SavingsCardsProps = {
   onRemove: (wallet: Wallet) => void;
   onTransfer: (movement: InvestmentMovement) => void;
   onAddWallet: () => void;
-  onViewTransactions: () => void;
-  onEditEntry: (entry: Entry) => void;
   goldQuote: GoldQuote | null;
   goldQuoteError: string;
 };
 
-export function SavingsCards({ data, onCreate, onRename, onRemove, onTransfer, onAddWallet, onViewTransactions, onEditEntry, goldQuote, goldQuoteError }: SavingsCardsProps) {
+export function SavingsCards({ data, onCreate, onRename, onRemove, onTransfer, onAddWallet, goldQuote, goldQuoteError }: SavingsCardsProps) {
   const savings = data.wallets.filter(wallet => wallet.type === 'investment').map(wallet => ({
     wallet,
     balance: walletBalance(data, wallet.id),
@@ -53,12 +51,7 @@ export function SavingsCards({ data, onCreate, onRename, onRemove, onTransfer, o
   const hasMoneySavings = savings.some(({ wallet }) => wallet.investmentAsset !== 'gold');
   const fundingWallets = data.wallets.filter(wallet => isDigitalWallet(wallet) && !wallet.archived);
   const canDeposit = fundingWallets.some(wallet => walletBalance(data, wallet.id) > 0);
-  const history = newestTransactions(data.entries).flatMap(entry => {
-    const movement = investmentMovement(data.wallets, entry);
-    return movement ? [{ entry, movement }] : [];
-  });
-  const usedSavings = new Set(history.map(({ movement }) => movement.investmentId));
-  const recent = history.slice(0, 5);
+  const usedSavings = new Set(data.entries.flatMap(entry => [entry.walletId, entry.targetWalletId]));
   const names = new Map(data.wallets.map(wallet => [wallet.id, wallet.name]));
 
   return <>
@@ -133,36 +126,87 @@ export function SavingsCards({ data, onCreate, onRename, onRemove, onTransfer, o
           </article>;
         })}
       </div>
-      <section className="card padded-card savings-history" aria-labelledby="savings-history-title">
-        <div className="section-heading">
-          <div><h2 id="savings-history-title">Riwayat simpanan</h2></div>
-          {history.length > 0 && <MotionButton className="text-link" onClick={onViewTransactions}>Semua transaksi <ArrowRight size={15} /></MotionButton>}
-        </div>
-        {recent.length ? <ul className="savings-activity">
-          {recent.map(({ entry, movement }) => {
-            const deposit = movement.direction === 'deposit';
-            const Icon = deposit ? ArrowDownLeft : ArrowUpRight;
-            const destinationId = goldDestinationWalletId(entry);
-            const gold = savings.some(({ wallet }) => wallet.id === movement.investmentId && wallet.investmentAsset === 'gold');
-            const route = entry.goldMovement
-              ? deposit
-                ? `${names.get(entry.goldSourceWalletId ?? '') ?? 'Tanpa sumber'} → ${names.get(entry.walletId)}`
-                : [names.get(entry.walletId), destinationId ? names.get(destinationId) ?? 'Dompet dihapus' : ''].filter(Boolean).join(' → ')
-              : `${names.get(entry.walletId)} → ${names.get(entry.targetWalletId ?? '')}`;
-            return <li key={entry.id}>
-              <span className="savings-icon"><Icon size={18} aria-hidden="true" /></span>
-              <div className="savings-activity-details">
-                <strong>{entry.title}</strong>
-                <small>{route} · {dateLabel(entry.date)}</small>
-                {gold && <MotionButton className="text-link" onClick={() => onEditEntry(entry)} aria-label={`Ubah ${entry.title}`}>Ubah</MotionButton>}
-              </div>
-              <strong className={deposit ? 'green-text' : undefined}>{deposit ? '+' : '−'}<NumberMotion>{entry.investmentGrams !== undefined ? goldGrams(entry.investmentGrams) : rupiah(entry.amount)}</NumberMotion></strong>
-            </li>;
-          })}
-        </ul> : <p className="small-note">Setoran dan penarikan akan muncul di sini.</p>}
-      </section>
     </>}
   </>;
+}
+
+const historyFilters = [
+  { id: 'all', label: 'Semua' },
+  { id: 'deposit', label: 'Setoran' },
+  { id: 'withdrawal', label: 'Penarikan' },
+] as const;
+const historyPageSize = 40;
+
+export function InvestmentHistory({ data, onEditEntry, onViewTransactions }: {
+  data: FinanceData;
+  onEditEntry: (entry: Entry) => void;
+  onViewTransactions: () => void;
+}) {
+  const [filter, setFilter] = useState<(typeof historyFilters)[number]['id']>('all');
+  const [limit, setLimit] = useState(historyPageSize);
+  const { history, wallets } = useMemo(() => {
+    const wallets = new Map(data.wallets.map(wallet => [wallet.id, wallet]));
+    const history = newestTransactions(data.entries).flatMap(entry => {
+      const source = wallets.get(entry.walletId);
+      const target = wallets.get(entry.targetWalletId ?? '');
+      const movements: { entry: Entry; wallet: Wallet; direction: InvestmentMovement['direction']; relatedId?: string }[] = [];
+      if (entry.goldMovement) {
+        if (source?.type === 'investment') movements.push({
+          entry, wallet: source, direction: entry.goldMovement,
+          relatedId: entry.goldMovement === 'deposit' ? entry.goldSourceWalletId : goldDestinationWalletId(entry),
+        });
+      } else {
+        if (source?.type === 'investment' && (entry.type === 'transfer' || entry.type === 'expense')) {
+          movements.push({ entry, wallet: source, direction: 'withdrawal', relatedId: entry.targetWalletId });
+        }
+        if (target?.type === 'investment' && entry.type === 'transfer') {
+          movements.push({ entry, wallet: target, direction: 'deposit', relatedId: entry.walletId });
+        }
+        if (source?.type === 'investment' && entry.type === 'income') {
+          movements.push({ entry, wallet: source, direction: 'deposit' });
+        }
+      }
+      return movements;
+    });
+    return { history, wallets };
+  }, [data.entries, data.wallets]);
+  const visible = filter === 'all' ? history : history.filter(movement => movement.direction === filter);
+
+  return <section className="card padded-card savings-history" aria-label="Riwayat Investasi">
+    <div className="section-heading">
+      <div>
+        <div className="segmented" role="group" aria-label="Jenis riwayat investasi">
+          {historyFilters.map(option => <MotionButton key={option.id} className={filter === option.id ? 'selected' : undefined}
+            aria-pressed={filter === option.id} onClick={() => { setFilter(option.id); setLimit(historyPageSize); }}>
+            {option.label}
+          </MotionButton>)}
+        </div>
+        <p className="small-note" aria-live="polite">{visible.length} catatan · Terbaru dulu</p>
+      </div>
+      {history.length > 0 && <MotionButton className="text-link" onClick={onViewTransactions}>Semua transaksi <ArrowRight size={15} /></MotionButton>}
+    </div>
+    {visible.length ? <ul className="savings-activity">
+      {visible.slice(0, limit).map(({ entry, wallet, direction, relatedId }) => {
+        const deposit = direction === 'deposit';
+        const Icon = deposit ? ArrowDownLeft : ArrowUpRight;
+        const related = relatedId ? wallets.get(relatedId)?.name ?? 'Dompet dihapus' : '';
+        const route = !related ? wallet.name : deposit ? `${related} → ${wallet.name}` : `${wallet.name} → ${related}`;
+        const gold = wallet.investmentAsset === 'gold' && entry.investmentGrams !== undefined;
+        const editable = gold && investmentMovement(data.wallets, entry)?.investmentId === wallet.id;
+        return <li key={entry.id + direction}>
+          <span className="savings-icon"><Icon size={18} aria-hidden="true" /></span>
+          <div className="savings-activity-details">
+            <strong>{entry.title}</strong>
+            <small>{deposit ? 'Setoran' : 'Penarikan'} · {dateLabel(entry.date)}</small>
+            <small>{route}</small>
+            {editable && <MotionButton className="text-link" onClick={() => onEditEntry(entry)} aria-label={`Ubah ${entry.title}`}>Ubah</MotionButton>}
+          </div>
+          <strong className={deposit ? 'green-text' : 'investment-history-withdrawal'}>{deposit ? '+' : '−'}<NumberMotion>{gold ? goldGrams(entry.investmentGrams ?? 0) : rupiah(entry.amount)}</NumberMotion></strong>
+        </li>;
+      })}
+    </ul> : <p className="small-note">{filter === 'all' ? 'Setoran dan penarikan akan muncul di sini.' : 'Belum ada catatan untuk filter ini.'}</p>}
+    {visible.length > limit && <MotionButton className="button button-outline investment-history-more" onClick={() => setLimit(value => value + historyPageSize)}>Tampilkan lebih banyak</MotionButton>}
+  </section>;
 }
 
 type InvestmentTransferDialogProps = {

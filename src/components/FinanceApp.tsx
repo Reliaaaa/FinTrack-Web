@@ -19,7 +19,7 @@ import { FloatingDock, type DockItem } from './FloatingDock';
 import { EditorModal } from './EditorModal';
 import { WalletColorPicker } from './WalletColorPicker';
 import { LogoutDialog } from './LogoutDialog';
-import { GoalBar, InvestmentTransferDialog, SavingsCards } from './Investments';
+import { GoalBar, InvestmentHistory, InvestmentTransferDialog, SavingsCards } from './Investments';
 import { BackupPanel } from './BackupPanel';
 import { AccountSettings } from './AccountSettings';
 import { CategorySettings, SettingSwitch } from './SettingsControls';
@@ -90,6 +90,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
   const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
   const savingRef = useRef(false);
   const [tab, setTabState] = useState<Tab>('dashboard');
+  const [investmentHistoryOpen, setInvestmentHistoryOpen] = useState(false);
   const sectionView = useRef<HTMLDivElement>(null);
   const [minimalNumberMotion, setMinimalNumberMotion] = useState(false);
 
@@ -240,9 +241,13 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
   }, [hideAccount]);
 
   useEffect(() => {
-    const savedTab = location.pathname.slice(1) as Tab;
-    if (nav.some(n => n.id === savedTab)) setTabState(savedTab);
-    const onPop = () => { tabTrail.current = []; const path = location.pathname.slice(1) as Tab; setTabState(nav.some(n => n.id === path) ? path : 'dashboard'); };
+    const readRoute = () => {
+      const path = location.pathname.slice(1) as Tab;
+      setTabState(nav.some(item => item.id === path) ? path : 'dashboard');
+      setInvestmentHistoryOpen(path === 'investments' && new URLSearchParams(location.search).get('view') === 'history');
+    };
+    readRoute();
+    const onPop = () => { tabTrail.current = []; readRoute(); };
     window.addEventListener('popstate', onPop);
     try {
       setDark(localStorage.getItem(themeKey) === 'dark');
@@ -309,8 +314,22 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
       setMinimalNumberMotion(minimal);
     } catch { showToast('Preferensi animasi belum dapat disimpan. Pengaturan sebelumnya tetap berlaku.'); }
   };
+  const setInvestmentView = (open: boolean) => {
+    const url = new URL(location.href);
+    if (open) url.searchParams.set('view', 'history');
+    else url.searchParams.delete('view');
+    history.pushState(null, '', url);
+    setInvestmentHistoryOpen(open);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    requestAnimationFrame(() => sectionView.current?.querySelector('h1')?.focus({ preventScroll: true }));
+  };
   const setTab = (next: Tab, replacing = false) => {
+    if (next === 'investments' && tab === next && investmentHistoryOpen) {
+      setInvestmentView(false);
+      return;
+    }
     if (next !== tab) {
+      setInvestmentHistoryOpen(false);
       if (!replacing) tabTrail.current.push(tab);
       setTabState(next);
       const path = next === 'dashboard' ? '/' : `/${next}`;
@@ -542,12 +561,20 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
           <a href="/login"><RollingLabel>Masuk / Daftar</RollingLabel> <ArrowRight size={14} /></a>
         </div>}
         {serverMode && conflict && <div className="demo-banner" role="alert"><ShieldCheck size={17} /><span><strong>Konflik data.</strong> Perubahan lokal Anda tersimpan sebagai draf di browser. Unduh salinannya sebelum memakai data server terbaru.</span><MotionButton onClick={saveConflictDraft}>Unduh draf <Download size={14} /></MotionButton><MotionButton onClick={loadLatest}>Muat data terbaru <ArrowRight size={14} /></MotionButton></div>}
-        <div className="section-view" ref={sectionView} key={tab}>
+        <div className="section-view" ref={sectionView} key={investmentHistoryOpen ? 'investment-history' : tab}>
           {tab === 'dashboard' && <Dashboard data={data} current={current} categories={categories} trend={trend} period={period} open={openEditor} go={setTab} goldPricePerGramIdr={goldQuote?.pricePerGramIdr} />}
           {tab === 'transactions' && <Transactions searchRef={transactionSearch} data={data} entries={data.entries} open={openEditor} remove={deleteEntry} />}
           {tab === 'wallets' && <Wallets data={data} open={openEditor} remove={deleteWallet} commit={commit} />}
-          {tab === 'investments' && <>
-            <PageHeading title="Investasi" eyebrow="SIMPANAN" description="Sisihkan dana dari dompet untuk tabungan atau tujuan keuangan Anda." action={<MotionButton className="button button-dark" onClick={() => openEditor({ kind: 'wallet', investment: true })}><Plus size={18} /> Buat simpanan</MotionButton>} />
+          {tab === 'investments' && (investmentHistoryOpen ? <>
+            <PageHeading title="Riwayat Investasi" eyebrow="SIMPANAN" description="Setoran dan penarikan dari seluruh periode."
+              action={<MotionButton className="button button-outline" onClick={() => setInvestmentView(false)}>Kembali ke Investasi</MotionButton>} />
+            <InvestmentHistory data={data} onEditEntry={item => openEditor({ kind: 'transaction', item })}
+              onViewTransactions={() => setTab('transactions')} />
+          </> : <>
+            <PageHeading title="Investasi" eyebrow="SIMPANAN" description="Sisihkan dana dari dompet untuk tabungan atau tujuan keuangan Anda." action={<>
+              <MotionButton className="button button-outline" onClick={() => setInvestmentView(true)}>Riwayat Investasi</MotionButton>
+              <MotionButton className="button button-dark" onClick={() => openEditor({ kind: 'wallet', investment: true })}><Plus size={18} /> Buat simpanan</MotionButton>
+            </>} />
             <SavingsCards
               data={data}
               onCreate={() => openEditor({ kind: 'wallet', investment: true })}
@@ -555,12 +582,10 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
               onRemove={deleteWallet}
               onTransfer={movement => openEditor({ kind: 'investment-transfer', ...movement })}
               onAddWallet={() => openEditor({ kind: 'wallet' })}
-              onViewTransactions={() => setTab('transactions')}
-              onEditEntry={item => openEditor({ kind: 'transaction', item })}
               goldQuote={goldQuote}
               goldQuoteError={goldQuoteError}
             />
-          </>}
+          </>)}
           {tab === 'budgets' && <Budgets data={data} period={period} open={openEditor} commit={commit} />}
           {tab === 'recurring' && <RecurringPage data={data} open={openEditor} commit={commit} serverMode={serverMode} />}
           {tab === 'reports' && <Reports data={data} period={period} range={reportRange} entries={reportEntries} onRangeChange={setReportRange} onExportError={() => showToast('Gagal menyiapkan file Excel. Coba lagi.')} />}
@@ -595,7 +620,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
   </>;
 }
 
-function PageHeading({ eyebrow, title, description, action }: { eyebrow: string; title: string; description?: string; action?: React.ReactNode }) { return <div className="page-heading"><div><span className="eyebrow">{eyebrow}</span><h1>{title}</h1>{description && <p>{description}</p>}</div>{action && <div className="heading-actions">{action}</div>}</div>; }
+function PageHeading({ eyebrow, title, description, action }: { eyebrow: string; title: string; description?: string; action?: React.ReactNode }) { return <div className="page-heading"><div><span className="eyebrow">{eyebrow}</span><h1 tabIndex={-1}>{title}</h1>{description && <p>{description}</p>}</div>{action && <div className="heading-actions">{action}</div>}</div>; }
 function SectionHeading({ title, subtitle, action }: { title: string; subtitle?: string; action?: React.ReactNode }) { return <div className="section-heading"><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>{action}</div>; }
 function Empty({ title, detail, action }: { title: string; detail: string; action?: React.ReactNode }) { return <div className="empty-state"><span className="empty-icon"><FileText size={24} /></span><h3>{title}</h3><p>{detail}</p>{action}</div>; }
 function BudgetBar({ spent, limit }: { spent: number; limit: number }) {

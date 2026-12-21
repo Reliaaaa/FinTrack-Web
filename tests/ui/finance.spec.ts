@@ -542,7 +542,9 @@ test('simpanan dapat diisi dari bank dan ditarik ke e-wallet tanpa menghitungnya
   await dialog.getByRole('button', { name: 'Tarik dana' }).click();
   await page.reload();
   await expect(savings).toContainText(/Rp\s*350\.000/);
-  await expect(page.getByText(/Dana darurat → GoPay/)).toBeVisible();
+  await page.getByRole('button', { name: 'Riwayat Investasi' }).click();
+  const investmentHistory = page.getByRole('region', { name: 'Riwayat Investasi' });
+  await expect(investmentHistory.getByText('Dana darurat → GoPay')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
   await bottom.getByRole('button', { name: 'Transaksi', exact: true }).click();
@@ -569,8 +571,10 @@ test('setoran emas dalam gram tercatat bersama sumber tanpa mengubah saldo', asy
 
   const savings = page.getByRole('article', { name: 'Emas saya' });
   const dialog = page.getByRole('dialog');
-  const history = page.getByRole('region', { name: 'Riwayat simpanan' });
+  const history = page.getByRole('region', { name: 'Riwayat Investasi' });
+  await page.getByRole('button', { name: 'Riwayat Investasi' }).click();
   await expect(history).toContainText('Setoran dan penarikan akan muncul di sini.');
+  await page.getByRole('button', { name: 'Kembali ke Investasi' }).click();
   for (const [source, weight] of [['bca', '1,5'], ['cash', '0.5']]) {
     await savings.getByRole('button', { name: 'Setor', exact: true }).click();
     await expect(dialog.getByLabel('Nominal rupiah')).toHaveCount(0);
@@ -588,11 +592,14 @@ test('setoran emas dalam gram tercatat bersama sumber tanpa mengubah saldo', asy
   await expect(savings).toContainText(/Estimasi nilai Rp\s*3\.000\.000/);
   await expect(savings.locator('dl div').filter({ hasText: 'BCA' })).toContainText('75%');
   await expect(savings.locator('dl div').filter({ hasText: 'Tunai' })).toContainText('25%');
+
+  await page.getByRole('button', { name: 'Riwayat Investasi' }).click();
   await expect(history.getByText(/Tunai → Emas saya/)).toBeVisible();
 
   await history.getByRole('listitem').filter({ hasText: 'Tunai → Emas saya' }).getByRole('button', { name: 'Ubah Setoran emas' }).click();
   await dialog.getByLabel('Berat emas (gram)').fill('0,75');
   await dialog.getByRole('button', { name: 'Simpan perubahan' }).click();
+  await page.getByRole('button', { name: 'Kembali ke Investasi' }).click();
   await expect(savings).toContainText('2,25 gram');
 
   await savings.getByRole('button', { name: 'Tarik', exact: true }).click();
@@ -602,7 +609,10 @@ test('setoran emas dalam gram tercatat bersama sumber tanpa mengubah saldo', asy
   await expect(savings).toContainText('0,75 gram');
   await expect(savings.locator('dl')).not.toContainText('BCA');
   await expect(savings.locator('dl')).toContainText('100%');
+  await page.getByRole('button', { name: 'Riwayat Investasi' }).click();
+  await history.getByRole('group', { name: 'Jenis riwayat investasi' }).getByRole('button', { name: 'Penarikan', exact: true }).click();
   await expect(history).toContainText('Emas saya → Bank BCA Utama');
+  await expect(history.getByRole('listitem')).toHaveCount(1);
 
   await history.getByRole('button', { name: 'Semua transaksi' }).click();
   await page.getByRole('button', { name: 'Semua dompet' }).click();
@@ -616,6 +626,47 @@ test('setoran emas dalam gram tercatat bersama sumber tanpa mengubah saldo', asy
   await deposit.getByRole('button', { name: 'Ubah Setoran emas' }).click();
   await expect(dialog.getByLabel('Berat emas (gram)')).toHaveValue('1,5');
   await expect(dialog.getByLabel('Sumber setoran (opsional)')).toHaveValue('bca');
+});
+
+test('riwayat investasi tersendiri memuat transaksi lintas periode dan bisa dibuka ulang', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.addInitScript(() => {
+    const common = { type: 'transfer', amount: 500, category: 'Investasi' };
+    localStorage.setItem('fintrack-demo-v1', JSON.stringify({
+      name: 'QA', budgets: [], recurring: [],
+      wallets: [
+        { id: 'cash', name: 'Tunai QA', type: 'cash', openingBalance: 50_000, color: '#235347' },
+        { id: 'saved', name: 'Simpanan QA', type: 'investment', openingBalance: 0, color: '#235347' },
+      ],
+      entries: [
+        ...Array.from({ length: 41 }, (_, index) => ({
+          ...common, id: String(index), title: `Setoran QA ${index}`, walletId: 'cash', targetWalletId: 'saved', date: '2025-12-15',
+        })),
+        { ...common, id: 'old', title: 'Setoran tertua', walletId: 'cash', targetWalletId: 'saved', date: '2025-01-01' },
+        { ...common, id: 'out', title: 'Penarikan QA', walletId: 'saved', targetWalletId: 'cash', date: '2026-01-15' },
+      ],
+    }));
+  });
+  await page.goto('/investments?mode=lokal');
+  await page.getByRole('button', { name: 'Riwayat Investasi' }).click();
+  await expect(page).toHaveURL(/view=history/);
+  const history = page.getByRole('region', { name: 'Riwayat Investasi' });
+  await expect(history.getByRole('listitem')).toHaveCount(40);
+  await expect(history.getByRole('listitem').first()).toContainText('Penarikan QA');
+  await history.getByRole('button', { name: 'Tampilkan lebih banyak' }).click();
+  await expect(history.getByRole('listitem')).toHaveCount(43);
+  await expect(history.getByRole('listitem').last()).toContainText('Setoran tertua');
+  await history.getByRole('group', { name: 'Jenis riwayat investasi' }).getByRole('button', { name: 'Penarikan', exact: true }).click();
+  await expect(history.getByRole('group', { name: 'Jenis riwayat investasi' }).getByRole('button', { name: 'Penarikan', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(history.getByRole('listitem')).toHaveCount(1);
+  await history.getByRole('group', { name: 'Jenis riwayat investasi' }).getByRole('button', { name: 'Setoran', exact: true }).click();
+  await expect(history.getByRole('listitem').first()).toContainText('Setoran QA');
+  await expect(history.getByText('Penarikan QA')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Riwayat Investasi' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Investasi', exact: true })).toBeVisible();
 });
 
 test('rentang anggaran 30 hari bisa diubah menjadi anggaran bulanan berulang', async ({ page }) => {

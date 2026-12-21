@@ -608,7 +608,7 @@ test('setoran emas dalam gram tercatat bersama sumber tanpa mengubah saldo', asy
   await expect(savings.locator('dl')).not.toContainText('BCA');
   await expect(savings.locator('dl')).toContainText('100%');
   await page.getByRole('button', { name: 'Riwayat Investasi' }).click();
-  await history.getByRole('button', { name: 'Penarikan' }).click();
+  await history.getByRole('group', { name: 'Jenis riwayat investasi' }).getByRole('button', { name: 'Penarikan', exact: true }).click();
   await expect(history).toContainText('Emas saya → Bank BCA Utama');
   await expect(history.getByRole('listitem')).toHaveCount(1);
 
@@ -654,10 +654,10 @@ test('riwayat investasi tersendiri memuat transaksi lintas periode dan bisa dibu
   await history.getByRole('button', { name: 'Tampilkan lebih banyak' }).click();
   await expect(history.getByRole('listitem')).toHaveCount(43);
   await expect(history.getByRole('listitem').last()).toContainText('Setoran tertua');
-  await history.getByRole('button', { name: 'Penarikan' }).click();
-  await expect(history.getByRole('button', { name: 'Penarikan' })).toHaveAttribute('aria-pressed', 'true');
+  await history.getByRole('group', { name: 'Jenis riwayat investasi' }).getByRole('button', { name: 'Penarikan', exact: true }).click();
+  await expect(history.getByRole('group', { name: 'Jenis riwayat investasi' }).getByRole('button', { name: 'Penarikan', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(history.getByRole('listitem')).toHaveCount(1);
-  await history.getByRole('button', { name: 'Setoran' }).click();
+  await history.getByRole('group', { name: 'Jenis riwayat investasi' }).getByRole('button', { name: 'Setoran', exact: true }).click();
   await expect(history.getByRole('listitem').first()).toContainText('Setoran QA');
   await expect(history.getByText('Penarikan QA')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

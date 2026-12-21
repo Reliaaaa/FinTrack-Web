@@ -442,6 +442,11 @@ button:not(:disabled):active, summary:active { scale: .97; }
 .savings-remove { margin-left: auto; }
 .savings-history { margin-top: 19px; }
 .savings-history .section-heading { margin-bottom: 8px; }
+.savings-history .section-heading { flex-wrap: wrap; gap: 8px; }
+.savings-history .segmented { margin: 0; }
+.savings-history .segmented button { min-height: 44px; }
+.investment-history-more { margin-top: 12px; }
+.investment-history-withdrawal { color: var(--rose); }
 .savings-activity { display: grid; list-style: none; padding: 0; margin: 0; }
 .savings-activity li { display: flex; align-items: center; gap: 10px; padding: 10px 0; }
 .savings-activity li + li { border-top: 1px solid var(--line); }

@@ -206,6 +206,39 @@ test('sumbu arus kas memakai ribuan pada dasbor dan laporan', async ({ page }) =
   await expect(reportAxis.getByText(/\bjt$/)).toHaveCount(0);
 });
 
+for (const viewport of [{ width: 1024, height: 680 }, { width: 570, height: 380 }]) {
+  test(`pilihan jenis transaksi terlihat sebelum menggulir pada ${viewport.width}×${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/transactions?mode=lokal');
+    await page.getByRole('main').getByRole('button', { name: 'Catat Transaksi', exact: true }).first().click();
+
+    const editor = page.getByRole('dialog', { name: 'Catat Transaksi Baru' });
+    const group = editor.getByRole('group', { name: 'Tipe transaksi' });
+    const buttons = group.getByRole('button');
+    await expect(buttons).toHaveCount(3);
+
+    // Playwright clicks can scroll a clipped control into view. Check the initial hit targets first.
+    const visibleBeforeScroll = await buttons.evaluateAll(controls => controls.map(control => {
+      const { x, y, width, height } = control.getBoundingClientRect();
+      const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+      return hit !== null && control.contains(hit);
+    }));
+    expect(visibleBeforeScroll).toEqual([true, true, true]);
+
+    for (const type of ['Pemasukan', 'Pengeluaran', 'Transfer']) {
+      const button = group.getByRole('button', { name: type, exact: true });
+      await button.click();
+      await expect(button).toHaveClass(/active/);
+    }
+
+    const form = editor.locator('form');
+    await form.evaluate(node => { node.scrollTop = node.scrollHeight; });
+    await expect.poll(() => form.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+    await expect(editor.getByRole('button', { name: 'Simpan Transaksi' })).toBeInViewport();
+  });
+}
+
 test('animasi transaksi menyesuaikan layar dan pengaturan Kurangi Gerakan', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 844 });
   await page.goto('/transactions');

@@ -821,6 +821,7 @@ button:not(:disabled):active, summary:active {
   min-height: 66px;
 }
 .fintrack-popup .modal-form {
+  grid-auto-rows: max-content;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;

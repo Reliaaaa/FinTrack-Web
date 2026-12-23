@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { copyAuthCookies, currentUser, failure, rateLimit, sameOrigin } from '@/server/auth';
+import { copyAuthCookies, currentUser, failure, rateLimitWithRetryAfter, sameOrigin } from '@/server/auth';
 import { authFreshAgeSeconds, getAuth } from '@/server/better-auth';
 import { configured, db } from '@/server/db';
 import { PayloadTooLarge, readBoundedJson } from '@/server/body';
@@ -18,7 +18,12 @@ export async function DELETE(request: NextRequest) {
   catch (error) { return error instanceof PayloadTooLarge ? failure('request_too_large', 413) : failure('invalid_request'); }
   const parsed = schema.safeParse(input);
   if (!parsed.success) return failure('invalid_request');
-  if (!await rateLimit(`account-unlink:${user.id}`, 5)) return failure('rate_limited', 429);
+  const limit = await rateLimitWithRetryAfter(`account-unlink:${user.id}`, 5);
+  if (!limit.allowed) {
+    const response = failure('rate_limited', 429);
+    response.headers.set('Retry-After', String(limit.retryAfter));
+    return response;
+  }
   try {
     const auth = await getAuth();
     const session = await auth.api.getSession({ headers: request.headers });

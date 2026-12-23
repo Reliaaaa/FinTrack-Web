@@ -46,7 +46,10 @@ export async function sameOrigin() {
   try { return new URL(origin).origin === `${scheme}://${host}`; } catch { return false; }
 }
 export async function rateLimit(key: string, limit: number) {
-  const result = await db().query<{ attempts: number }>(`INSERT INTO auth_attempts(key,attempts,window_start) VALUES($1,1,NOW()) ON CONFLICT(key) DO UPDATE SET attempts=CASE WHEN auth_attempts.window_start<NOW()-INTERVAL '15 minutes' THEN 1 ELSE auth_attempts.attempts+1 END, window_start=CASE WHEN auth_attempts.window_start<NOW()-INTERVAL '15 minutes' THEN NOW() ELSE auth_attempts.window_start END RETURNING attempts`, [hash(key)]);
-  return result.rows[0].attempts <= limit;
+  return (await rateLimitWithRetryAfter(key, limit)).allowed;
+}
+export async function rateLimitWithRetryAfter(key: string, limit: number) {
+  const result = await db().query<{ attempts: number; retry_after: number }>(`INSERT INTO auth_attempts(key,attempts,window_start) VALUES($1,1,NOW()) ON CONFLICT(key) DO UPDATE SET attempts=CASE WHEN auth_attempts.window_start<NOW()-INTERVAL '15 minutes' THEN 1 ELSE auth_attempts.attempts+1 END, window_start=CASE WHEN auth_attempts.window_start<NOW()-INTERVAL '15 minutes' THEN NOW() ELSE auth_attempts.window_start END RETURNING attempts,GREATEST(1,CEIL(EXTRACT(EPOCH FROM window_start+INTERVAL '15 minutes'-NOW())))::INTEGER AS retry_after`, [hash(key)]);
+  return { allowed: result.rows[0].attempts <= limit, retryAfter: result.rows[0].retry_after };
 }
 export const failure = (error: string, status = 400) => NextResponse.json({ error }, { status });

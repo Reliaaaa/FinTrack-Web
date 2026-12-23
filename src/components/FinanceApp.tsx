@@ -23,6 +23,7 @@ import { GoalBar, InvestmentHistory, InvestmentTransferDialog, SavingsCards } fr
 import { BackupPanel } from './BackupPanel';
 import { AccountSettings } from './AccountSettings';
 import { GoogleAccountSettings } from './GoogleAccountSettings';
+import { LegalLinks, PublicLegalNotice } from './LegalLinks';
 import { CategorySettings, SettingSwitch } from './SettingsControls';
 import { AuthWelcome } from './AuthWelcome';
 import authStyles from './AuthWelcome.module.css';
@@ -72,7 +73,7 @@ function readDemoData(startEmpty = false): FinanceData {
   return startEmpty ? newFinanceData('Pengguna') : seedData();
 }
 
-export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: boolean }) {
+export default function FinanceApp({ startOnLogin = false, publicHome = false }: { startOnLogin?: boolean; publicHome?: boolean }) {
   const [data, setData] = useState<FinanceData>(() => seedData());
   const [ready, setReady] = useState(false);
   const [serverMode, setServerMode] = useState(false);
@@ -533,7 +534,10 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
     if (saved) closeEditor();
   };
   const displayedAccount = accountRef.current;
-  if (!ready) return <div className="loading-screen" role="status" aria-label="Menyiapkan FinTrack">
+  const showPublicLegalNotice = !serverMode && (startOnLogin || (publicHome && (!ready || authRequired)));
+  if (!ready) return <>
+  {showPublicLegalNotice && <PublicLegalNotice description={publicHome} dockClearance={publicHome} />}
+  <div className="loading-screen" role="status" aria-label="Menyiapkan FinTrack">
     <div className="boot-skeleton" aria-hidden="true">
       <div className="boot-skeleton-brand"><BrandMark /><strong>FinTrack</strong><span>Menyiapkan data…</span></div>
       <div className="boot-skeleton-kpis">{Array.from({ length: 4 }, (_, index) => <div className="boot-skeleton-card" key={index}><i /><b /><span /></div>)}</div>
@@ -541,15 +545,16 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
       <div className="boot-skeleton-panels"><div className="boot-skeleton-card boot-skeleton-side"><i /><b /><span /><span /></div><div className="boot-skeleton-card boot-skeleton-chart"><i /><b /><span /><span /><span /></div></div>
     </div>
     <span className="sr-only">Menyiapkan FinTrack…</span>
-  </div>;
-  if (authRequired) return <AuthScreen available={accountEnabled} connectionIssue={Boolean(serviceIssue)} options={authOptions} sessionNotice={authNotice} onSuccess={async () => {
+  </div>
+  </>;
+  if (authRequired) return <><AuthScreen available={accountEnabled} connectionIssue={Boolean(serviceIssue)} options={authOptions} sessionNotice={authNotice} onSuccess={async () => {
     const response = await fetch('/api/v1/bootstrap', { cache: 'no-store' });
     const body = await response.json();
     if (!response.ok || !body.user?.id || !body.data || !body.version) throw new Error('Gagal memuat akun. Coba lagi.');
     if (body.authOptions) setAuthOptions(body.authOptions);
     setServiceIssue('');
     restoreAccount(body);
-  }} onLocal={enterLocalMode} />;
+  }} onLocal={enterLocalMode} />{showPublicLegalNotice && <PublicLegalNotice description={publicHome} dockClearance={publicHome} />}</>;
   return <>
   {checkingSession && <div className="loading-screen" role="status">Memeriksa sesi akun…</div>}
   <div className="app-shell" data-scrolled={scrolled || undefined} data-minimal-number-motion={minimalNumberMotion || undefined} style={checkingSession ? { display: 'none' } : undefined}>
@@ -618,6 +623,7 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
     {serverMode && confirmLogout && <LogoutDialog onClose={() => setConfirmLogout(false)} onConfirm={logout} />}
     {toast && <div key={toast.id} className="toast" role="status" data-transaction-saved={toast.transactionSaved || undefined}><Check size={17} />{toast.message}<MotionButton onClick={() => setToast(null)} aria-label="Tutup notifikasi"><X size={15} /></MotionButton></div>}
   </div>
+  {showPublicLegalNotice && <PublicLegalNotice description={publicHome} dockClearance={publicHome} />}
   {!checkingSession && (tab === 'dashboard' || tab === 'reports') && (
     <PrintReport data={data} entries={tab === 'reports' ? reportEntries : current.entries} period={period} range={tab === 'reports' ? reportRange : undefined} />
   )}
@@ -1253,6 +1259,10 @@ function SettingsPage({ data, dark, onThemeChange, commit, serverMode, saving, c
       <div className="card padded-card">
         <SectionHeading title="Backup & Pemulihan" subtitle="Cadangkan atau pulihkan seluruh data keuangan" />
         <BackupPanel data={data} theme={dark ? 'dark' : 'light'} disabled={saving || conflict} onRestore={onRestore} />
+      </div>
+      <div className="card padded-card">
+        <SectionHeading title="Legal" subtitle="Ketentuan layanan dan kebijakan privasi FinTrack" />
+        <LegalLinks />
       </div>
       <CategorySettings data={data} saving={saving} conflict={conflict} commit={commit} />
     </div>

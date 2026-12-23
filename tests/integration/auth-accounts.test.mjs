@@ -174,6 +174,10 @@ test('Better Auth Google linking keeps identities and finance data isolated', { 
         assert.equal(replay.json.error, 'invalid_nonce');
         const linkNonceWithoutSession = await request(base, '/api/v1/auth/native/google/nonce', { method: 'POST', body: { intent: 'link' } });
         assert.equal(linkNonceWithoutSession.response.status, 401);
+        await fixtures.query("INSERT INTO auth_verifications(id,identifier,value,expires_at,created_at,updated_at) VALUES($1,$2,$3,NOW()-INTERVAL '1 second',NOW(),NOW())", [randomUUID(), 'native-google:sign-in:anonymous:expired-fixture', 'expired-fixture-hash']);
+        const cleanTrigger = await request(base, '/api/v1/auth/native/google/nonce', { method: 'POST', body: { intent: 'sign-in' } });
+        assert.equal(cleanTrigger.response.status, 200);
+        assert.equal((await fixtures.query('SELECT COUNT(*)::int AS count FROM auth_verifications WHERE identifier=$1', ['native-google:sign-in:anonymous:expired-fixture'])).rows[0].count, 0);
       });
 
       await t.test('native Google link nonce is bound to the authenticated user and password check', async () => {
@@ -194,9 +198,17 @@ test('Better Auth Google linking keeps identities and finance data isolated', { 
 
       await t.test('native Google sign-in verifies ID token claims and leaves existing Web tokens untouched', async () => {
         await fixtures.query("UPDATE auth_accounts SET access_token='web-access-retained', id_token='web-id-retained' WHERE provider_id='google' AND account_id='google-isolated'");
-        const issued = await request(base, '/api/v1/auth/native/google/nonce', { method: 'POST', body: { intent: 'sign-in' } });
-        const idToken = nativeIdToken({ sub: 'google-isolated', email: 'isolated@example.test', nonce: issued.json.nonce });
-        const signedIn = await request(base, '/api/v1/auth/native/google/sign-in', { method: 'POST', body: { idToken, nonce: issued.json.nonce } });
+        // Two concurrent anonymous clients must keep separate, independently usable challenges.
+        const [issuedA, issuedB] = await Promise.all([
+          request(base, '/api/v1/auth/native/google/nonce', { method: 'POST', body: { intent: 'sign-in' } }),
+          request(base, '/api/v1/auth/native/google/nonce', { method: 'POST', body: { intent: 'sign-in' } }),
+        ]);
+        assert.notEqual(issuedA.json.nonce, issuedB.json.nonce);
+        const idTokenA = nativeIdToken({ sub: 'google-isolated', email: 'isolated@example.test', nonce: issuedA.json.nonce });
+        const idTokenB = nativeIdToken({ sub: 'google-isolated', email: 'isolated@example.test', nonce: issuedB.json.nonce });
+        const signedInA = await request(base, '/api/v1/auth/native/google/sign-in', { method: 'POST', body: { idToken: idTokenA, nonce: issuedA.json.nonce } });
+        assert.equal(signedInA.response.status, 200);
+        const signedIn = await request(base, '/api/v1/auth/native/google/sign-in', { method: 'POST', body: { idToken: idTokenB, nonce: issuedB.json.nonce } });
         assert.equal(signedIn.response.status, 200, JSON.stringify(signedIn.json));
         assert.equal(signedIn.json.user.id, solo.id);
         assert.equal((await request(base, '/api/v1/auth/me', { cookie: signedIn.cookie })).json.user.id, solo.id);

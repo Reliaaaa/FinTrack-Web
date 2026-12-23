@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
   const nonceHash = digest(nonce);
   const identifier = `native-google:${intent}:${user?.id || 'anonymous'}:${randomUUID()}`;
   const expiresAt = new Date(Date.now() + 5 * 60_000);
-  await db().query('DELETE FROM auth_verifications WHERE identifier LIKE $1 OR expires_at < NOW()', ['native-google:%']);
+  await db().query("DELETE FROM auth_verifications WHERE identifier LIKE 'native-google:%' AND expires_at < NOW()");
   await db().query('INSERT INTO auth_verifications(id,identifier,value,expires_at,created_at,updated_at) VALUES($1,$2,$3,$4,NOW(),NOW())', [randomUUID(), identifier, nonceHash, expiresAt]);
   return NextResponse.json({ nonce, expiresAt: expiresAt.toISOString(), serverClientId: process.env.GOOGLE_CLIENT_ID }, { headers: { 'Cache-Control': 'no-store' } });
 }

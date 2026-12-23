@@ -9,6 +9,11 @@ function fixture(code) {
   return JSON.parse(readFileSync(process.env.FINTRACK_TEST_GOOGLE_FIXTURE_FILE, 'utf8'))[code];
 }
 
+function jwks() {
+  const records = JSON.parse(readFileSync(process.env.FINTRACK_TEST_GOOGLE_FIXTURE_FILE, 'utf8'));
+  return [jwk, ...(records.nativeJwks || [])];
+}
+
 function idToken(profile, nonce) {
   const now = Math.floor(Date.now() / 1000);
   const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid: jwk.kid })).toString('base64url');
@@ -27,7 +32,7 @@ globalThis.fetch = async (input, init) => {
     if (!record) return new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 });
     return Response.json({ access_token: `test-access-${code}`, id_token: idToken(record.profile, record.nonce), token_type: 'Bearer', expires_in: 3600, scope: 'openid email profile' });
   }
-  if (url.hostname === 'www.googleapis.com' && url.pathname === '/oauth2/v3/certs') return Response.json({ keys: [jwk] });
+  if (url.hostname === 'www.googleapis.com' && url.pathname === '/oauth2/v3/certs') return Response.json({ keys: jwks() });
   if (url.hostname === 'openidconnect.googleapis.com' && url.pathname === '/v1/userinfo') {
     const token = (init?.headers?.Authorization || '').replace(/^Bearer test-access-/, '');
     const record = fixture(token);

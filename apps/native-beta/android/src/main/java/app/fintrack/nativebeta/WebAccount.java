@@ -40,6 +40,34 @@ final class WebAccount {
         return result;
     }
 
+    JSONObject googleNonce(String intent) throws IOException, JSONException {
+        return request("/api/v1/auth/native/google/nonce", new JSONObject().put("intent", intent));
+    }
+
+    JSONObject googleSignIn(String idToken, String nonce) throws IOException, JSONException {
+        cookies.getCookieStore().removeAll();
+        try {
+            request("/api/v1/auth/native/google/sign-in", new JSONObject().put("idToken", idToken).put("nonce", nonce));
+            return refresh();
+        } catch (IOException | JSONException error) {
+            cookies.getCookieStore().removeAll();
+            throw error;
+        }
+    }
+
+    void googleLink(String idToken, String nonce, String password) throws IOException, JSONException {
+        request("/api/v1/auth/native/google/link", new JSONObject().put("idToken", idToken)
+            .put("nonce", nonce).put("password", password));
+    }
+
+    JSONObject linkedAccounts() throws IOException, JSONException {
+        return request("/api/v1/auth/accounts", null);
+    }
+
+    void unlinkGoogle(String password) throws IOException, JSONException {
+        request("/api/v1/auth/accounts/google", "DELETE", new JSONObject().put("password", password));
+    }
+
     void logout() throws IOException, JSONException {
         try { request("/api/v1/auth/logout", new JSONObject()); }
         finally { cookies.getCookieStore().removeAll(); }
@@ -170,7 +198,7 @@ final class WebAccount {
                 try (OutputStream output = connection.getOutputStream()) { output.write(body); }
             }
             int status = connection.getResponseCode();
-            if (status < 200 || status >= 300) throw new RequestError(status);
+            if (status < 200 || status >= 300) throw new RequestError(status, connection.getHeaderField("Retry-After"), errorCode(connection));
             cookies.put(uri, connection.getHeaderFields());
             for (HttpCookie cookie : cookies.getCookieStore().getCookies()) cookie.setVersion(0);
             try (InputStream input = connection.getInputStream(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
@@ -186,10 +214,29 @@ final class WebAccount {
         }
     }
 
+    private String errorCode(HttpsURLConnection connection) {
+        InputStream input = connection.getErrorStream();
+        if (input == null) return null;
+        try (InputStream stream = input; ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[1024];
+            for (int count; (count = stream.read(buffer)) != -1;) {
+                if (output.size() + count > 8192) return null;
+                output.write(buffer, 0, count);
+            }
+            return new JSONObject(output.toString(StandardCharsets.UTF_8.name())).optString("error", null);
+        } catch (Exception ignored) { return null; }
+    }
+
     static final class RequestError extends IOException {
         final int status;
-        RequestError(int status) {
-            super(status == 401 ? "Email atau kata sandi salah, atau sesi sudah berakhir."
+        final int retryAfterSeconds;
+        final String code;
+        RequestError(int status) { this(status, null, null); }
+        RequestError(int status, String retryAfter) { this(status, retryAfter, null); }
+        RequestError(int status, String retryAfter, String code) {
+            super("account_requires_password_login".equals(code) ? "Masuk dengan email dan kata sandi, lalu hubungkan Google melalui Pengaturan."
+                : "account_conflict".equals(code) ? "Akun Google sudah terhubung ke akun FinTrack lain."
+                : status == 401 ? "Email atau kata sandi salah, atau sesi sudah berakhir."
                 : status == 400 ? "Periksa kembali isian atau kata sandi saat ini."
                 : status == 403 ? "Akses ditolak. Periksa verifikasi email di FinTrack Web."
                 : status == 409 || status == 412 ? "Data akun berubah. Muat ulang data sebelum menyimpan."
@@ -197,6 +244,15 @@ final class WebAccount {
                 : status == 429 ? "Terlalu banyak percobaan. Coba lagi nanti."
                 : "Layanan akun belum bisa diakses. Coba lagi nanti.");
             this.status = status;
+            this.code = code;
+            int seconds;
+            try { seconds = Integer.parseInt(retryAfter); } catch (NumberFormatException | NullPointerException ignored) { seconds = 0; }
+            retryAfterSeconds = seconds > 0 ? seconds : 0;
+        }
+        @Override public String getMessage() {
+            if (status != 429 || retryAfterSeconds == 0) return super.getMessage();
+            int minutes = (retryAfterSeconds + 59) / 60;
+            return "Terlalu banyak percobaan. Coba lagi dalam " + (retryAfterSeconds < 60 ? retryAfterSeconds + " detik." : minutes + " menit.");
         }
     }
 }

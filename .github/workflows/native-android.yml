@@ -6,6 +6,7 @@ on:
       - androidapp
     paths:
       - 'apps/native/**'
+      - 'apps/native-beta/**'
       - 'src/lib/**'
       - 'src/components/**'
       - 'src/app/*.css'
@@ -18,6 +19,44 @@ permissions:
   contents: read
 
 jobs:
+  native-beta-apk:
+    if: github.ref == 'refs/heads/androidapp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: |
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
+          log-accepted-android-sdk-licenses: false
+      - name: Build native beta APK
+        run: bash apps/native-beta/build-android.sh
+      - name: Verify APK identity, signature, and digest
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=apps/native-beta/build/android/FinTrack-Native-Beta-Android.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" verify --verbose --print-certs "$apk"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/fintrack-beta-badging.txt"
+          grep -q "package: name='app.fintrack.nativebeta' versionCode='24' versionName='1.4.1'" "$RUNNER_TEMP/fintrack-beta-badging.txt"
+          ! grep -q '^application-debuggable' "$RUNNER_TEMP/fintrack-beta-badging.txt"
+          "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml | grep -q 'androidx.credentials.playservices.CredentialProviderMetadataHolder'
+          digest=$(sha256sum "$apk" | cut -d ' ' -f 1)
+          printf 'Native beta APK SHA-256: `%s`\n' "$digest" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FinTrack-Native-Beta-Android-APK
+          path: apps/native-beta/build/android/FinTrack-Native-Beta-Android.apk
+          if-no-files-found: error
+
   apk:
     if: github.ref == 'refs/heads/androidapp'
     runs-on: ubuntu-latest

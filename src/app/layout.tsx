@@ -9,6 +9,7 @@ import './floating-dock.css';
 import './branding.css';
 import './finance-overview.css';
 import './print-report.css';
+import './legal-pages.css';
 
 const bodyFont = IBM_Plex_Sans({ subsets: ['latin'], display: 'swap', variable: '--font-body-self-hosted' });
 const headingFont = Plus_Jakarta_Sans({ subsets: ['latin'], display: 'swap', variable: '--font-heading-self-hosted' });

@@ -66,6 +66,8 @@ jobs:
         env:
           FINTRACK_TEST_ADMIN_URL: postgresql://fintrack:fintrack_ci_only@localhost:${{ job.services.postgres.ports[5432] }}/fintrack
       - run: npm run build
+      - name: Check public legal pages and links
+        run: npm run test:legal
       - name: Check schema migrations and recurring transactions
         run: node --import tsx scripts/check-database.mjs
         env:

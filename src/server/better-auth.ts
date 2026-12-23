@@ -4,6 +4,7 @@ import { db, ensureSchema } from './db';
 import { appOrigin } from './auth-providers';
 
 export const authBasePath = '/api/v1/auth';
+export const authFreshAgeSeconds = 24 * 60 * 60;
 export const authOrigin = () => appOrigin(process.env.APP_URL);
 export const googleConfigured = () => Boolean(authOrigin() && process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 
@@ -54,7 +55,7 @@ function createAuth() {
         redirectURI: new URL(`${authBasePath}/google/callback`, baseURL).toString(),
         mapProfileToUser(profile) {
           if (profile.email_verified !== true || !profile.email || profile.email.length > 255) throw new Error('Email Google tidak terverifikasi');
-          return { name: String(profile.name || profile.email.split('@')[0]).trim().slice(0, 60) || 'Pengguna' };
+          return { name: String(profile.name || profile.email.split('@')[0]).trim().slice(0, 60) || 'Pengguna', emailVerified: true };
         },
       },
     } : {},
@@ -67,6 +68,7 @@ function createAuth() {
       modelName: 'auth_sessions',
       fields: { userId: 'user_id', expiresAt: 'expires_at', createdAt: 'created_at', updatedAt: 'updated_at', ipAddress: 'ip_address', userAgent: 'user_agent' },
       expiresIn: 30 * 24 * 60 * 60,
+      freshAge: authFreshAgeSeconds,
       disableSessionRefresh: true,
     },
     account: {
@@ -76,7 +78,7 @@ function createAuth() {
         refreshToken: 'refresh_token', idToken: 'id_token', accessTokenExpiresAt: 'access_token_expires_at',
         refreshTokenExpiresAt: 'refresh_token_expires_at', createdAt: 'created_at', updatedAt: 'updated_at',
       },
-      accountLinking: { enabled: false },
+      accountLinking: { enabled: true, disableImplicitLinking: true, allowDifferentEmails: false, requireLocalEmailVerified: true },
       encryptOAuthTokens: true,
     },
     verification: {

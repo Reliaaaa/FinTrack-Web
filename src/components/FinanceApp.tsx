@@ -22,6 +22,7 @@ import { LogoutDialog } from './LogoutDialog';
 import { GoalBar, InvestmentHistory, InvestmentTransferDialog, SavingsCards } from './Investments';
 import { BackupPanel } from './BackupPanel';
 import { AccountSettings } from './AccountSettings';
+import { GoogleAccountSettings } from './GoogleAccountSettings';
 import { CategorySettings, SettingSwitch } from './SettingsControls';
 import { AuthWelcome } from './AuthWelcome';
 import authStyles from './AuthWelcome.module.css';
@@ -591,15 +592,18 @@ export default function FinanceApp({ startOnLogin = false }: { startOnLogin?: bo
           {tab === 'reports' && <Reports data={data} period={period} range={reportRange} entries={reportEntries} onRangeChange={setReportRange} onExportError={() => showToast('Gagal menyiapkan file Excel. Coba lagi.')} />}
           {tab === 'settings' && <SettingsPage data={data} dark={dark} onThemeChange={updateTheme} commit={commit} serverMode={serverMode} saving={saving} conflict={conflict} onRestore={restoreBackup} onLogout={() => setConfirmLogout(true)}
             minimalNumberMotion={minimalNumberMotion} onNumberMotionChange={updateNumberMotion}
-            accountSettings={serverMode && <AccountSettings key={displayedAccount} accountId={displayedAccount}
-            photo={profilePhoto} saving={saving}
-            onPhoto={image => { if (accountRef.current === displayedAccount) setProfilePhoto(image); }}
-            onDeleted={() => {
-              if (accountRef.current !== displayedAccount) return;
-              try { sessionStorage.removeItem(draftKey(displayedAccount)); } catch { /* still close the session */ }
-              hideAccount('Akun dan data yang tersimpan telah dihapus.');
-              signalSessionChange();
-            }} />} />}
+            accountSettings={serverMode && <>
+              <AccountSettings key={displayedAccount} accountId={displayedAccount}
+                photo={profilePhoto} saving={saving}
+                onPhoto={image => { if (accountRef.current === displayedAccount) setProfilePhoto(image); }}
+                onDeleted={() => {
+                  if (accountRef.current !== displayedAccount) return;
+                  try { sessionStorage.removeItem(draftKey(displayedAccount)); } catch { /* still close the session */ }
+                  hideAccount('Akun dan data yang tersimpan telah dihapus.');
+                  signalSessionChange();
+                }} />
+              <GoogleAccountSettings key={`google-${displayedAccount}`} />
+            </>} />}
         </div>
       </main>
     </div>

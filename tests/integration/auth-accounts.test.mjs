@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
@@ -17,6 +17,7 @@ const adminURL = process.env.FINTRACK_TEST_ADMIN_URL;
 const password = 'ValidPassword123!';
 const profiles = {
   matched: { sub: 'google-matched', email: 'linked@example.test', email_verified: true, name: 'Linked Google' },
+  legacyMatched: { sub: 'google-legacy-matched', email: 'legacy@example.test', email_verified: true, name: 'Legacy Google' },
   wrong: { sub: 'google-wrong', email: 'other@example.test', email_verified: true, name: 'Other' },
   unverified: { sub: 'google-unverified', email: 'linked@example.test', email_verified: false, name: 'Unverified' },
   conflict: { sub: 'google-owned-by-b', email: 'linked@example.test', email_verified: true, name: 'Conflict' },
@@ -67,10 +68,10 @@ async function request(base, path, { method = 'GET', cookie, body, origin = base
   return { response, json, text, cookie: cookieHeader(response, cookie) };
 }
 
-async function seedUser(client, email, { name = 'Fixture User', googleSubject, passwordEnabled = true } = {}) {
+async function seedUser(client, email, { name = 'Fixture User', googleSubject, passwordEnabled = true, emailVerified = true } = {}) {
   const id = randomUUID();
   const now = new Date();
-  await client.query('INSERT INTO users(id,name,email,password_hash,email_verified,created_at,updated_at) VALUES($1,$2,$3,$4,true,$5,$5)', [id, name, email, passwordEnabled ? await hash(password, 4) : null, now]);
+  await client.query('INSERT INTO users(id,name,email,password_hash,email_verified,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$6)', [id, name, email, passwordEnabled ? await hash(password, 4) : null, emailVerified, now]);
   if (passwordEnabled) await client.query('INSERT INTO auth_accounts(id,account_id,provider_id,user_id,password,created_at,updated_at) VALUES($1,$2,\'credential\',$3,$4,$5,$5)', [randomUUID(), id, id, await hash(password, 4), now]);
   if (googleSubject) await client.query('INSERT INTO auth_accounts(id,account_id,provider_id,user_id,created_at,updated_at) VALUES($1,$2,\'google\',$3,$4,$4)', [randomUUID(), googleSubject, id, now]);
   const data = { name, wallets: [{ id: `wallet-${id}`, name: 'Cash', type: 'cash', openingBalance: 1234, color: '#123456' }], entries: [{ id: `entry-${id}`, title: 'Private fixture', amount: 321, type: 'expense', walletId: `wallet-${id}`, category: 'Test', date: '2026-06-01' }] };
@@ -95,8 +96,9 @@ async function googleCallback(base, code, { cookie, link = false, password: supp
   let start;
   if (link) start = await request(base, '/api/v1/auth/accounts/google/link', { method: 'POST', cookie, body: { password: suppliedPassword } });
   else start = await request(base, '/api/v1/auth/google');
-  if (start.response.status < 300 || start.response.status >= 400 || !start.response.headers.get('location')?.startsWith('https://accounts.google.com/')) return start;
-  const googleURL = new URL(start.response.headers.get('location'));
+  const authorizationURL = start.json?.url || start.response.headers.get('location');
+  if ((!start.json?.url && (start.response.status < 300 || start.response.status >= 400)) || !authorizationURL?.startsWith('https://accounts.google.com/')) return start;
+  const googleURL = new URL(authorizationURL);
   const nonce = googleURL.searchParams.get('nonce');
   await writeFile(fixtureFile, JSON.stringify({ [code]: { profile: profiles[code], nonce } }));
   const callback = new URL(googleURL.searchParams.get('redirect_uri'));
@@ -125,6 +127,7 @@ test('Better Auth Google linking keeps identities and finance data isolated', { 
     await fixtures.connect();
     try {
       const a = await seedUser(fixtures, 'linked@example.test', { name: 'Password Owner' });
+      const legacy = await seedUser(fixtures, 'legacy@example.test', { name: 'Legacy Owner', emailVerified: false });
       const b = await seedUser(fixtures, 'conflict@example.test', { name: 'Other Owner', googleSubject: 'google-owned-by-b' });
       const solo = await seedUser(fixtures, 'isolated@example.test', { name: 'Isolated Owner', googleSubject: 'google-isolated', passwordEnabled: false });
       const port = await freePort();
@@ -156,6 +159,45 @@ test('Better Auth Google linking keeps identities and finance data isolated', { 
         assert.equal((await request(base, '/api/v1/auth/accounts/google/link', { method: 'POST', cookie: login.cookie, origin: 'http://evil.example', body: { password } })).response.status, 403);
       });
 
+      await t.test('legacy unverified local password account can log in and begin explicit matching Google link', async () => {
+        const login = await request(base, '/api/v1/auth/login', { method: 'POST', body: { email: 'legacy@example.test', password } });
+        assert.equal(login.response.status, 200, `legacy password login status=${login.response.status} error=${login.json?.error}`);
+        const wrongPassword = await request(base, '/api/v1/auth/accounts/google/link', { method: 'POST', cookie: login.cookie, body: { password: 'WrongPassword123!' } });
+        assert.equal(wrongPassword.response.status, 403, `wrong-password rejection status=${wrongPassword.response.status} code=${wrongPassword.json?.error}`);
+        assert.equal(wrongPassword.json.error, 'invalid_password');
+        assert.equal(wrongPassword.json.url, undefined, 'wrong password must not create an OAuth initiation');
+        assert.equal(wrongPassword.response.headers.getSetCookie().length, 0, 'wrong password must not set OAuth state cookies');
+        const start = await request(base, '/api/v1/auth/accounts/google/link', { method: 'POST', cookie: login.cookie, body: { password } });
+        // Baseline captures whether a valid session/password reaches Google; no OAuth values are printed.
+        const authorizationURL = start.json?.url || start.response.headers.get('location');
+        const targetOrigin = (() => { try { return new URL(authorizationURL).origin; } catch { return null; } })();
+        assert.ok(start.json?.url || (start.response.status >= 300 && start.response.status < 400), `legacy explicit link status=${start.response.status} error=${start.json?.error}`);
+        assert.equal(targetOrigin, 'https://accounts.google.com');
+        const authParams = new URL(authorizationURL).searchParams;
+        assert.equal(authParams.get('code_challenge_method'), 'S256');
+        assert.ok(authParams.get('code_challenge'), 'PKCE challenge is required');
+        await writeFile(fixtureFile, JSON.stringify({ legacyMatched: { profile: profiles.legacyMatched, nonce: new URL(authorizationURL).searchParams.get('nonce') } }));
+        const googleURL = new URL(authorizationURL);
+        const callback = new URL(googleURL.searchParams.get('redirect_uri'));
+        callback.searchParams.set('code', 'legacyMatched');
+        callback.searchParams.set('state', googleURL.searchParams.get('state'));
+        const completed = await request(base, callback.pathname + callback.search, { cookie: start.cookie });
+        const linked = await fixtures.query("SELECT user_id FROM auth_accounts WHERE provider_id='google' AND account_id='google-legacy-matched'");
+        assert.ok(completed.response.status >= 300 && completed.response.status < 400, `legacy callback status=${completed.response.status}`);
+        assert.equal(linked.rows[0]?.user_id, legacy.id, 'matching verified Google should link legacy local account to its existing user');
+        assert.equal((await fixtures.query('SELECT email_verified FROM users WHERE id=$1', [legacy.id])).rows[0].email_verified, false);
+        const googleSession = await request(base, '/api/v1/auth/me', { cookie: completed.cookie });
+        assert.equal(googleSession.json.user.id, legacy.id);
+        const googleData = await request(base, '/api/v1/bootstrap', { cookie: completed.cookie });
+        assert.equal(googleData.json.user.id, legacy.id);
+        assert.deepEqual(googleData.json.data, legacy.data);
+        const passwordAgain = await request(base, '/api/v1/auth/login', { method: 'POST', body: { email: 'legacy@example.test', password } });
+        assert.equal(passwordAgain.response.status, 200);
+        const passwordData = await request(base, '/api/v1/bootstrap', { cookie: passwordAgain.cookie });
+        assert.equal(passwordData.json.user.id, legacy.id);
+        assert.deepEqual(passwordData.json.data, googleData.json.data);
+      });
+
       let loginA = await request(base, '/api/v1/auth/login', { method: 'POST', body: { email: 'linked@example.test', password } });
       assert.equal(loginA.response.status, 200, JSON.stringify(loginA.json));
       let cookieA = loginA.cookie;
@@ -171,7 +213,7 @@ test('Better Auth Google linking keeps identities and finance data isolated', { 
 
       await t.test('a logged-out account-link callback cannot attach Google', async () => {
         const start = await request(base, '/api/v1/auth/accounts/google/link', { method: 'POST', cookie: cookieA, body: { password } });
-        const googleURL = new URL(start.response.headers.get('location'));
+        const googleURL = new URL(start.json?.url || start.response.headers.get('location'));
         const callback = new URL(googleURL.searchParams.get('redirect_uri'));
         callback.searchParams.set('code', 'matched');
         callback.searchParams.set('state', googleURL.searchParams.get('state'));
@@ -199,7 +241,10 @@ test('Better Auth Google linking keeps identities and finance data isolated', { 
 
       await t.test('wrong and unverified Google emails do not link', async () => {
         for (const code of ['wrong', 'unverified']) {
-          await googleCallback(base, code, { cookie: cookieA, link: true, fixtureFile });
+          const callback = await googleCallback(base, code, { cookie: cookieA, link: true, fixtureFile });
+          const location = callback.response.headers.get('location') || '';
+          assert.equal(location.includes('error_description'), false, 'provider error details must not be forwarded to the browser');
+          if (code === 'unverified' && location) assert.equal(new URL(location).searchParams.get('reason'), 'google_email_unverified', `safe callback result must map only the reason code; location=${new URL(location).pathname}`);
           const result = await fixtures.query('SELECT COUNT(*)::int AS count FROM auth_accounts WHERE provider_id=\'google\' AND user_id=$1', [a.id]);
           assert.equal(result.rows[0].count, 1);
         }
@@ -209,7 +254,7 @@ test('Better Auth Google linking keeps identities and finance data isolated', { 
         await googleCallback(base, 'conflict', { cookie: cookieA, link: true, fixtureFile });
         const owner = await fixtures.query("SELECT user_id FROM auth_accounts WHERE provider_id='google' AND account_id='google-owned-by-b'");
         assert.equal(owner.rows[0].user_id, b.id);
-        assert.equal((await fixtures.query('SELECT COUNT(*)::int AS count FROM users', [])).rows[0].count, 3);
+        assert.equal((await fixtures.query('SELECT COUNT(*)::int AS count FROM users', [])).rows[0].count, 4);
       });
 
       await t.test('stale sessions cannot unlink a provider', async () => {
@@ -255,6 +300,42 @@ test('Better Auth Google linking keeps identities and finance data isolated', { 
         const passwordLogin = await request(base, '/api/v1/auth/login', { method: 'POST', body: { email: 'linked@example.test', password } });
         assert.equal(passwordLogin.response.status, 200, JSON.stringify(passwordLogin.json));
         assert.deepEqual((await request(base, '/api/v1/bootstrap', { cookie: passwordLogin.cookie })).json.data, a.data);
+      });
+
+      await t.test('unknown provider callback errors map to a fixed safe reason', async () => {
+        const key = createHash('sha256').update(`account-link:${a.id}`).digest('hex');
+        await fixtures.query('DELETE FROM auth_attempts WHERE key=$1', [key]);
+        const start = await request(base, '/api/v1/auth/accounts/google/link', { method: 'POST', cookie: cookieA, body: { password } });
+        assert.equal(start.response.status, 200, `link initiation status=${start.response.status} code=${start.json?.error}`);
+        const googleURL = new URL(start.json.url);
+        const callback = new URL(googleURL.searchParams.get('redirect_uri'));
+        callback.searchParams.set('error', 'constructor');
+        callback.searchParams.set('error_description', 'raw provider details must never reach browser');
+        callback.searchParams.set('state', googleURL.searchParams.get('state'));
+        const result = await request(base, callback.pathname + callback.search, { cookie: start.cookie });
+        const location = result.response.headers.get('location') || '';
+        assert.ok(location, `provider error callback status=${result.response.status}`);
+        const safeURL = new URL(location, base);
+        assert.equal(safeURL.searchParams.get('auth'), 'google_link_error');
+        assert.equal(safeURL.searchParams.get('reason'), 'link_failed');
+        assert.equal(location.includes('error_description'), false);
+        assert.equal(location.includes('raw provider details'), false);
+      });
+
+      await t.test('account-link limiter returns Retry-After for the active 15-minute window', async () => {
+        const limiterLogin = await request(base, '/api/v1/auth/login', { method: 'POST', body: { email: 'linked@example.test', password } });
+        assert.equal(limiterLogin.response.status, 200);
+        const key = createHash('sha256').update(`account-link:${a.id}`).digest('hex');
+        await fixtures.query('DELETE FROM auth_attempts WHERE key=$1', [key]);
+        const attempts = [];
+        for (let index = 0; index < 6; index++) attempts.push(await request(base, '/api/v1/auth/accounts/google/link', { method: 'POST', cookie: limiterLogin.cookie, body: { password } }));
+        assert.equal(attempts[5].response.status, 429);
+        assert.equal(attempts[5].json.error, 'rate_limited');
+        const retryAfter = Number(attempts[5].response.headers.get('retry-after'));
+        assert.ok(Number.isInteger(retryAfter) && retryAfter >= 1 && retryAfter <= 900, `Retry-After=${attempts[5].response.headers.get('retry-after')}`);
+        const currentWindow = await fixtures.query("SELECT attempts,GREATEST(1,CEIL(EXTRACT(EPOCH FROM window_start+INTERVAL '15 minutes'-NOW())))::int AS remaining FROM auth_attempts WHERE key=$1", [key]);
+        assert.equal(currentWindow.rows[0].attempts, 6);
+        assert.ok(Math.abs(currentWindow.rows[0].remaining - retryAfter) <= 1, `dbRemaining=${currentWindow.rows[0].remaining} header=${retryAfter}`);
       });
 
       await t.test('logout revokes its session', async () => {

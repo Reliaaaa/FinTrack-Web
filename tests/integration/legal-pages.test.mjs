@@ -54,13 +54,17 @@ test('public legal pages and app surfaces render unauthenticated with crawlable 
       assert.match(html, /href="\/terms"/);
     }
 
-    for (const path of ['/', '/login', '/settings']) {
+    for (const path of ['/', '/login']) {
       const response = await fetch(`${base}${path}`, { signal: AbortSignal.timeout(10_000) });
       const html = await response.text();
       assert.equal(response.status, 200, `${path}: ${html.slice(0, 250)} ${logs}`);
       assert.match(html, /href="\/privacy"/, `${path} must expose a server-rendered Privacy link`);
       assert.match(html, /href="\/terms"/, `${path} must expose a server-rendered Terms link`);
     }
+    const settings = await fetch(`${base}/settings`, { signal: AbortSignal.timeout(10_000) });
+    assert.equal(settings.status, 200, 'Settings route remains available unauthenticated');
+    const settingsHtml = await settings.text();
+    assert.doesNotMatch(settingsHtml, /class="public-legal-notice"/, 'authenticated section routes must not add a repeated public footer');
   } finally {
     if (child && child.exitCode === null && child.signalCode === null) {
       child.kill('SIGTERM');

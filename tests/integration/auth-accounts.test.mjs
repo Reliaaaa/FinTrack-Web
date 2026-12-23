@@ -207,7 +207,10 @@ test('Better Auth Google linking keeps identities and finance data isolated', { 
         assert.equal(stored.rows[0].refresh_token, null);
         const badSignatureNonce = await request(base, '/api/v1/auth/native/google/nonce', { method: 'POST', body: { intent: 'sign-in' } });
         const validSignatureToken = nativeIdToken({ sub: 'google-isolated', email: 'isolated@example.test', nonce: badSignatureNonce.json.nonce });
-        const badSignature = `${validSignatureToken.slice(0, -1)}${validSignatureToken.endsWith('a') ? 'b' : 'a'}`;
+        const [tokenHeader, tokenClaims, tokenSignature] = validSignatureToken.split('.');
+        const signatureIndex = Math.floor(tokenSignature.length / 2);
+        const tamperedSignature = `${tokenSignature.slice(0, signatureIndex)}${tokenSignature[signatureIndex] === 'a' ? 'b' : 'a'}${tokenSignature.slice(signatureIndex + 1)}`;
+        const badSignature = `${tokenHeader}.${tokenClaims}.${tamperedSignature}`;
         assert.equal((await request(base, '/api/v1/auth/native/google/sign-in', { method: 'POST', body: { idToken: badSignature, nonce: badSignatureNonce.json.nonce } })).response.status, 401);
         await fixtures.query("UPDATE auth_sessions SET expires_at=NOW()-INTERVAL '1 second' WHERE user_id=$1", [solo.id]);
         assert.equal((await request(base, '/api/v1/auth/me', { cookie: signedIn.cookie })).response.status, 401);

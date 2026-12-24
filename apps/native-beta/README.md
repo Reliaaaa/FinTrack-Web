@@ -35,13 +35,34 @@ Pengingat muncul pada hari tagihan jatuh tempo mulai pukul 09.00 waktu setempat.
 
 ## Build Android
 
-Gunakan JDK 17 atau yang lebih baru, Android SDK Platform 35, dan Build-Tools 35.0.0. Atur `ANDROID_SDK_ROOT`, lalu jalankan dari root repositori:
+Build Android tetap memakai `javac`, `aapt2`, dan `d8` tanpa Gradle. Toolchain yang diuji adalah Temurin JDK 17.0.21 dan Android SDK Platform 35 dengan Build-Tools 35.0.0. Siapkan toolchain dan set `ANDROID_SDK_ROOT`:
+
+Build aplikasi berikutnya menargetkan versi 1.4.2 dengan `versionCode` 25; tag dan aset rilis tetap menjadi langkah terpisah.
 
 ```bash
+sdkmanager "platforms;android-35" "build-tools;35.0.0"
+export ANDROID_SDK_ROOT="$HOME/Android/Sdk"
 bash apps/native-beta/build-android.sh
 ```
 
-Untuk build rilis, set `FINTRACK_RELEASE_KEYSTORE`, `FINTRACK_RELEASE_KEY_ALIAS`, `FINTRACK_RELEASE_STORE_PASS`, dan `FINTRACK_RELEASE_KEY_PASS` dari identitas penandatangan resmi yang sudah ada. Build lokal tanpa variabel rilis memakai kunci uji.
+Dependency Android Credential Manager 1.3.0, Credential Manager Play Services Auth 1.3.0, dan Google ID 1.1.1 serta transitifnya tercatat di [android-dependencies.lock](android-dependencies.lock). Script mengambil AAR/JAR saat build dan memverifikasi SHA-256 sebelum ekstraksi, menggabungkan manifest/resource AAR, lalu memasukkan kelas ke DEX. Tidak ada dependency atau source library yang disalin ke APK tanpa checksum yang cocok.
+
+Untuk build resmi, set `FINTRACK_RELEASE_KEYSTORE`, `FINTRACK_RELEASE_KEY_ALIAS`, `FINTRACK_RELEASE_STORE_PASS`, dan `FINTRACK_RELEASE_KEY_PASS` dari identitas penandatangan resmi yang sudah ada. Build lokal tanpa variabel rilis memakai keystore uji yang dibuat di `apps/native-beta/build/android/beta-debug.keystore`; APK ini hanya untuk pengujian dan tidak dapat memperbarui instalasi resmi.
+
+Script menjalankan `apksigner verify` dan mencetak SHA-256 APK. Untuk memeriksa package, signer, dan cert fingerprint secara manual:
+
+```bash
+SDK_BUILD_TOOLS="$ANDROID_SDK_ROOT/build-tools/35.0.0"
+"$SDK_BUILD_TOOLS/apksigner" verify --verbose --print-certs apps/native-beta/build/android/FinTrack-Native-Beta-Android.apk
+sha256sum apps/native-beta/build/android/FinTrack-Native-Beta-Android.apk
+"$SDK_BUILD_TOOLS/aapt" dump badging apps/native-beta/build/android/FinTrack-Native-Beta-Android.apk | head -3
+```
+
+APK resmi GitHub Release `android-v1.4.1` memakai paket `app.fintrack.nativebeta`, `versionCode` 24, dan sertifikat dengan SHA-1 `f854b30f46cfea0a22e824669117a6c3680e5794`. Fingerprint tersebut diambil read-only dari APK rilis resmi. Keystore uji lokal memiliki fingerprint berbeda. Jangan mengganti kunci penandatangan resmi atau menggunakan fingerprint APK uji untuk konfigurasi rilis.
+
+Keystore uji yang dibuat pada workspace ini memiliki SHA-1 `9daf3f83a82eefe7ff32518ef31023632ca5a1bf`. Keystore itu dibuat lokal, tidak dibagikan, dan bisa berbeda pada workstation/CI lain. APK bertanda tangan fingerprint uji tidak kompatibel sebagai pembaruan APK resmi; build rilis harus memakai sertifikat resmi yang fingerprint SHA-1-nya `f854b30f46cfea0a22e824669117a6c3680e5794`.
+
+Di Google Cloud Console, gunakan OAuth Web Client ID yang sama sebagai `serverClientId` Android. Buat Android OAuth Client untuk package `app.fintrack.nativebeta` dengan SHA-1 sertifikat yang benar: fingerprint rilis resmi di atas untuk distribusi resmi, atau fingerprint APK uji lokal dari `apksigner verify --print-certs` untuk pengujian lokal. Jangan menaruh Client Secret di APK atau repositori. Konfigurasi Android OAuth Client di Console masih harus dilakukan pemilik project Google Cloud.
 
 Pasang `apps/native-beta/build/android/FinTrack-Native-Beta-Android.apk` di Android 14 atau lebih baru. Build lokal memakai ID `app.fintrack.nativebeta`, yang juga dipakai rilis Android resmi. Android hanya menerima pembaruan APK dengan sertifikat penandatangan yang sama.
 

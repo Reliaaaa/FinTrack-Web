@@ -16,6 +16,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.content.res.ColorStateList;
 import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
@@ -43,6 +44,14 @@ import android.widget.Spinner;
 import android.widget.PopupWindow;
 import android.widget.TextView;
 import android.widget.Toast;
+import androidx.credentials.CredentialManager;
+import androidx.credentials.CredentialManagerCallback;
+import androidx.credentials.GetCredentialRequest;
+import androidx.credentials.GetCredentialResponse;
+import androidx.credentials.exceptions.GetCredentialException;
+import androidx.credentials.exceptions.GetCredentialCancellationException;
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 import java.io.IOException;
 import java.text.NumberFormat;
 import java.text.ParsePosition;
@@ -126,6 +135,7 @@ public final class MainActivity extends Activity {
     private final ExecutorService webRequests = Executors.newSingleThreadExecutor();
     private final ExecutorService marketRequests = Executors.newSingleThreadExecutor();
     private WebAccount web = new WebAccount();
+    private CancellationSignal googleCredentialCancellation;
     private JSONObject accountResponse;
     private GoldQuote goldQuote;
     private long goldRequestedAt = -30_000;
@@ -231,6 +241,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (googleCredentialCancellation != null) googleCredentialCancellation.cancel();
         webRequests.shutdownNow();
         marketRequests.shutdownNow();
         if (!isChangingConfigurations()) FinanceWidget.clearAccount(this, data);
@@ -388,6 +399,8 @@ public final class MainActivity extends Activity {
         welcome.addView(passwordRow);
         space(welcome, 18);
         welcome.addView(button("Masuk ke Dasbor   →", true, () -> startLogin(email, password)));
+        space(welcome, 8);
+        welcome.addView(googleButton("Lanjutkan dengan Google", () -> startGoogle(false, null)));
         space(welcome, 16);
         welcome.addView(button("Belum punya akun?  Daftar gratis", false, () -> openTrustedWeb("/login")));
         divider(welcome);
@@ -3112,7 +3125,37 @@ public final class MainActivity extends Activity {
             account.addView(button("Muat ulang data akun", false, this::refreshWeb));
             space(account, 8);
             account.addView(button("Keluar dari akun", false, this::confirmExit));
-        } else account.addView(button("Masuk dengan akun web", true, this::loginDialog));
+        } else {
+            account.addView(button("Masuk dengan akun web", true, this::loginDialog));
+            space(account, 8);
+            account.addView(googleButton("Lanjutkan dengan Google", () -> startGoogle(false, null)));
+        }
+        if (data.inAccount()) {
+            space(account, 12);
+            account.addView(text("Akun Terhubung", 15, ink, true));
+            TextView linkedStatus = text("Memeriksa koneksi Google…", 13, muted, false);
+            space(account, 5);
+            account.addView(linkedStatus);
+            webRequests.execute(() -> {
+                try {
+                    JSONObject methods = web.linkedAccounts();
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed() || linkedStatus.getParent() == null) return;
+                        boolean connected = methods.optBoolean("googleLinked");
+                        linkedStatus.setText(connected ? "Google terhubung" : "Google belum terhubung");
+                        if (connected) {
+                            if (methods.optBoolean("passwordEnabled")) account.addView(button("Lepaskan Akun Google", false,
+                                () -> unlinkGoogleDialog()));
+                            else account.addView(text("Google adalah satu-satunya metode masuk, jadi hubungan tidak dapat dilepaskan.", 13, muted, false));
+                        } else if (methods.optBoolean("passwordEnabled")) account.addView(button("Hubungkan Akun Google", false,
+                            () -> googlePasswordDialog()));
+                        else account.addView(text("Tambahkan kata sandi FinTrack sebelum menghubungkan Google.", 13, muted, false));
+                    });
+                } catch (Exception failure) {
+                    runOnUiThread(() -> { if (linkedStatus.getParent() != null) linkedStatus.setText("Status akun tidak dapat dimuat."); });
+                }
+            });
+        }
         card(page, account);
         LinearLayout profile = panel();
         lineItem(profile, "Profil", "Nama yang ditampilkan pada dasbor", null, moss);
@@ -3709,6 +3752,124 @@ public final class MainActivity extends Activity {
             }
         }, true);
         return true;
+    }
+
+    private TextView googleButton(String label, Runnable action) {
+        TextView button = button(label, false, action);
+        button.setCompoundDrawablePadding(dp(10));
+        button.setCompoundDrawablesWithIntrinsicBounds(getDrawable(R.drawable.google_mark), null, null, null);
+        return button;
+    }
+
+    private void googlePasswordDialog() {
+        Form form = new Form();
+        EditText password = form.field("Kata sandi FinTrack", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        form.showDialog("Hubungkan Akun Google", "Lanjutkan", () -> {
+            String secret = password.getText().toString();
+            if (secret.isEmpty() || secret.length() > 128) { password.setError("Masukkan kata sandi akun FinTrack."); return false; }
+            password.getText().clear();
+            startGoogle(true, secret);
+            return true;
+        });
+    }
+
+    private void unlinkGoogleDialog() {
+        Form form = new Form();
+        EditText password = form.field("Kata sandi FinTrack", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        form.showDialog("Lepaskan Akun Google", "Lepaskan", () -> {
+            String secret = password.getText().toString();
+            if (secret.isEmpty() || secret.length() > 128) { password.setError("Konfirmasi dengan kata sandi Anda."); return false; }
+            password.getText().clear();
+            form.enableSubmit(false);
+            webRequests.execute(() -> {
+                try {
+                    web.unlinkGoogle(secret);
+                    runOnUiThread(() -> { form.dialog.dismiss(); notice("Akun Google dilepaskan."); render(); });
+                } catch (Exception failure) {
+                    runOnUiThread(() -> { form.enableSubmit(true); notice(failure instanceof WebAccount.RequestError
+                        ? ((WebAccount.RequestError) failure).status == 403 ? "Kata sandi akun FinTrack tidak cocok."
+                            : failure.getMessage()
+                        : "Akun Google belum dapat dilepaskan. Periksa koneksi lalu coba lagi."); });
+                }
+            });
+            return true;
+        });
+    }
+
+    private void startGoogle(boolean link, String password) {
+        if (webBusy) { notice("Permintaan akun sedang berjalan."); return; }
+        webBusy = true;
+        notice(link ? "Menyiapkan penautan Google…" : "Menyiapkan masuk dengan Google…");
+        webRequests.execute(() -> {
+            try {
+                JSONObject challenge = web.googleNonce(link ? "link" : "sign-in");
+                String nonce = challenge.getString("nonce");
+                String clientId = challenge.getString("serverClientId");
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) { webBusy = false; return; }
+                    launchGoogleCredential(link, password, nonce, clientId);
+                });
+            } catch (Exception failure) {
+                runOnUiThread(() -> { webBusy = false; notice(failure instanceof WebAccount.RequestError
+                    ? failure.getMessage() : "Google belum dapat disiapkan. Periksa koneksi lalu coba lagi."); });
+            }
+        });
+    }
+
+    private void launchGoogleCredential(boolean link, String password, String nonce, String clientId) {
+        GetSignInWithGoogleOption option = new GetSignInWithGoogleOption.Builder(clientId).setNonce(nonce).build();
+        GetCredentialRequest request = new GetCredentialRequest.Builder().addCredentialOption(option).build();
+        CancellationSignal cancellation = new CancellationSignal();
+        googleCredentialCancellation = cancellation;
+        CredentialManager.create(this).getCredentialAsync(this, request, cancellation, getMainExecutor(),
+            new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
+                @Override public void onResult(GetCredentialResponse result) {
+                    googleCredentialCancellation = null;
+                    if (isFinishing() || isDestroyed() || cancellation.isCanceled()) { webBusy = false; return; }
+                    try {
+                        if (!GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(result.getCredential().getType()))
+                            throw new IllegalArgumentException("Unsupported credential");
+                        String token = GoogleIdTokenCredential.createFrom(result.getCredential().getData()).getIdToken();
+                        webRequests.execute(() -> {
+                            try {
+                                if (link) {
+                                    web.googleLink(token, nonce, password);
+                                    runOnUiThread(() -> { webBusy = false; notice("Akun Google berhasil dihubungkan."); render(); });
+                                } else {
+                                    JSONObject account = web.googleSignIn(token, nonce);
+                                    runOnUiThread(() -> {
+                                        webBusy = false;
+                                        try {
+                                            data.showAccount(account); accountResponse = account;
+                                            avatarBitmap = Pictures.avatar(account.getJSONObject("user").optString("image"));
+                                            entered = true; tab = 0; applyFinanceTarget(); render();
+                                        } catch (org.json.JSONException invalid) { notice("Data akun belum dapat dimuat."); }
+                                    });
+                                }
+                            } catch (Exception failure) {
+                                runOnUiThread(() -> {
+                                    webBusy = false;
+                                    String message = link && failure instanceof WebAccount.RequestError
+                                        ? ((WebAccount.RequestError) failure).status == 403
+                                            ? "Kata sandi tidak cocok atau email Google belum terverifikasi dan sama dengan akun FinTrack."
+                                            : ((WebAccount.RequestError) failure).status == 409
+                                                ? "Akun Google sudah terhubung ke akun FinTrack lain." : failure.getMessage()
+                                        : failure instanceof WebAccount.RequestError ? failure.getMessage()
+                                            : link ? "Akun Google belum dapat dihubungkan. Coba lagi." : "Google belum dapat masuk ke FinTrack. Coba lagi.";
+                                    notice(message);
+                                });
+                            }
+                        });
+                    } catch (Exception invalid) { webBusy = false; notice("Google tidak mengembalikan kredensial yang valid."); }
+                }
+                @Override public void onError(GetCredentialException error) {
+                    googleCredentialCancellation = null;
+                    webBusy = false;
+                    String message = error instanceof GetCredentialCancellationException
+                        ? "Masuk Google dibatalkan." : "Pemilihan akun Google gagal. Coba lagi.";
+                    notice(message);
+                }
+            });
     }
 
     private interface AccountRequest { JSONObject run() throws Exception; }

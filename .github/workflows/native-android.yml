@@ -1,6 +1,12 @@
 name: FinTrack Android
 
 on:
+  pull_request:
+    branches:
+      - androidapp
+    paths:
+      - 'apps/native-beta/**'
+      - '.github/workflows/native-android.yml'
   push:
     branches:
       - androidapp
@@ -20,7 +26,7 @@ permissions:
 
 jobs:
   native-beta-apk:
-    if: github.ref == 'refs/heads/androidapp'
+    if: github.ref == 'refs/heads/androidapp' || (github.event_name == 'pull_request' && github.base_ref == 'androidapp')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -46,7 +52,7 @@ jobs:
           tools="$ANDROID_HOME/build-tools/35.0.0"
           "$tools/apksigner" verify --verbose --print-certs "$apk"
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/fintrack-beta-badging.txt"
-          grep -q "package: name='app.fintrack.nativebeta' versionCode='24' versionName='1.4.1'" "$RUNNER_TEMP/fintrack-beta-badging.txt"
+          grep -q "package: name='app.fintrack.nativebeta' versionCode='25' versionName='1.4.2'" "$RUNNER_TEMP/fintrack-beta-badging.txt"
           ! grep -q '^application-debuggable' "$RUNNER_TEMP/fintrack-beta-badging.txt"
           "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml | grep -q 'androidx.credentials.playservices.CredentialProviderMetadataHolder'
           digest=$(sha256sum "$apk" | cut -d ' ' -f 1)

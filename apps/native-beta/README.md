@@ -37,6 +37,8 @@ Pengingat muncul pada hari tagihan jatuh tempo mulai pukul 09.00 waktu setempat.
 
 Build Android tetap memakai `javac`, `aapt2`, dan `d8` tanpa Gradle. Toolchain yang diuji adalah Temurin JDK 17.0.21 dan Android SDK Platform 35 dengan Build-Tools 35.0.0. Siapkan toolchain dan set `ANDROID_SDK_ROOT`:
 
+Build aplikasi berikutnya menargetkan versi 1.4.2 dengan `versionCode` 25; tag dan aset rilis tetap menjadi langkah terpisah.
+
 ```bash
 sdkmanager "platforms;android-35" "build-tools;35.0.0"
 export ANDROID_SDK_ROOT="$HOME/Android/Sdk"

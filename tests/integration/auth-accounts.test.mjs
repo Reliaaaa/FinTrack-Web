@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, createSign, generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import pg from 'pg';
 import { hash } from 'bcryptjs';
@@ -23,6 +23,16 @@ const profiles = {
   conflict: { sub: 'google-owned-by-b', email: 'linked@example.test', email_verified: true, name: 'Conflict' },
   isolated: { sub: 'google-isolated', email: 'isolated@example.test', email_verified: true, name: 'Isolated Google' },
 };
+const nativeKeys = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const nativeJwk = { ...nativeKeys.publicKey.export({ format: 'jwk' }), kid: 'fintrack-native-test-key', alg: 'RS256', use: 'sig' };
+
+function nativeIdToken({ sub, email, nonce, email_verified = true, exp = Math.floor(Date.now() / 1000) + 3600, aud = 'test-client', iss = 'https://accounts.google.com' }) {
+  const now = Math.floor(Date.now() / 1000);
+  const head = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid: nativeJwk.kid })).toString('base64url');
+  const claims = Buffer.from(JSON.stringify({ iss, aud, sub, email, email_verified, name: 'Native Fixture', nonce, iat: now, exp })).toString('base64url');
+  const unsigned = `${head}.${claims}`;
+  return `${unsigned}.${createSign('RSA-SHA256').update(unsigned).sign(nativeKeys.privateKey).toString('base64url')}`;
+}
 
 function adminConnection(value) {
   assert.ok(value, 'Set FINTRACK_TEST_ADMIN_URL to a local PostgreSQL admin URL');
@@ -135,7 +145,7 @@ test('Better Auth Google linking keeps identities and finance data isolated', { 
       const preload = resolve(root, 'tests/integration/mock-google-fetch.mjs');
       fixtureDir = await mkdtemp(resolve(tmpdir(), 'fintrack-google-fixture-'));
       const fixtureFile = resolve(fixtureDir, 'profiles.json');
-      await writeFile(fixtureFile, '{}');
+      await writeFile(fixtureFile, JSON.stringify({ nativeJwks: [nativeJwk] }));
       child = spawn(process.execPath, [requireNext(), 'dev', '-p', String(port), '-H', '127.0.0.1'], {
         cwd: root,
         env: {
@@ -150,6 +160,109 @@ test('Better Auth Google linking keeps identities and finance data isolated', { 
       });
       for (const stream of [child.stdout, child.stderr]) stream.on('data', data => { logs = (logs + data.toString()).slice(-5000); });
       await waitForServer(base, child, () => logs);
+
+      await t.test('native Google nonce is server-issued, intent-bound, short-lived, and one-use', async () => {
+        const issued = await request(base, '/api/v1/auth/native/google/nonce', { method: 'POST', body: { intent: 'sign-in' } });
+        assert.equal(issued.response.status, 200, JSON.stringify(issued.json));
+        assert.equal(issued.json.serverClientId, 'test-client');
+        assert.equal(typeof issued.json.nonce, 'string');
+        assert.ok(Date.parse(issued.json.expiresAt) > Date.now());
+        const rejected = await request(base, '/api/v1/auth/native/google/sign-in', { method: 'POST', body: { idToken: 'not-a-jwt', nonce: issued.json.nonce } });
+        assert.equal(rejected.response.status, 401);
+        const replay = await request(base, '/api/v1/auth/native/google/sign-in', { method: 'POST', body: { idToken: 'not-a-jwt', nonce: issued.json.nonce } });
+        assert.equal(replay.response.status, 401);
+        assert.equal(replay.json.error, 'invalid_nonce');
+        const linkNonceWithoutSession = await request(base, '/api/v1/auth/native/google/nonce', { method: 'POST', body: { intent: 'link' } });
+        assert.equal(linkNonceWithoutSession.response.status, 401);
+        await fixtures.query("INSERT INTO auth_verifications(id,identifier,value,expires_at,created_at,updated_at) VALUES($1,$2,$3,NOW()-INTERVAL '1 second',NOW(),NOW())", [randomUUID(), 'native-google:sign-in:anonymous:expired-fixture', 'expired-fixture-hash']);
+        const cleanTrigger = await request(base, '/api/v1/auth/native/google/nonce', { method: 'POST', body: { intent: 'sign-in' } });
+        assert.equal(cleanTrigger.response.status, 200);
+        assert.equal((await fixtures.query('SELECT COUNT(*)::int AS count FROM auth_verifications WHERE identifier=$1', ['native-google:sign-in:anonymous:expired-fixture'])).rows[0].count, 0);
+      });
+
+      await t.test('native Google link nonce is bound to the authenticated user and password check', async () => {
+        const login = await request(base, '/api/v1/auth/login', { method: 'POST', body: { email: 'linked@example.test', password } });
+        assert.equal(login.response.status, 200);
+        const issued = await request(base, '/api/v1/auth/native/google/nonce', { method: 'POST', cookie: login.cookie, body: { intent: 'link' } });
+        assert.equal(issued.response.status, 200);
+        const wrongIntent = await request(base, '/api/v1/auth/native/google/sign-in', { method: 'POST', body: { idToken: 'not-a-jwt', nonce: issued.json.nonce } });
+        assert.equal(wrongIntent.json.error, 'invalid_nonce');
+        const passwordNonce = await request(base, '/api/v1/auth/native/google/nonce', { method: 'POST', cookie: login.cookie, body: { intent: 'link' } });
+        const denied = await request(base, '/api/v1/auth/native/google/link', { method: 'POST', cookie: login.cookie, body: { idToken: 'not-a-jwt', nonce: passwordNonce.json.nonce, password: 'WrongPassword123!' } });
+        assert.equal(denied.response.status, 403);
+        assert.equal(denied.json.error, 'invalid_password');
+        const replay = await request(base, '/api/v1/auth/native/google/link', { method: 'POST', cookie: login.cookie, body: { idToken: 'not-a-jwt', nonce: passwordNonce.json.nonce, password } });
+        assert.equal(replay.response.status, 401);
+        assert.equal(replay.json.error, 'invalid_nonce');
+      });
+
+      await t.test('native Google sign-in verifies ID token claims and leaves existing Web tokens untouched', async () => {
+        await fixtures.query("UPDATE auth_accounts SET access_token='web-access-retained', id_token='web-id-retained' WHERE provider_id='google' AND account_id='google-isolated'");
+        // Two concurrent anonymous clients must keep separate, independently usable challenges.
+        const [issuedA, issuedB] = await Promise.all([
+          request(base, '/api/v1/auth/native/google/nonce', { method: 'POST', body: { intent: 'sign-in' } }),
+          request(base, '/api/v1/auth/native/google/nonce', { method: 'POST', body: { intent: 'sign-in' } }),
+        ]);
+        assert.notEqual(issuedA.json.nonce, issuedB.json.nonce);
+        const idTokenA = nativeIdToken({ sub: 'google-isolated', email: 'isolated@example.test', nonce: issuedA.json.nonce });
+        const idTokenB = nativeIdToken({ sub: 'google-isolated', email: 'isolated@example.test', nonce: issuedB.json.nonce });
+        const signedInA = await request(base, '/api/v1/auth/native/google/sign-in', { method: 'POST', body: { idToken: idTokenA, nonce: issuedA.json.nonce } });
+        assert.equal(signedInA.response.status, 200);
+        const signedIn = await request(base, '/api/v1/auth/native/google/sign-in', { method: 'POST', body: { idToken: idTokenB, nonce: issuedB.json.nonce } });
+        assert.equal(signedIn.response.status, 200, JSON.stringify(signedIn.json));
+        assert.equal(signedIn.json.user.id, solo.id);
+        assert.equal((await request(base, '/api/v1/auth/me', { cookie: signedIn.cookie })).json.user.id, solo.id);
+        assert.deepEqual((await request(base, '/api/v1/bootstrap', { cookie: signedIn.cookie })).json.data, solo.data);
+        const stored = await fixtures.query("SELECT access_token,id_token,refresh_token FROM auth_accounts WHERE provider_id='google' AND account_id='google-isolated'");
+        assert.equal(stored.rows[0].access_token, 'web-access-retained');
+        assert.equal(stored.rows[0].id_token, 'web-id-retained');
+        assert.equal(stored.rows[0].refresh_token, null);
+        const badSignatureNonce = await request(base, '/api/v1/auth/native/google/nonce', { method: 'POST', body: { intent: 'sign-in' } });
+        const validSignatureToken = nativeIdToken({ sub: 'google-isolated', email: 'isolated@example.test', nonce: badSignatureNonce.json.nonce });
+        const [tokenHeader, tokenClaims, tokenSignature] = validSignatureToken.split('.');
+        const signatureIndex = Math.floor(tokenSignature.length / 2);
+        const tamperedSignature = `${tokenSignature.slice(0, signatureIndex)}${tokenSignature[signatureIndex] === 'a' ? 'b' : 'a'}${tokenSignature.slice(signatureIndex + 1)}`;
+        const badSignature = `${tokenHeader}.${tokenClaims}.${tamperedSignature}`;
+        assert.equal((await request(base, '/api/v1/auth/native/google/sign-in', { method: 'POST', body: { idToken: badSignature, nonce: badSignatureNonce.json.nonce } })).response.status, 401);
+        await fixtures.query("UPDATE auth_sessions SET expires_at=NOW()-INTERVAL '1 second' WHERE user_id=$1", [solo.id]);
+        assert.equal((await request(base, '/api/v1/auth/me', { cookie: signedIn.cookie })).response.status, 401);
+        const freshNonce = await request(base, '/api/v1/auth/native/google/nonce', { method: 'POST', body: { intent: 'sign-in' } });
+        const freshToken = nativeIdToken({ sub: 'google-isolated', email: 'isolated@example.test', nonce: freshNonce.json.nonce });
+        const freshLogin = await request(base, '/api/v1/auth/native/google/sign-in', { method: 'POST', body: { idToken: freshToken, nonce: freshNonce.json.nonce } });
+        assert.equal(freshLogin.response.status, 200);
+        assert.equal((await request(base, '/api/v1/auth/logout', { method: 'POST', cookie: freshLogin.cookie })).response.status, 200);
+        assert.equal((await request(base, '/api/v1/auth/me', { cookie: freshLogin.cookie })).response.status, 401);
+        for (const invalid of [
+          { aud: 'another-client' },
+          { exp: Math.floor(Date.now() / 1000) - 120 },
+          { iss: 'https://attacker.example' },
+          { email_verified: false },
+          { nonce: 'wrong-nonce' },
+        ]) {
+          const challenge = await request(base, '/api/v1/auth/native/google/nonce', { method: 'POST', body: { intent: 'sign-in' } });
+          const token = nativeIdToken({ sub: 'google-isolated', email: 'isolated@example.test', nonce: challenge.json.nonce, ...invalid });
+          const rejected = await request(base, '/api/v1/auth/native/google/sign-in', { method: 'POST', body: { idToken: token, nonce: challenge.json.nonce } });
+          assert.equal(rejected.response.status, 401, `expected invalid ${Object.keys(invalid)[0]} to be rejected`);
+        }
+        const existingPasswordNonce = await request(base, '/api/v1/auth/native/google/nonce', { method: 'POST', body: { intent: 'sign-in' } });
+        const passwordOnlyEmailToken = nativeIdToken({ sub: 'google-not-linked', email: 'linked@example.test', nonce: existingPasswordNonce.json.nonce });
+        const existingPasswordAccount = await request(base, '/api/v1/auth/native/google/sign-in', { method: 'POST', body: { idToken: passwordOnlyEmailToken, nonce: existingPasswordNonce.json.nonce } });
+        assert.equal(existingPasswordAccount.response.status, 409);
+        assert.equal(existingPasswordAccount.json.error, 'account_requires_password_login');
+      });
+
+      await t.test('native Google signup creates a normal Better Auth session without storing Google tokens', async () => {
+        const issued = await request(base, '/api/v1/auth/native/google/nonce', { method: 'POST', body: { intent: 'sign-in' } });
+        const idToken = nativeIdToken({ sub: 'google-native-new', email: 'native-new@example.test', nonce: issued.json.nonce });
+        const signedIn = await request(base, '/api/v1/auth/native/google/sign-in', { method: 'POST', body: { idToken, nonce: issued.json.nonce } });
+        assert.equal(signedIn.response.status, 200, JSON.stringify(signedIn.json));
+        const account = await fixtures.query("SELECT access_token,id_token,refresh_token FROM auth_accounts WHERE provider_id='google' AND account_id='google-native-new'");
+        assert.equal(account.rowCount, 1);
+        assert.equal(account.rows[0].access_token, null);
+        assert.equal(account.rows[0].id_token, null);
+        assert.equal(account.rows[0].refresh_token, null);
+        assert.equal((await request(base, '/api/v1/bootstrap', { cookie: signedIn.cookie })).json.user.id, signedIn.json.user.id);
+      });
 
       await t.test('authenticated and CSRF checks reject unauthenticated account actions', async () => {
         assert.equal((await request(base, '/api/v1/auth/accounts')).response.status, 401);
@@ -254,7 +367,7 @@ test('Better Auth Google linking keeps identities and finance data isolated', { 
         await googleCallback(base, 'conflict', { cookie: cookieA, link: true, fixtureFile });
         const owner = await fixtures.query("SELECT user_id FROM auth_accounts WHERE provider_id='google' AND account_id='google-owned-by-b'");
         assert.equal(owner.rows[0].user_id, b.id);
-        assert.equal((await fixtures.query('SELECT COUNT(*)::int AS count FROM users', [])).rows[0].count, 4);
+        assert.equal((await fixtures.query('SELECT COUNT(*)::int AS count FROM users', [])).rows[0].count, 5);
       });
 
       await t.test('stale sessions cannot unlink a provider', async () => {
@@ -300,6 +413,43 @@ test('Better Auth Google linking keeps identities and finance data isolated', { 
         const passwordLogin = await request(base, '/api/v1/auth/login', { method: 'POST', body: { email: 'linked@example.test', password } });
         assert.equal(passwordLogin.response.status, 200, JSON.stringify(passwordLogin.json));
         assert.deepEqual((await request(base, '/api/v1/bootstrap', { cookie: passwordLogin.cookie })).json.data, a.data);
+      });
+
+      await t.test('native linking requires password, matches verified email, and stores no token', async () => {
+        const nativeLimitKey = createHash('sha256').update(`account-link:${a.id}`).digest('hex');
+        await fixtures.query('DELETE FROM auth_attempts WHERE key=$1', [nativeLimitKey]);
+        const fixtureRecords = JSON.parse(await readFile(fixtureFile, 'utf8'));
+        fixtureRecords.nativeJwks = [nativeJwk];
+        await writeFile(fixtureFile, JSON.stringify(fixtureRecords));
+        const passwordLogin = await request(base, '/api/v1/auth/login', { method: 'POST', body: { email: 'linked@example.test', password } });
+        for (const badProfile of [
+          { sub: 'google-native-mismatch', email: 'other@example.test', email_verified: true, error: 'google_email_mismatch' },
+          { sub: 'google-owned-by-b', email: 'linked@example.test', email_verified: true, error: 'account_conflict' },
+          { sub: 'google-native-unverified', email: 'linked@example.test', email_verified: false, error: 'link_failed' },
+        ]) {
+          const challenge = await request(base, '/api/v1/auth/native/google/nonce', { method: 'POST', cookie: passwordLogin.cookie, body: { intent: 'link' } });
+          const badToken = nativeIdToken({ sub: badProfile.sub, email: badProfile.email, email_verified: badProfile.email_verified, nonce: challenge.json.nonce });
+          const rejected = await request(base, '/api/v1/auth/native/google/link', { method: 'POST', cookie: passwordLogin.cookie, body: { idToken: badToken, nonce: challenge.json.nonce, password } });
+          assert.equal(rejected.json.error, badProfile.error, `expected safe ${badProfile.error} mapping`);
+        }
+        const issued = await request(base, '/api/v1/auth/native/google/nonce', { method: 'POST', cookie: passwordLogin.cookie, body: { intent: 'link' } });
+        assert.equal(issued.response.status, 200);
+        const idToken = nativeIdToken({ sub: 'google-native-link', email: 'linked@example.test', nonce: issued.json.nonce });
+        await fixtures.query('INSERT INTO auth_attempts(key,attempts,window_start) VALUES($1,5,NOW()) ON CONFLICT(key) DO UPDATE SET attempts=5,window_start=NOW()', [nativeLimitKey]);
+        const limited = await request(base, '/api/v1/auth/native/google/link', { method: 'POST', cookie: passwordLogin.cookie, body: { idToken, nonce: issued.json.nonce, password } });
+        assert.equal(limited.response.status, 429);
+        assert.ok(limited.response.headers.get('retry-after'));
+        await fixtures.query('DELETE FROM auth_attempts WHERE key=$1', [nativeLimitKey]);
+        const linked = await request(base, '/api/v1/auth/native/google/link', { method: 'POST', cookie: passwordLogin.cookie, body: { idToken, nonce: issued.json.nonce, password } });
+        assert.equal(linked.response.status, 200, JSON.stringify(linked.json));
+        const account = await fixtures.query("SELECT user_id,access_token,id_token,refresh_token FROM auth_accounts WHERE provider_id='google' AND account_id='google-native-link'");
+        assert.equal(account.rows[0].user_id, a.id);
+        assert.equal(account.rows[0].access_token, null);
+        assert.equal(account.rows[0].id_token, null);
+        assert.equal(account.rows[0].refresh_token, null);
+        assert.deepEqual((await request(base, '/api/v1/bootstrap', { cookie: linked.cookie })).json.data, a.data);
+        const unlinked = await request(base, '/api/v1/auth/accounts/google', { method: 'DELETE', cookie: passwordLogin.cookie, body: { password } });
+        assert.equal(unlinked.response.status, 200);
       });
 
       await t.test('unknown provider callback errors map to a fixed safe reason', async () => {

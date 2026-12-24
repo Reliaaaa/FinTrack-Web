@@ -8,7 +8,7 @@ export const authFreshAgeSeconds = 24 * 60 * 60;
 export const authOrigin = () => appOrigin(process.env.APP_URL);
 export const googleConfigured = () => Boolean(authOrigin() && process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 
-function createAuth() {
+function createAuth(native = false) {
   const baseURL = authOrigin();
   const secret = process.env.BETTER_AUTH_SECRET;
   if (!baseURL || !secret || secret.length < 32) throw new Error('APP_URL atau BETTER_AUTH_SECRET belum dikonfigurasi');
@@ -81,6 +81,12 @@ function createAuth() {
       accountLinking: { enabled: true, disableImplicitLinking: true, allowDifferentEmails: false, requireLocalEmailVerified: true },
       encryptOAuthTokens: true,
     },
+    ...(native ? { databaseHooks: {
+      account: {
+        create: { before: async account => account.providerId === 'google' ? { data: { ...account, accessToken: undefined, refreshToken: undefined, idToken: undefined, accessTokenExpiresAt: undefined, refreshTokenExpiresAt: undefined } } : undefined },
+        update: { before: async account => account.providerId === 'google' ? { data: { ...account, accessToken: undefined, refreshToken: undefined, idToken: undefined, accessTokenExpiresAt: undefined, refreshTokenExpiresAt: undefined } } : undefined },
+      },
+    } } : {}),
     verification: {
       modelName: 'auth_verifications',
       fields: { expiresAt: 'expires_at', createdAt: 'created_at', updatedAt: 'updated_at' },
@@ -89,7 +95,12 @@ function createAuth() {
 }
 
 let auth: ReturnType<typeof createAuth> | undefined;
+let nativeAuth: ReturnType<typeof createAuth> | undefined;
 export async function getAuth() {
   await ensureSchema();
   return auth ??= createAuth();
+}
+export async function getNativeAuth() {
+  await ensureSchema();
+  return nativeAuth ??= createAuth(true);
 }

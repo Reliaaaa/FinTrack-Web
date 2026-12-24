@@ -26,7 +26,7 @@ permissions:
 
 jobs:
   native-beta-apk:
-    if: github.ref == 'refs/heads/androidapp' || (github.event_name == 'pull_request' && github.base_ref == 'androidapp')
+    if: github.ref == 'refs/heads/androidapp' || (github.event_name == 'pull_request' && github.base_ref == 'androidapp') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

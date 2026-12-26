@@ -133,6 +133,9 @@ public final class MainActivity extends Activity {
     private boolean enterPage = true, motionEnabled, animatePage, webBusy;
     private final List<View> animatedCards = new ArrayList<>();
     private final ExecutorService webRequests = Executors.newSingleThreadExecutor();
+    private final android.os.Handler passwordResetHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private long passwordResetGeneration;
+    private Form passwordResetForm;
     private final ExecutorService marketRequests = Executors.newSingleThreadExecutor();
     private WebAccount web = new WebAccount();
     private CancellationSignal googleCredentialCancellation;
@@ -405,6 +408,10 @@ public final class MainActivity extends Activity {
         });
         passwordRow.addView(reveal);
         welcome.addView(passwordRow);
+        space(welcome, 6);
+        TextView forgotPassword = button("Lupa kata sandi?", false, () -> startPasswordReset(email, null));
+        forgotPassword.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        welcome.addView(forgotPassword, new LinearLayout.LayoutParams(-1, -2));
         space(welcome, 18);
         welcome.addView(button("Masuk ke Dasbor   →", true, () -> startLogin(email, password)));
         space(welcome, 8);
@@ -3835,7 +3842,197 @@ public final class MainActivity extends Activity {
         Form form = new Form();
         EditText email = form.field("Email", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
         EditText password = form.field("Kata sandi", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        TextView forgot = button("Lupa kata sandi?", false, () -> startPasswordReset(email, form));
+        forgot.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout.LayoutParams forgotParams = new LinearLayout.LayoutParams(-1, -2);
+        forgotParams.topMargin = dp(8);
+        form.fields.addView(forgot, forgotParams);
         form.showDialog("Masuk ke FinTrack Web", "Masuk", () -> startLogin(email, password));
+    }
+
+    private void startPasswordReset(EditText sourceEmail, Form loginForm) {
+        String address = value(sourceEmail);
+        if (webBusy) { notice("Permintaan akun sedang berjalan."); return; }
+        if (loginForm != null && loginForm.dialog != null && loginForm.dialog.isShowing()) loginForm.dialog.dismiss();
+        long generation = ++passwordResetGeneration;
+        WebAccount resetAccount = new WebAccount();
+        Form form = new Form();
+        passwordResetForm = form;
+        EditText resetEmail = form.field("Email", address, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        form.fields.addView(text("Kami akan mengirim kode verifikasi 6 digit ke email ini. Kode berlaku 4 menit.", 14, muted, false));
+        form.showSheet("Atur ulang kata sandi", "Kirim kode", () -> {
+            String submittedAddress = value(resetEmail);
+            if (!PasswordResetPolicy.validEmail(submittedAddress)) {
+                resetEmail.setError("Masukkan email yang valid.");
+                return false;
+            }
+            if (webBusy) { notice("Permintaan akun sedang berjalan."); return false; }
+            webBusy = true;
+            form.enableSubmit(false);
+            resetEmail.setEnabled(false);
+            webRequests.execute(() -> {
+                Exception failure = null;
+                try { resetAccount.requestPasswordReset(submittedAddress); } catch (Exception error) { failure = error; }
+                Exception result = failure;
+                runOnUiThread(() -> {
+                    webBusy = false;
+                    if (!passwordResetCurrent(form, generation)) return;
+                    if (result != null) {
+                        form.enableSubmit(true);
+                        resetEmail.setEnabled(true);
+                        notice(accountFailure(result));
+                        return;
+                    }
+                    form.preserveResetFlow = true;
+                    form.dialog.dismiss();
+                    showPasswordResetOtp(resetAccount, submittedAddress, generation);
+                });
+            });
+            return false;
+        });
+        observePasswordReset(form, generation);
+    }
+
+    private void showPasswordResetOtp(WebAccount resetAccount, String address, long generation) {
+        Form form = new Form();
+        passwordResetForm = form;
+        EditText otp = form.field("Kode OTP", "", InputType.TYPE_CLASS_NUMBER);
+        otp.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(6)});
+        otp.setKeyListener(android.text.method.DigitsKeyListener.getInstance("0123456789"));
+        TextView countdown = text("Kode berlaku 04:00", 13, muted, false);
+        LinearLayout.LayoutParams timerParams = new LinearLayout.LayoutParams(-1, -2);
+        timerParams.topMargin = dp(8);
+        form.fields.addView(countdown, timerParams);
+        TextView resend = button("Kirim ulang kode (60 dtk)", false, () -> {});
+        resend.setEnabled(false);
+        form.fields.addView(resend);
+        final long[] validUntil = {android.os.SystemClock.elapsedRealtime() + 240_000L};
+        final long[] resendAt = {android.os.SystemClock.elapsedRealtime() + 60_000L};
+        final Runnable[] ticker = new Runnable[1];
+        ticker[0] = () -> {
+            if (!passwordResetCurrent(form, generation) || !form.dialog.isShowing()) return;
+            long now = android.os.SystemClock.elapsedRealtime();
+            long left = Math.max(0, validUntil[0] - now);
+            countdown.setText("Kode berlaku " + String.format(Locale.ROOT, "%02d:%02d", left / 60_000, (left % 60_000) / 1000));
+            long wait = Math.max(0, resendAt[0] - now);
+            resend.setEnabled(wait == 0 && !webBusy);
+            resend.setText(wait == 0 ? "Kirim ulang kode" : "Kirim ulang kode (" + ((wait + 999) / 1000) + " dtk)");
+            passwordResetHandler.postDelayed(ticker[0], 1000);
+        };
+        passwordResetHandler.post(ticker[0]);
+        resend.setOnClickListener(view -> {
+            if (android.os.SystemClock.elapsedRealtime() < resendAt[0] || webBusy) return;
+            webBusy = true;
+            resend.setEnabled(false);
+            webRequests.execute(() -> {
+                Exception failure = null;
+                try { resetAccount.requestPasswordReset(address); } catch (Exception error) { failure = error; }
+                Exception result = failure;
+                runOnUiThread(() -> {
+                    webBusy = false;
+                    if (!passwordResetCurrent(form, generation) || !form.dialog.isShowing()) return;
+                    if (result != null) { notice(accountFailure(result)); return; }
+                    long now = android.os.SystemClock.elapsedRealtime();
+                    validUntil[0] = now + 240_000L;
+                    resendAt[0] = now + 60_000L;
+                    otp.setText("");
+                    notice("Jika email terdaftar, kode baru telah dikirim.");
+                });
+            });
+        });
+        form.showSheet("Verifikasi email", "Verifikasi", () -> {
+            String code = value(otp);
+            if (!PasswordResetPolicy.validOtp(code)) { otp.setError("Masukkan kode 6 digit."); return false; }
+            if (android.os.SystemClock.elapsedRealtime() >= validUntil[0]) { otp.setError("Kode kedaluwarsa. Kirim ulang kode."); return false; }
+            if (webBusy) return false;
+            webBusy = true;
+            form.enableSubmit(false);
+            webRequests.execute(() -> {
+                String token = null;
+                Exception failure = null;
+                try { token = resetAccount.verifyPasswordReset(address, code).getString("token"); }
+                catch (Exception error) { failure = error; }
+                String resultToken = token;
+                Exception result = failure;
+                runOnUiThread(() -> {
+                    webBusy = false;
+                    if (!passwordResetCurrent(form, generation) || !form.dialog.isShowing()) return;
+                    if (result != null || resultToken == null || resultToken.isEmpty()) {
+                        form.enableSubmit(true);
+                        otp.setError("Kode salah atau kedaluwarsa. Periksa kode dan coba lagi.");
+                        if (result instanceof WebAccount.RequestError && ((WebAccount.RequestError) result).status == 429) notice(accountFailure(result));
+                        return;
+                    }
+                    passwordResetHandler.removeCallbacks(ticker[0]);
+                    form.preserveResetFlow = true;
+                    form.dialog.dismiss();
+                    showPasswordResetNewPassword(resetAccount, address, resultToken, generation);
+                });
+            });
+            return false;
+        });
+        observePasswordReset(form, generation);
+    }
+
+    private void showPasswordResetNewPassword(WebAccount resetAccount, String address, String token, long generation) {
+        Form form = new Form();
+        passwordResetForm = form;
+        EditText password = form.field("Kata sandi baru", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        EditText confirmation = form.field("Konfirmasi kata sandi", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        form.showSheet("Buat kata sandi baru", "Simpan kata sandi", () -> {
+            String next = password.getText().toString();
+            if (!PasswordResetPolicy.validPassword(next)) { password.setError("Gunakan minimal 8 karakter dan maksimal 72 byte."); return false; }
+            if (!PasswordResetPolicy.passwordsMatch(next, confirmation.getText().toString())) { confirmation.setError("Konfirmasi kata sandi belum cocok."); return false; }
+            if (webBusy) return false;
+            webBusy = true;
+            form.enableSubmit(false);
+            webRequests.execute(() -> {
+                Exception failure = null;
+                try { resetAccount.resetPassword(address, token, next); } catch (Exception error) { failure = error; }
+                Exception result = failure;
+                runOnUiThread(() -> {
+                    webBusy = false;
+                    if (!passwordResetCurrent(form, generation) || !form.dialog.isShowing()) return;
+                    if (result != null) {
+                        form.enableSubmit(true);
+                        notice(accountFailure(result));
+                        return;
+                    }
+                    password.getText().clear();
+                    confirmation.getText().clear();
+                    passwordResetGeneration++;
+                    passwordResetForm = null;
+                    form.dialog.dismiss();
+                    notice("Kata sandi berhasil diperbarui. Silakan masuk kembali.");
+                });
+            });
+            return false;
+        });
+        observePasswordReset(form, generation);
+        Runnable invalidate = form.onDismiss;
+        form.onDismiss = () -> {
+            password.getText().clear();
+            confirmation.getText().clear();
+            invalidate.run();
+        };
+    }
+
+    private void observePasswordReset(Form form, long generation) {
+        form.onDismiss = () -> {
+            if (!form.preserveResetFlow && passwordResetForm == form && passwordResetGeneration == generation) {
+                passwordResetGeneration++;
+                passwordResetForm = null;
+            }
+        };
+    }
+
+    private boolean passwordResetCurrent(Form form, long generation) {
+        return !isFinishing() && !isDestroyed() && passwordResetGeneration == generation && passwordResetForm == form;
+    }
+
+    private String accountFailure(Exception error) {
+        return error instanceof WebAccount.RequestError ? error.getMessage()
+            : "Tidak dapat menghubungi layanan akun. Periksa koneksi lalu coba lagi.";
     }
 
     private boolean startLogin(EditText email, EditText password) {
@@ -4371,6 +4568,8 @@ public final class MainActivity extends Activity {
     private final class Form {
         private Dialog dialog;
         private TextView sheetSubmit;
+        private Runnable onDismiss;
+        private boolean preserveResetFlow;
         final LinearLayout fields = column();
         final boolean transaction;
 
@@ -4583,6 +4782,7 @@ public final class MainActivity extends Activity {
             });
             dialog.setOnDismissListener(ignored -> {
                 openFormSheets--;
+                if (onDismiss != null) onDismiss.run();
                 if (underlying != null && underlying == pageLayer) {
                     underlying.animate().cancel();
                     underlying.setTranslationY(0);

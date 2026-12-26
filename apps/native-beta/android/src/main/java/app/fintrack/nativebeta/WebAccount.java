@@ -44,6 +44,19 @@ final class WebAccount {
         return request("/api/v1/auth/native/google/nonce", new JSONObject().put("intent", intent));
     }
 
+    JSONObject requestPasswordReset(String email) throws IOException, JSONException {
+        return request("/api/v1/auth/password-reset/request", new JSONObject().put("email", email));
+    }
+
+    JSONObject verifyPasswordReset(String email, String otp) throws IOException, JSONException {
+        return request("/api/v1/auth/password-reset/verify", new JSONObject().put("email", email).put("otp", otp));
+    }
+
+    JSONObject resetPassword(String email, String token, String password) throws IOException, JSONException {
+        return request("/api/v1/auth/password-reset/reset", new JSONObject().put("email", email)
+            .put("token", token).put("password", password));
+    }
+
     JSONObject googleSignIn(String idToken, String nonce) throws IOException, JSONException {
         cookies.getCookieStore().removeAll();
         try {

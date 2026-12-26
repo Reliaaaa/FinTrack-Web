@@ -41,7 +41,7 @@ Simpan kredensial di Vercel atau GitHub Secrets. CI menjalankan PostgreSQL semen
 
 ### Neon khusus FinTrack
 
-Resource Neon untuk FinTrack memasok `DATABASE_URL` ke proyek Vercel. Environment Production memiliki `APP_URL` dan `CRON_SECRET`. Better Auth memakai PostgreSQL yang sama dengan data keuangan. Atur `BETTER_AUTH_SECRET` dan `APP_URL` sebelum deploy versi ini. Pendaftar email baru langsung mendapat sesi. Pemulihan kata sandi melalui email tidak tersedia. Migrasi mempertahankan ID, data, password hash, dan akses akun lama. Sesi lama berlaku sampai kedaluwarsa atau dicabut. URL callback Google tetap `/api/v1/auth/google/callback`.
+Resource Neon untuk FinTrack memasok `DATABASE_URL` ke proyek Vercel. Environment Production memiliki `APP_URL` dan `CRON_SECRET`. Better Auth memakai PostgreSQL yang sama dengan data keuangan. Atur `BETTER_AUTH_SECRET` dan `APP_URL` sebelum deploy versi ini. Pendaftar email baru langsung mendapat sesi. Reset kata sandi memakai OTP email dan memerlukan konfigurasi SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`) pada environment server. Tes SMTP nyata belum diverifikasi. Migrasi mempertahankan ID, data, password hash, dan akses akun lama. Sesi lama berlaku sampai kedaluwarsa atau dicabut. URL callback Google tetap `/api/v1/auth/google/callback`.
 
 Sambungan Neon saat penyiapan mengisi variabel untuk Production, Preview, dan Development. Verifikasi preview dengan pembacaan status dan tampilan login. Pisahkan database Preview jika perlu melakukan pengujian yang menulis data.
 

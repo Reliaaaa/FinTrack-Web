@@ -816,7 +816,7 @@ public final class MainActivity extends Activity {
         TextView heading = pageHeadline;
         scroll.setOnScrollChangeListener((view, x, y, oldX, oldY) -> {
             float folded = Math.min(1f, Math.max(0f, y / (float) dp(92)));
-            boolean collapsed = bar.onPageScroll(y, animateGlass);
+            boolean collapsed = bar.onPageScroll(y);
             if (!tablet) {
                 floatingDock.setTranslationY(animateGlass ? dp(2) * folded : 0f);
                 floatingDock.refreshGlass();

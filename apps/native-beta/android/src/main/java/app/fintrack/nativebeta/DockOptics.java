@@ -33,7 +33,7 @@ final class DockOptics {
         optics = loadOptics(dock, dark);
     }
 
-    private static RuntimeShader loadOptics(View dock, boolean dark) {
+    static RuntimeShader loadOptics(View dock, boolean dark) {
         try {
             if (shaderSource == null) {
                 try (InputStream in = dock.getContext().getAssets().open("liquid-glass/local-glass.agsl");

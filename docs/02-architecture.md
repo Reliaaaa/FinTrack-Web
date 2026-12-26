@@ -85,6 +85,6 @@ Tailwind, shadcn, TanStack Query, NestJS, Prisma, Redis, dan object storage yang
 
 1. Uji registrasi, sesi, isolasi data, konflik versi, dan migrasi SQL dengan PostgreSQL nyata; pastikan backup dan pemulihan bekerja.
 2. Tambahkan paginasi server dan indeks/filter transaksi pada model relasional. Filter tanggal/kategori browser dan anggaran per bulan sudah ada di kode, tetapi tetap perlu uji terhadap data akun.
-3. Selesaikan Google OAuth, reset password, lalu uji seluruh boundary sesi.
+3. Verifikasi Google OAuth dan reset password OTP end-to-end, termasuk provider email, lalu uji seluruh boundary sesi.
 4. Rancang penyelesaian konflik yang dapat menggabungkan perubahan aman. Saat memperbesar volume, pecah `finance_data` menjadi tabel dompet/transaksi/anggaran/jadwal dengan foreign key dan indeks.
 5. Jalankan uji end-to-end dan pemeriksaan performa sebelum menandai P0 siap produksi.

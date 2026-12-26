@@ -352,9 +352,12 @@ public final class MainActivity extends Activity {
         scroll.setFillViewport(true);
         scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{pageStart, pageEnd}));
         LinearLayout content = column();
-        content.setPadding(dp(22), dp(36), dp(22), dp(30));
+        int gutter = dp(stackControls() ? 16 : 22);
+        content.setPadding(gutter, dp(28), gutter, dp(28));
         content.setGravity(Gravity.CENTER_VERTICAL);
-        scroll.addView(content);
+        // Keep the sign-in form readable on tablets and in landscape.
+        int formWidth = getResources().getConfiguration().screenWidthDp >= 600 ? dp(520) : -1;
+        scroll.addView(content, new FrameLayout.LayoutParams(formWidth, -2, Gravity.CENTER_HORIZONTAL));
         LinearLayout branding = row();
         branding.addView(brandIcon(), new LinearLayout.LayoutParams(dp(39), dp(39)));
         gap(branding, 9);
@@ -368,7 +371,8 @@ public final class MainActivity extends Activity {
         eyebrow.setLetterSpacing(.12f);
         welcome.addView(eyebrow);
         space(welcome, 12);
-        TextView title = text("Selamat datang kembali", 35, ink, true);
+        TextView title = text("Selamat datang kembali", stackControls() ? 26 : 31, ink, true);
+        title.setAccessibilityHeading(true);
         title.setTypeface(headingFont);
         welcome.addView(title);
         space(welcome, 10);
@@ -376,11 +380,15 @@ public final class MainActivity extends Activity {
         space(welcome, 20);
         EditText email = edit("nama@email.com", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
         EditText password = edit("Minimal 8 karakter", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        welcome.addView(text("Alamat email", 14, moss, true));
+        email.setAutofillHints(View.AUTOFILL_HINT_EMAIL_ADDRESS);
+        email.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
+        password.setAutofillHints(View.AUTOFILL_HINT_PASSWORD);
+        password.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        welcome.addView(fieldLabel("Alamat email", email));
         space(welcome, 7);
         welcome.addView(email);
         space(welcome, 15);
-        welcome.addView(text("Kata sandi", 14, moss, true));
+        welcome.addView(fieldLabel("Kata sandi", password));
         space(welcome, 7);
         LinearLayout passwordRow = row();
         weighted(passwordRow, password);
@@ -559,10 +567,33 @@ public final class MainActivity extends Activity {
         return label;
     }
 
+    private boolean stackControls() {
+        android.content.res.Configuration config = getResources().getConfiguration();
+        return config.screenWidthDp < 360 || config.fontScale > 1.2f;
+    }
+
+    private TextView fieldLabel(String title, EditText input) {
+        TextView label = text(title, 14, moss, true);
+        if (input.getId() == View.NO_ID) input.setId(View.generateViewId());
+        label.setLabelFor(input.getId());
+        return label;
+    }
+
+    private TextView amountLabel(String value, int color) {
+        TextView amount = text(value, 20, color, true);
+        amount.setTextDirection(View.TEXT_DIRECTION_LTR);
+        // Allow wrapping at the smallest size rather than hiding significant digits.
+        amount.setAutoSizeTextTypeUniformWithConfiguration(14, 20, 1, TypedValue.COMPLEX_UNIT_SP);
+        amount.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
+        return amount;
+    }
+
     private TextView button(String label, boolean primary, Runnable action) {
         TextView view = text(label, 13, primary ? ink : moss, true);
         view.setGravity(Gravity.CENTER);
-        view.setPadding(dp(14), dp(9), dp(14), dp(9));
+        int inset = dp(stackControls() ? 10 : 14);
+        view.setPadding(inset, dp(10), inset, dp(10));
+        view.setMinWidth(dp(48));
         view.setMinHeight(dp(48));
         liquidButton(view, 12, primary, action);
         return view;
@@ -591,7 +622,8 @@ public final class MainActivity extends Activity {
 
     private LinearLayout panel() {
         LinearLayout card = column();
-        card.setPadding(dp(14), dp(14), dp(14), dp(14));
+        int inset = dp(stackControls() ? 12 : 16);
+        card.setPadding(inset, inset, inset, inset);
         card.setBackground(shape(surface, 16, true));
         card.setElevation(dp(1));
         return card;
@@ -662,10 +694,9 @@ public final class MainActivity extends Activity {
         layer.addView(chrome, chromeParams);
         if (tablet) layer.addView(tabletNavigation(), new FrameLayout.LayoutParams(railWidth, -1, Gravity.LEFT));
 
-        LinearLayout bar = row();
+        FloatingHeader bar = new FloatingHeader(this, data.dark(), surface);
         bar.setPadding(dp(16), dp(8), dp(16), dp(8));
-        bar.setBackgroundColor(surface);
-        bar.setElevation(dp(4));
+        bar.setElevation(dp(3));
         ImageView icon = brandIcon();
         boolean compactHeader = getResources().getConfiguration().screenWidthDp < 360;
         if (!compactHeader) {
@@ -698,14 +729,17 @@ public final class MainActivity extends Activity {
         chrome.addView(bar, new LinearLayout.LayoutParams(-1, -2));
 
         ScrollView scroll = new ScrollView(this);
+        bar.setBackdropSource(scroll);
         renderedScroll = scroll;
         renderedTab = tab;
         scroll.setClipToPadding(false);
         scroll.setFillViewport(true);
-        chrome.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(-1, 0, 1);
+        scrollParams.topMargin = -dp(FloatingHeader.HEIGHT_DP);
+        chrome.addView(scroll, scrollParams);
         LinearLayout page = column();
         int pageGutter = Math.max(20, Math.min(28, Math.round(screenWidth * .062f)));
-        page.setPadding(dp(pageGutter), dp(20), dp(pageGutter), dp(tablet ? 78 : 142));
+        page.setPadding(dp(pageGutter), dp(FloatingHeader.HEIGHT_DP + 20), dp(pageGutter), dp(tablet ? 78 : 142));
         int pageWidth = !tablet && screenWidth >= 760 ? dp(720) : -1;
         scroll.addView(page, new ScrollView.LayoutParams(pageWidth, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
 
@@ -763,7 +797,15 @@ public final class MainActivity extends Activity {
             floatingDock.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
         }
         int dockMargin = Math.min(pageGutter - 6, Math.max(10, (screenWidth - 300) / 2));
-        if (!tablet) layer.addView(floatingDock, overlay(roomy ? dp(415) : -1, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, dockMargin, 9));
+        if (!tablet) {
+            FrameLayout.LayoutParams dockParams = overlay(roomy ? dp(415) : -1, -2,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, dockMargin, 9);
+            // Reserve six full touch targets before allocating decorative side margins.
+            int slots = glyphs.length * dp(48) + floatingDock.getPaddingLeft() + floatingDock.getPaddingRight();
+            int availableMargin = Math.max(0, (dp(screenWidth) - slots) / 2);
+            dockParams.leftMargin = dockParams.rightMargin = Math.min(dp(dockMargin), availableMargin);
+            layer.addView(floatingDock, dockParams);
+        }
         if (!tablet && animatePage) floatingDock.postDelayed(floatingDock::refreshGlass, 350);
         if (!tablet && changedTab && animateGlass) floatingDock.post(() -> {
             if (floatingDock != glassDock) return;
@@ -774,6 +816,7 @@ public final class MainActivity extends Activity {
         TextView heading = pageHeadline;
         scroll.setOnScrollChangeListener((view, x, y, oldX, oldY) -> {
             float folded = Math.min(1f, Math.max(0f, y / (float) dp(92)));
+            boolean collapsed = bar.onPageScroll(y, animateGlass);
             if (!tablet) {
                 floatingDock.setTranslationY(animateGlass ? dp(2) * folded : 0f);
                 floatingDock.refreshGlass();
@@ -786,11 +829,11 @@ public final class MainActivity extends Activity {
                     heading.setScaleY(1f - .11f * folded);
                 }
             }
-            String title = folded < .55f ? expandedTitle : compactTitle;
+            String title = collapsed ? compactTitle : expandedTitle;
             if (!title.contentEquals(brand.getText())) {
                 brand.animate().cancel();
                 brand.setText(title);
-                if (motionEnabled) {
+                if (animateGlass) {
                     brand.setAlpha(.6f);
                     brand.setTranslationY(dp(3));
                     brand.animate().alpha(1).translationY(0).setDuration(200).setInterpolator(Motion.ENTER).start();
@@ -920,6 +963,7 @@ public final class MainActivity extends Activity {
         gap(title, 10);
         TextView heading = text("Cari transaksi", 20, ink, true);
         heading.setTypeface(headingFont);
+        heading.setAccessibilityHeading(true);
         weighted(title, heading);
         TextView close = button("×", false, () -> closeSearch(true));
         close.setContentDescription("Tutup pencarian");
@@ -929,6 +973,7 @@ public final class MainActivity extends Activity {
         String[] enteredQuery = {query};
         EditText input = edit("Judul, kategori, dompet, atau nominal", query, InputType.TYPE_CLASS_TEXT);
         input.setContentDescription("Cari transaksi");
+        input.setSingleLine(true);
         input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
         panel.addView(input);
         space(panel, 7);
@@ -937,7 +982,8 @@ public final class MainActivity extends Activity {
         scroll.addView(results);
         panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         Runnable submit = () -> openSearchResults(enteredQuery[0]);
-        panel.addView(button("Buka hasil di Transaksi", true, submit));
+        TextView showResults = button("Buka hasil di Transaksi", true, submit);
+        panel.addView(showResults);
         input.setOnEditorActionListener((view, action, event) -> {
             if (action != android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) return false;
             submit.run();
@@ -953,10 +999,14 @@ public final class MainActivity extends Activity {
             @Override public void afterTextChanged(Editable value) {}
         });
         int initialHeight = Math.min(dp(395), Math.max(dp(240), host.getHeight() - dp(16)));
-        overlay.addView(panel, overlay(-1, initialHeight, Gravity.BOTTOM, 10, 8));
+        int panelWidth = host.getWidth() >= dp(600) ? dp(520) : -1;
+        overlay.addView(panel, overlay(panelWidth, initialHeight, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 10, 8));
         // Keep the drawer and its scrolling results inside the available window, including when the IME resizes it.
         overlay.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) -> {
             int height = Math.min(dp(395), Math.max(0, b - t - dp(16)));
+            // With a landscape keyboard, keep the field and IME search action reachable.
+            title.setVisibility(height < dp(212) ? View.GONE : View.VISIBLE);
+            showResults.setVisibility(height < dp(156) ? View.GONE : View.VISIBLE);
             if (height > 0 && panel.getLayoutParams().height != height) {
                 ViewGroup.LayoutParams size = panel.getLayoutParams();
                 size.height = height;
@@ -965,16 +1015,24 @@ public final class MainActivity extends Activity {
         });
         host.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
         pageLayer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        panel.setFocusableInTouchMode(true);
-        panel.requestFocus();
-        panel.announceForAccessibility("Pencarian transaksi dibuka");
+        panel.setAccessibilityPaneTitle("Pencarian transaksi");
+        input.requestFocus();
+        input.setSelection(input.length());
+        input.post(() -> {
+            if (searchOverlay == overlay && !drawerClosing && input.hasFocus()) {
+                android.view.WindowInsetsController controller = input.getWindowInsetsController();
+                if (controller != null) controller.show(WindowInsets.Type.ime());
+            }
+        });
         float push = Math.min(dp(125), host.getHeight() * .24f);
         if (motionEnabled) {
             int[] source = new int[2];
             anchor.getLocationOnScreen(source);
             pageLayer.animate().cancel();
             pageLayer.animate().translationY(-push).setDuration(240).setInterpolator(Motion.ENTER).start();
-            panel.setTranslationY(dp(70));
+            panel.setPivotX(anchor.getX() + anchor.getWidth() / 2f - (host.getWidth() - (panelWidth > 0 ? panelWidth : host.getWidth())) / 2f);
+            panel.setPivotY(initialHeight);
+            panel.setTranslationY(dp(48));
             panel.setAlpha(0f);
             panel.setScaleX(.97f);
             panel.setScaleY(.97f);
@@ -1148,7 +1206,8 @@ public final class MainActivity extends Activity {
         eyebrow.setLetterSpacing(.10f);
         page.addView(eyebrow);
         space(page, 7);
-        TextView headline = text(title, 27, ink, true);
+        TextView headline = text(title, stackControls() ? 24 : 27, ink, true);
+        headline.setAccessibilityHeading(true);
         headline.setTypeface(headingFont);
         headline.setLetterSpacing(-.025f);
         pageHeadline = headline;
@@ -1234,13 +1293,9 @@ public final class MainActivity extends Activity {
     }
 
     private TextView summaryCaption(String value, int color, boolean bold, boolean compact) {
-        TextView caption = text(value, compact ? 11 : 12, color, bold);
-        if (compact) {
-            caption.setMaxLines(1);
-            caption.setEllipsize(TextUtils.TruncateAt.END);
-            if (android.os.Build.VERSION.SDK_INT >= 26) {
-                caption.setAutoSizeTextTypeUniformWithConfiguration(9, 11, 1, TypedValue.COMPLEX_UNIT_SP);
-            }
+        TextView caption = text(value, 12, color, bold);
+        if (compact && !stackControls()) {
+            caption.setAutoSizeTextTypeUniformWithConfiguration(11, 12, 1, TypedValue.COMPLEX_UNIT_SP);
         }
         return caption;
     }
@@ -1265,10 +1320,7 @@ public final class MainActivity extends Activity {
         }
         box.addView(top);
         space(box, 8);
-        boolean totalWealth = "Kekayaan bersih".equals(title);
-        TextView metric = text(rupiah(amount), totalWealth ? 20 : 18, ink, true);
-        if (totalWealth) metric.setTypeface(headingFont);
-        metric.setFontFeatureSettings("'tnum'");
+        TextView metric = amountLabel(rupiah(amount), ink);
         box.addView(metric);
         if (animatePage && !data.minimalMotion()) Motion.number(metric, rupiah(amount));
         if (detail != null) {
@@ -1279,6 +1331,11 @@ public final class MainActivity extends Activity {
     }
 
     private void pair(LinearLayout page, View left, View right) {
+        if (stackControls()) {
+            card(page, left);
+            card(page, right);
+            return;
+        }
         LinearLayout boxes = row();
         boxes.setGravity(Gravity.TOP);
         boxes.addView(left, new LinearLayout.LayoutParams(0, -2, 1));
@@ -1495,7 +1552,7 @@ public final class MainActivity extends Activity {
         View dot = new View(this);
         dot.setBackground(shape(color, 4, false));
         dot.setLayoutParams(new LinearLayout.LayoutParams(dp(8), dp(8)));
-        lineItem(page, dot, title, detail, rupiah(amount), ink, color);
+        lineItem(page, dot, title, detail, rupiah(amount), muted, color);
     }
 
     private void divider(LinearLayout page) {
@@ -1595,10 +1652,31 @@ public final class MainActivity extends Activity {
         }
         weighted(item, info);
         if (value != null) {
-            gap(item, 8);
-            item.addView(text(value, 13, amountColor, true));
+            TextView amount = text(value, 13, amountColor, true);
+            if (stackControls() || amount.getPaint().measureText(value) > dp(132)) {
+                space(info, 5);
+                info.addView(amount);
+            } else {
+                gap(item, 8);
+                item.addView(amount);
+            }
         }
         page.addView(item, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private LinearLayout actionRow(int gapDp, View... items) {
+        LinearLayout controls = row();
+        boolean stacked = stackControls();
+        if (stacked) controls.setOrientation(LinearLayout.VERTICAL);
+        for (int index = 0; index < items.length; index++) {
+            if (index > 0) {
+                if (stacked) space(controls, gapDp);
+                else gap(controls, gapDp);
+            }
+            if (stacked) controls.addView(items[index]);
+            else weighted(controls, items[index]);
+        }
+        return controls;
     }
 
     private void transactions(LinearLayout page) {
@@ -1615,16 +1693,13 @@ public final class MainActivity extends Activity {
         searchRow.addView(transactionFilter("download", "CSV", "Unduh CSV", () -> shareEntries(filteredTransactions(), "Transaksi FinTrack")));
         filters.addView(searchRow);
         space(filters, 8);
-        LinearLayout rowFilters = row();
         String walletLabel = walletFilter.isEmpty() ? "Semua dompet" : data.walletName(walletFilter);
-        weighted(rowFilters, transactionFilter("wallet", walletLabel, "Dompet: " + walletLabel, this::chooseWalletFilter));
-        gap(rowFilters, 7);
+        View walletChoice = transactionFilter("wallet", walletLabel, "Dompet: " + walletLabel, this::chooseWalletFilter);
         String typeLabel = filter == 0 ? "Semua tipe" : TYPE_LABELS[filter - 1];
-        weighted(rowFilters, transactionFilter("filter", typeLabel, "Jenis transaksi: " + typeLabel, () ->
+        filters.addView(actionRow(7, walletChoice, transactionFilter("filter", typeLabel, "Jenis transaksi: " + typeLabel, () ->
             new AlertDialog.Builder(this).setTitle("Jenis transaksi")
                 .setSingleChoiceItems(new String[]{"Semua tipe", "Pemasukan", "Pengeluaran", "Transfer"}, filter,
-                    (dialog, selected) -> { filter = selected; dialog.dismiss(); render(); }).show()));
-        filters.addView(rowFilters);
+                    (dialog, selected) -> { filter = selected; dialog.dismiss(); render(); }).show())));
         space(filters, 7);
         String categoryLabel = categoryFilter.isEmpty() ? "Semua kategori" : categoryFilter;
         filters.addView(transactionFilter("tag", categoryLabel, "Kategori: " + categoryLabel, () -> {
@@ -1636,11 +1711,7 @@ public final class MainActivity extends Activity {
             });
         }));
         space(filters, 7);
-        LinearLayout dates = row();
-        weighted(dates, transactionDateFilter(true));
-        gap(dates, 7);
-        weighted(dates, transactionDateFilter(false));
-        filters.addView(dates);
+        filters.addView(actionRow(7, transactionDateFilter(true), transactionDateFilter(false)));
         card(page, filters);
 
         LinearLayout list = panel();
@@ -1805,13 +1876,17 @@ public final class MainActivity extends Activity {
     }
 
     private void transactionTableRow(LinearLayout list, JSONObject entry) {
+        boolean compact = stackControls();
+        if (entry == null && compact) return;
         LinearLayout line = row();
         line.setPadding(dp(8), dp(9), dp(8), dp(9));
         if (entry == null) line.setBackground(shape(pale, 8, false));
         int labelColor = entry == null && data.dark() ? ink : muted;
         TextView date = text(entry == null ? "TANGGAL" : displayDate(entry.optString("date")), 11, labelColor, entry == null);
-        line.addView(date, new LinearLayout.LayoutParams(dp(70), -2));
-        gap(line, 5);
+        if (!compact) {
+            line.addView(date, new LinearLayout.LayoutParams(dp(70), -2));
+            gap(line, 5);
+        }
         LinearLayout details = column();
         if (entry == null) details.addView(text("TRANSAKSI", 11, labelColor, true));
         else {
@@ -1829,14 +1904,27 @@ public final class MainActivity extends Activity {
             space(details, 4);
             details.addView(text(detail, 11, muted, false));
         }
-        weighted(line, details);
-        gap(line, 6);
+        if (!compact) {
+            weighted(line, details);
+            gap(line, 6);
+        }
         int color = entry != null && "expense".equals(entry.optString("type")) ? negative : moss;
         TextView amount = text(entry == null ? "NOMINAL" : entryAmount(entry), entry == null ? 11 : 13,
             entry == null ? labelColor : color, true);
         amount.setGravity(Gravity.END);
-        amount.setMaxWidth(dp(105));
-        line.addView(amount, new LinearLayout.LayoutParams(-2, -2));
+        if (compact) {
+            LinearLayout top = row();
+            top.addView(date);
+            gap(top, 6);
+            weighted(top, amount);
+            line.setOrientation(LinearLayout.VERTICAL);
+            line.addView(top);
+            space(line, 5);
+            line.addView(details);
+        } else {
+            amount.setMaxWidth(dp(105));
+            line.addView(amount, new LinearLayout.LayoutParams(-2, -2));
+        }
         list.addView(line);
         if (entry != null) {
             if (ordinaryTransaction(entry)) transactionActions(list, entry);
@@ -1911,10 +1999,11 @@ public final class MainActivity extends Activity {
     }
 
     private void confirmDelete(String collection, JSONObject item, String label) {
-        new AlertDialog.Builder(this).setTitle("Hapus " + label + "?")
-            .setMessage(item.optString("title", item.optString("name", item.optString("category"))))
-            .setNegativeButton("Batal", null)
-            .setPositiveButton("Hapus", (dialog, selected) -> changeRecord(collection, item.optString("id"), null)).show();
+        String name = item.optString("title", item.optString("name", item.optString("category")));
+        confirmSheet("Hapus " + label + "?", name, "Hapus", true, () -> {
+            changeRecord(collection, item.optString("id"), null);
+            return true;
+        });
     }
 
     private TextView secondaryAction(String label, boolean destructive, Runnable handler) {
@@ -1939,8 +2028,7 @@ public final class MainActivity extends Activity {
         LinearLayout metric = column();
         metric.addView(text(label, 13, muted, false));
         space(metric, 7);
-        TextView amount = text(value, 19, ink, true);
-        amount.setFontFeatureSettings("'tnum'");
+        TextView amount = amountLabel(value, ink);
         metric.addView(amount);
         if (animatePage && !data.minimalMotion() && value.contains("Rp ")) Motion.number(amount, value);
         if (detail != null) {
@@ -1969,11 +2057,8 @@ public final class MainActivity extends Activity {
             spent += data.budgetSpent(budget, period);
         }
         LinearLayout totals = panel();
-        LinearLayout top = row();
-        weighted(top, metric("Total dianggarkan", rupiah(limit), null));
-        gap(top, 10);
-        weighted(top, metric("Total terpakai", rupiah(spent), null));
-        totals.addView(top);
+        totals.addView(actionRow(10, metric("Total dianggarkan", rupiah(limit), null),
+            metric("Total terpakai", rupiah(spent), null)));
         space(totals, 15);
         totals.addView(metric("Sisa tersedia", rupiah(limit - spent), null));
         budgetProgress(totals, spent, limit);
@@ -2057,6 +2142,9 @@ public final class MainActivity extends Activity {
             }
         };
         owner.addView(bar, new LinearLayout.LayoutParams(-1, dp(7)));
+        bar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        bar.setContentDescription(limit <= 0 ? "Belum ada nilai pembanding"
+            : rupiah(amount) + " dari " + rupiah(limit));
         if (fraction[0] == 0f) bar.post(() -> {
             ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
             animator.setDuration(240);
@@ -2240,10 +2328,9 @@ public final class MainActivity extends Activity {
         heading(page, "Target keuangan", "Investasi",
             "Pantau tabungan rupiah dan emas.");
         action(page, "Riwayat Investasi", () -> showInvestmentHistory(true));
-        LinearLayout create = row();
-        weighted(create, button("Buat tabungan emas", true, this::createGoldWallet));
-        gap(create, 8);
-        weighted(create, button("Tambah simpanan", false, () -> editSavings(null, false)));
+        LinearLayout create = actionRow(8,
+            button("Buat tabungan emas", true, this::createGoldWallet),
+            button("Tambah simpanan", false, () -> editSavings(null, false)));
         page.addView(create);
         space(page, 16);
         if (hasGoldWallet()) requestGoldQuote(false);
@@ -2323,10 +2410,9 @@ public final class MainActivity extends Activity {
                     }
                 }
                 divider(gold);
-                LinearLayout actions = row();
-                weighted(actions, button("Setor emas", true, () -> goldMovement(wallet, true)));
-                gap(actions, 7);
-                weighted(actions, button("Tarik emas", false, () -> goldMovement(wallet, false)));
+                LinearLayout actions = actionRow(7,
+                    button("Setor emas", true, () -> goldMovement(wallet, true)),
+                    button("Tarik emas", false, () -> goldMovement(wallet, false)));
                 gold.addView(actions);
                 if (goldQuote == null || goldQuoteOutdated) gold.addView(secondaryAction("Muat ulang harga", false, () -> requestGoldQuote(true)));
                 card(page, gold);
@@ -2336,10 +2422,9 @@ public final class MainActivity extends Activity {
             lineItem(card, wallet.optString("name"), "Target " + rupiah(goal), rupiah(balance), moss);
             progress(card, balance, goal, moss);
             space(card, 12);
-            LinearLayout actions = row();
-            weighted(actions, button("Setor dana", true, () -> editEntry(wallet)));
-            gap(actions, 7);
-            weighted(actions, secondaryAction("Ubah", false, () -> editSavings(wallet, false)));
+            LinearLayout actions = actionRow(7,
+                button("Setor dana", true, () -> editEntry(wallet)),
+                secondaryAction("Ubah", false, () -> editSavings(wallet, false)));
             card.addView(actions);
             card(page, card);
         }
@@ -2457,11 +2542,11 @@ public final class MainActivity extends Activity {
             space(box, 12);
             box.addView(metric("Saldo saat ini", rupiah(data.balance(wallet)), null));
             divider(box);
-            LinearLayout actions = row();
-            weighted(actions, secondaryAction("Ubah", false, () -> editWallet(wallet)));
-            weighted(actions, secondaryAction(archived ? "Aktifkan" : "Arsipkan", false,
-                () -> changeRecord("wallets", wallet.optString("id"), record("archived", !archived))));
-            weighted(actions, secondaryAction("Hapus", true, () -> confirmDelete("wallets", wallet, "dompet")));
+            LinearLayout actions = actionRow(2,
+                secondaryAction("Ubah", false, () -> editWallet(wallet)),
+                secondaryAction(archived ? "Aktifkan" : "Arsipkan", false,
+                    () -> changeRecord("wallets", wallet.optString("id"), record("archived", !archived))),
+                secondaryAction("Hapus", true, () -> confirmDelete("wallets", wallet, "dompet")));
             box.addView(actions);
             card(page, box);
         }
@@ -2500,13 +2585,14 @@ public final class MainActivity extends Activity {
         space(list, 5);
         list.addView(text(visible.size() + " jadwal tersimpan", 13, muted, false));
         space(list, 10);
-        LinearLayout filters = row();
         String[] labels = {"Semua", "Pengeluaran", "Pemasukan"};
+        View[] choices = new View[labels.length];
         for (int index = 0; index < labels.length; index++) {
             int filter = index;
-            weighted(filters, button(labels[index], index == scheduleFilter, () -> { scheduleFilter = filter; render(); }));
+            choices[index] = button(labels[index], index == scheduleFilter, () -> { scheduleFilter = filter; render(); });
+            choices[index].setSelected(index == scheduleFilter);
         }
-        list.addView(filters);
+        list.addView(actionRow(4, choices));
         for (JSONObject item : visible) {
             divider(list);
             boolean active = item.optBoolean("active");
@@ -2595,13 +2681,10 @@ public final class MainActivity extends Activity {
         ReportRange previous = report.preceding(all);
         String range = longDate(report.start) + " – " + longDate(report.end);
         heading(page, "Analitik", "Laporan Keuangan", "Atur periode laporan, lalu ekspor data transaksi ke PDF, Excel, atau CSV.");
-        LinearLayout exports = row();
-        weighted(exports, button("CSV", false, () -> saveReportFile(report, false)));
-        gap(exports, 6);
-        weighted(exports, button("Excel", false, () -> saveReportFile(report, true)));
-        gap(exports, 6);
-        weighted(exports, button("Simpan PDF", true, () -> printSummary(range, report, null)));
-        page.addView(exports);
+        page.addView(actionRow(6,
+            button("Unduh CSV", false, () -> saveReportFile(report, false)),
+            button("Unduh Excel", false, () -> saveReportFile(report, true)),
+            button("Simpan PDF", true, () -> printSummary(range, report, null))));
         space(page, 12);
         page.addView(text("Tanggal mulai", 12, moss, true));
         page.addView(button(displayDate(report.start), false, () -> setReportDate(true)));
@@ -2611,6 +2694,12 @@ public final class MainActivity extends Activity {
         space(page, 10);
         LinearLayout quick = row();
         for (int count : new int[]{1, 3, 6, 12}) {
+            if (count == 6 && stackControls()) {
+                page.addView(quick);
+                space(page, 6);
+                quick = row();
+            }
+            if (quick.getChildCount() > 0) gap(quick, 6);
             String[] dates = ReportRange.quick(period, count);
             weighted(quick, button(count + " bln", dates[0].equals(reportStart) && dates[1].equals(reportEnd), () -> {
                 reportStart = dates[0];
@@ -2886,7 +2975,7 @@ public final class MainActivity extends Activity {
         float[] growth = {animatePage ? 0f : 1f};
         LinearLayout bars = row();
         bars.setGravity(Gravity.TOP);
-        int chartHeight = dp(daily ? 96 : 172);
+        int chartHeight = dp(daily ? 84 : 172);
         if (!daily) {
             String[] ticks = new String[5];
             for (int i = 0; i < ticks.length; i++) ticks[i] = cashflowAxisLabel(scale / 4 * i);
@@ -3144,11 +3233,15 @@ public final class MainActivity extends Activity {
                         boolean connected = methods.optBoolean("googleLinked");
                         linkedStatus.setText(connected ? "Google terhubung" : "Google belum terhubung");
                         if (connected) {
-                            if (methods.optBoolean("passwordEnabled")) account.addView(button("Lepaskan Akun Google", false,
-                                () -> unlinkGoogleDialog()));
+                            if (methods.optBoolean("passwordEnabled")) {
+                                space(account, 8);
+                                account.addView(button("Lepaskan Akun Google", false, () -> unlinkGoogleDialog()));
+                            }
                             else account.addView(text("Google adalah satu-satunya metode masuk, jadi hubungan tidak dapat dilepaskan.", 13, muted, false));
-                        } else if (methods.optBoolean("passwordEnabled")) account.addView(button("Hubungkan Akun Google", false,
-                            () -> googlePasswordDialog()));
+                        } else if (methods.optBoolean("passwordEnabled")) {
+                            space(account, 8);
+                            account.addView(button("Hubungkan Akun Google", false, () -> googlePasswordDialog()));
+                        }
                         else account.addView(text("Tambahkan kata sandi FinTrack sebelum menghubungkan Google.", 13, muted, false));
                     });
                 } catch (Exception failure) {
@@ -3184,19 +3277,27 @@ public final class MainActivity extends Activity {
         info.addView(text("Foto profil", 18, ink, true));
         space(info, 4);
         info.addView(text("JPG, PNG, WebP hingga 10 MB. Foto dipotong persegi.", 12, muted, false));
-        weighted(photoRow, info);
-        gap(photoRow, 10);
+        if (stackControls()) {
+            photoRow.setOrientation(LinearLayout.VERTICAL);
+            photoRow.addView(info);
+            space(photoRow, 12);
+        } else {
+            weighted(photoRow, info);
+            gap(photoRow, 10);
+        }
         LinearLayout photoActions = column();
-        photoActions.addView(button(avatarBitmap == null ? "Tambah foto" : "Ganti foto", false, this::choosePhoto));
+        TextView choose = button(avatarBitmap == null ? "Tambah foto" : "Ganti foto", false, this::choosePhoto);
+        choose.setMinHeight(dp(52));
+        photoActions.addView(choose);
         if (avatarBitmap != null) {
             space(photoActions, 6);
             TextView remove = button("Hapus foto", false, this::confirmRemovePhoto);
             remove.setTextColor(negative);
             photoActions.addView(remove);
-            ((TextView) photoActions.getChildAt(0)).setMinLines(2);
-            remove.setMinLines(2);
+            remove.setMinHeight(dp(52));
         }
-        weighted(photoRow, photoActions);
+        if (stackControls()) photoRow.addView(photoActions);
+        else weighted(photoRow, photoActions);
         photo.addView(photoRow);
         card(page, photo);
 
@@ -3228,6 +3329,10 @@ public final class MainActivity extends Activity {
             option.setTextColor(ink);
             option.setTypeface(bodyFont);
             option.setMinHeight(dp(48));
+            option.setContentDescription(label);
+            option.setButtonTintList(new android.content.res.ColorStateList(
+                new int[][] {new int[] {android.R.attr.state_checked}, new int[] {}},
+                new int[] {moss, muted}));
             styles.addView(option);
         }
         int selectedStyle = styles.getChildAt(data.surfaceButtons() ? 1 : 0).getId();
@@ -3277,19 +3382,16 @@ public final class MainActivity extends Activity {
         LinearLayout local = panel();
         lineItem(local, "Data contoh", "Simpan perubahan di Android ini. Gunakan data contoh selama beta.", null, moss);
         space(local, 10);
-        local.addView(button("Pulihkan data contoh", false, () -> new AlertDialog.Builder(this)
-            .setTitle("Pulihkan data contoh?")
-            .setMessage("Perubahan dalam beta di perangkat ini akan dihapus.")
-            .setNegativeButton("Batal", null)
-            .setPositiveButton("Pulihkan", (dialog, choice) -> {
-                if (data.reset()) {
-                    period = data.period();
-                    avatarBitmap = Pictures.avatar(data.photo());
-                    query = "";
-                    filter = 0;
-                    render();
-                } else notice("Data tidak dapat dipulihkan.");
-            }).show()));
+        local.addView(button("Pulihkan data contoh", false, () -> confirmSheet("Pulihkan data contoh?",
+            "Perubahan dalam beta di perangkat ini akan dihapus.", "Pulihkan", true, () -> {
+                if (!data.reset()) { notice("Data tidak dapat dipulihkan."); return false; }
+                period = data.period();
+                avatarBitmap = Pictures.avatar(data.photo());
+                query = "";
+                filter = 0;
+                render();
+                return true;
+            })));
         card(page, local);
     }
 
@@ -3304,6 +3406,14 @@ public final class MainActivity extends Activity {
         toggle.setChecked(checked);
         toggle.setMinimumHeight(dp(48));
         toggle.setContentDescription(title);
+        android.content.res.ColorStateList switchColors = new android.content.res.ColorStateList(
+            new int[][] {new int[] {android.R.attr.state_checked}, new int[] {}},
+            new int[] {moss, muted});
+        toggle.setThumbTintList(switchColors);
+        toggle.setTrackTintList(new ColorStateList(
+            new int[][] {{android.R.attr.state_checked}, {}},
+            new int[] {(moss & 0xFFFFFF) | 0x55000000, line}));
+        toggle.setMinWidth(dp(48));
         controls.addView(toggle);
         box.addView(controls);
         return toggle;
@@ -3491,10 +3601,13 @@ public final class MainActivity extends Activity {
                 if (category.equalsIgnoreCase(name)) { custom.setError("Kategori sudah ada."); return; }
             }
             String month = new SimpleDateFormat("yyyy-MM", Locale.ROOT).format(new Date());
-            new AlertDialog.Builder(this).setTitle("Tambah kategori?")
-                .setMessage("Seperti di web, kategori baru dibuat bersama anggaran Rp 1.000.000 untuk bulan ini. Batasnya bisa diubah di tab Anggaran.")
-                .setNegativeButton("Batal", null).setPositiveButton("Tambah", (dialog, which) ->
-                    changeRecord("budgets", UUID.randomUUID().toString(), record("category", name, "limit", 1_000_000, "period", month))).show();
+            confirmSheet("Tambah kategori?",
+                "Kategori baru dibuat bersama anggaran Rp 1.000.000 untuk bulan ini. Batasnya bisa diubah di tab Anggaran.",
+                "Tambah", false, () -> {
+                    changeRecord("budgets", UUID.randomUUID().toString(),
+                        record("category", name, "limit", 1_000_000, "period", month));
+                    return true;
+                });
         }));
         card(page, panel);
     }
@@ -3667,11 +3780,13 @@ public final class MainActivity extends Activity {
                         + backup.data.optJSONArray("entries").length() + " transaksi · "
                         + backup.data.optJSONArray("budgets").length() + " anggaran · "
                         + backup.data.optJSONArray("recurring").length() + " jadwal";
-                    new AlertDialog.Builder(this).setTitle("Pulihkan cadangan?")
-                        .setMessage(counts + "\nData keuangan " + (data.inAccount() ? "akun web" : "lokal")
-                            + " akan diganti. Simpan salinan data saat ini sebelum melanjutkan.")
-                        .setNegativeButton("Batal", null)
-                        .setPositiveButton("Simpan cadangan & pulihkan", (dialog, which) -> saveBackup(backup)).show();
+                    confirmSheet("Pulihkan cadangan?", counts + "\nData keuangan "
+                        + (data.inAccount() ? "akun web" : "lokal")
+                        + " akan diganti. Simpan salinan data saat ini sebelum melanjutkan.",
+                        "Simpan cadangan & pulihkan", true, () -> {
+                            saveBackup(backup);
+                            return true;
+                        });
                 });
             } catch (IOException | org.json.JSONException | SecurityException failure) {
                 runOnUiThread(() -> {
@@ -4164,7 +4279,12 @@ public final class MainActivity extends Activity {
         field.setTextSize(16);
         field.setMinHeight(dp(48));
         field.setPadding(dp(12), dp(10), dp(12), dp(10));
-        field.setBackground(shape(surface, 10, true));
+        android.graphics.drawable.StateListDrawable outline = new android.graphics.drawable.StateListDrawable();
+        GradientDrawable focused = shape(surface, 10, false);
+        focused.setStroke(dp(2), moss);
+        outline.addState(new int[]{android.R.attr.state_focused}, focused);
+        outline.addState(new int[0], shape(surface, 10, true));
+        field.setBackground(outline);
         return field;
     }
 
@@ -4258,7 +4378,6 @@ public final class MainActivity extends Activity {
 
         Form(boolean transaction) {
             this.transaction = transaction;
-            fields.setPadding(dp(22), dp(12), dp(22), dp(2));
         }
 
         TextView label(String caption) {
@@ -4491,19 +4610,7 @@ public final class MainActivity extends Activity {
         void show(String title, String submit, Save action) { showSheet(title, submit, action); }
 
         void showDialog(String title, String submit, Save action) {
-            ScrollView scroll = new ScrollView(MainActivity.this);
-            scroll.addView(fields, new ScrollView.LayoutParams(-1, -2));
-            AlertDialog alert = new AlertDialog.Builder(MainActivity.this).setTitle(title).setView(scroll)
-                .setNegativeButton("Batal", null).setPositiveButton(submit, null).create();
-            dialog = alert;
-            alert.setOnShowListener(d -> alert.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                if (action.run()) alert.dismiss();
-            }));
-            if (dialog.getWindow() != null) {
-                dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
-                    | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-            }
-            dialog.show();
+            showSheet(title, submit, action);
         }
     }
 
@@ -4802,7 +4909,9 @@ public final class MainActivity extends Activity {
         android.widget.SeekBar brightness = new android.widget.SeekBar(this);
         brightness.setMax(100);
         brightness.setContentDescription("Kecerahan warna");
-        brightness.setMinimumHeight(dp(44));
+        brightness.setMinimumHeight(dp(48));
+        brightness.setThumbTintList(ColorStateList.valueOf(moss));
+        brightness.setProgressTintList(ColorStateList.valueOf(moss));
         EditText hex = edit("#AABBCC", colorHex(initialColor), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
         hex.setContentDescription("Kode warna HEX");
         hex.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(7)});

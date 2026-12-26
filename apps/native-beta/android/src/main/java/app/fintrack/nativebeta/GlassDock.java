@@ -36,9 +36,8 @@ final class GlassDock extends LinearLayout {
         setOrientation(HORIZONTAL);
         setGravity(Gravity.CENTER_VERTICAL);
         setBackground(GlassSurface.create(dark, dp(CORNER_DP), Math.round(dp(1))));
-        int sidePadding = Math.round(dp(3));
         int inset = Math.round(dp(SELECTION_INSET_DP));
-        setPadding(sidePadding, inset, sidePadding, inset);
+        setPadding(inset, inset, inset, inset);
         setWillNotDraw(false);
         setElevation(dp(10));
         setOutlineProvider(new ViewOutlineProvider() {
@@ -113,7 +112,7 @@ final class GlassDock extends LinearLayout {
         float center = mix((from.getLeft() + from.getRight()) / 2f, (to.getLeft() + to.getRight()) / 2f, fraction);
         float inset = getPaddingTop();
         float slotWidth = mix(from.getWidth(), to.getWidth(), fraction);
-        float halfWidth = slotWidth / 2f - (inset - getPaddingLeft()) + dp(2.25f) * stretch;
+        float halfWidth = slotWidth / 2f + dp(2.25f) * stretch;
         halfWidth = Math.min(halfWidth, Math.min(center, getWidth() - center) - inset);
         float squeeze = dp(1.7f) * stretch;
         if (halfWidth <= 0f || getHeight() <= 2f * (inset + squeeze)) return;

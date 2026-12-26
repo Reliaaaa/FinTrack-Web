@@ -154,22 +154,60 @@ paths:
       responses:
         '307': { description: 'Sesi dibuat dan pengguna diarahkan ke dasbor' }
         '302': { description: 'State, provider, atau identitas tidak valid' }
-  /api/v1/auth/reset-password:
+  /api/v1/auth/password-reset/request:
     post:
-      summary: Gunakan token pemulihan lama yang masih berlaku dan cabut semua sesi akun
+      summary: Kirim OTP pemulihan kata sandi lewat email
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [token, password]
+              required: [email]
               properties:
-                token: { type: string, pattern: '^[a-f0-9]{64}$' }
+                email: { type: string, format: email, maxLength: 255 }
+      responses:
+        '200': { description: 'Pesan generik untuk menjaga privasi keberadaan akun; OTP berlaku 240 detik' }
+        '400': { description: 'Email atau JSON tidak valid' }
+        '403': { description: 'Origin tidak cocok' }
+        '429': { description: 'Terlalu banyak percobaan' }
+        '503': { description: 'Database atau layanan email belum tersedia' }
+  /api/v1/auth/password-reset/verify:
+    post:
+      summary: Verifikasi OTP dan terbitkan token reset sekali pakai
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, otp]
+              properties:
+                email: { type: string, format: email, maxLength: 255 }
+                otp: { type: string, pattern: '^[0-9]{6}$' }
+      responses:
+        '200': { description: 'Token reset diterbitkan untuk waktu terbatas' }
+        '400': { description: 'OTP salah atau kedaluwarsa' }
+        '403': { description: 'Origin tidak cocok' }
+        '429': { description: 'Terlalu banyak percobaan' }
+        '503': { description: 'Database belum dikonfigurasi' }
+  /api/v1/auth/password-reset/reset:
+    post:
+      summary: Tetapkan kata sandi baru dan cabut sesi lama
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, token, password]
+              properties:
+                email: { type: string, format: email, maxLength: 255 }
+                token: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
                 password: { type: string, minLength: 8, maxLength: 128, description: 'Maksimum 72 byte UTF-8' }
       responses:
         '200': { description: 'Kata sandi berubah dan semua sesi dicabut' }
-        '400': { description: 'Input atau token tidak valid atau telah kedaluwarsa' }
+        '400': { description: 'Token tidak valid atau kedaluwarsa' }
         '403': { description: 'Origin tidak cocok' }
         '429': { description: 'Terlalu banyak percobaan' }
         '503': { description: 'Database belum dikonfigurasi' }
@@ -241,6 +279,8 @@ paths:
         '200': { description: '{status,created}' }
         '401': { description: 'Bearer token salah atau tidak ada' }
 ```
+
+Rute lama `/reset`, `/reset-password`, `/api/v1/auth/forgot-password`, dan `/api/v1/auth/reset-password` bukan bagian dari kontrak ini dan merespons 404.
 
 ## Perilaku konflik
 

@@ -158,7 +158,8 @@ Klik gambar untuk membukanya dalam ukuran penuh. Semua tangkapan layar memakai d
 > [!NOTE]
 > Setelah mendaftar, masuk melalui formulir login. Jika verifikasi email diaktifkan oleh pengelola, buka tautan yang dikirim ke alamat email sebelum masuk. Respons pendaftaran dibuat seragam untuk menjaga privasi alamat email yang sudah terdaftar.
 >
-> Pemulihan kata sandi lewat email belum tersedia.
+>
+> Formulir masuk menyediakan pemulihan kata sandi melalui OTP email. Kode berlaku 4 menit; verifikasi kode untuk membuat kata sandi baru. Pengiriman kode bergantung pada konfigurasi SMTP server.
 
 **3 langkah pertama:**
 

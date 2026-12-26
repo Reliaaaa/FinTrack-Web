@@ -121,3 +121,62 @@ test('kata sandi salah membuat kolom bergetar dan merah sampai diketik ulang', a
     await expect(password).toHaveAttribute('aria-invalid', 'true');
   }
 });
+
+test('lupa kata sandi memverifikasi OTP dan mengatur kata sandi baru', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-22T10:00:00Z') });
+  await page.route('**/api/v1/bootstrap', route => route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ configured: true }) }));
+  const calls: Array<{ path: string; body: Record<string, string> }> = [];
+  await page.route('**/api/v1/auth/password-reset/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    const body = route.request().postDataJSON() as Record<string, string>;
+    calls.push({ path, body });
+    if (path.endsWith('/request')) return route.fulfill({ status: 202, contentType: 'application/json', body: JSON.stringify({ ok: true }) });
+    if (path.endsWith('/verify')) return route.fulfill({ status: body.otp === '123456' ? 200 : 400, contentType: 'application/json', body: JSON.stringify(body.otp === '123456' ? { token: 'mock-reset-token' } : { error: 'Kode salah.' }) });
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) });
+  });
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'Lupa kata sandi?' }).click();
+  await expect(page.getByRole('heading', { name: 'Lupa kata sandi?' })).toBeVisible();
+  await page.getByLabel('Alamat email').fill('reset-qa@example.test');
+  await page.getByRole('button', { name: 'Kirim kode verifikasi' }).click();
+  await expect(page.getByRole('heading', { name: 'Verifikasi email' })).toBeVisible();
+  await expect(page.getByText('Sisa waktu kode:')).toContainText(/0[34]:\d{2}/);
+  const resend = page.getByRole('button', { name: /Kirim ulang dalam/ });
+  await expect(resend).toBeDisabled();
+  const otp = page.getByLabel('Kode verifikasi');
+  await otp.fill('000000');
+  await page.getByRole('button', { name: 'Verifikasi kode' }).click();
+  await expect(page.locator('.form-error[role="alert"]')).toHaveText('Kode salah.');
+  await otp.fill('123456');
+  await page.getByRole('button', { name: 'Verifikasi kode' }).click();
+  await expect(page.getByRole('heading', { name: 'Buat kata sandi baru' })).toBeVisible();
+  await page.getByLabel('Kata sandi baru', { exact: true }).fill('SecurePass123!');
+  await page.getByLabel('Konfirmasi kata sandi baru').fill('DifferentPass123!');
+  await page.getByRole('button', { name: 'Simpan kata sandi' }).click();
+  await expect(page.locator('.form-error[role="alert"]')).toHaveText('Konfirmasi kata sandi belum cocok.');
+  expect(calls.some(call => call.path.endsWith('/reset'))).toBe(false);
+  await page.getByLabel('Konfirmasi kata sandi baru').fill('SecurePass123!');
+  await page.getByRole('button', { name: 'Simpan kata sandi' }).click();
+  await expect(page.getByRole('heading', { name: 'Selamat datang kembali' })).toBeVisible();
+  await expect(page.getByRole('status')).toContainText('Kata sandi berhasil diperbarui');
+  expect(calls).toEqual([
+    { path: '/api/v1/auth/password-reset/request', body: { email: 'reset-qa@example.test' } },
+    { path: '/api/v1/auth/password-reset/verify', body: { email: 'reset-qa@example.test', otp: '000000' } },
+    { path: '/api/v1/auth/password-reset/verify', body: { email: 'reset-qa@example.test', otp: '123456' } },
+    { path: '/api/v1/auth/password-reset/reset', body: { email: 'reset-qa@example.test', token: 'mock-reset-token', password: 'SecurePass123!' } },
+  ]);
+});
+
+test('lupa kata sandi menolak kode setelah waktu kedaluwarsa', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-22T10:00:00Z') });
+  await page.route('**/api/v1/bootstrap', route => route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ configured: true }) }));
+  await page.route('**/api/v1/auth/password-reset/request', route => route.fulfill({ status: 202, contentType: 'application/json', body: JSON.stringify({ ok: true }) }));
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'Lupa kata sandi?' }).click();
+  await page.getByLabel('Alamat email').fill('expired-qa@example.test');
+  await page.getByRole('button', { name: 'Kirim kode verifikasi' }).click();
+  await page.clock.fastForward(240_000);
+  await expect(page.getByText('Sisa waktu kode:')).toContainText('00:00');
+  await expect(page.getByRole('button', { name: 'Verifikasi kode' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Kirim ulang kode' })).toBeEnabled();
+});

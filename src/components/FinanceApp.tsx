@@ -1396,6 +1396,21 @@ function AuthScreen({ available, connectionIssue, options, sessionNotice, onSucc
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [wrongPassword, setWrongPassword] = useState(false);
+  const [resetStep, setResetStep] = useState<'email' | 'otp' | 'password' | null>(null);
+  const [resetOtp, setResetOtp] = useState('');
+  const [resetToken, setResetToken] = useState('');
+  const [resetPassword, setResetPassword] = useState('');
+  const [confirmResetPassword, setConfirmResetPassword] = useState('');
+  const [otpDeadline, setOtpDeadline] = useState(0);
+  const [resendDeadline, setResendDeadline] = useState(0);
+  const [resetClock, setResetClock] = useState(Date.now());
+  const resetRequestId = useRef(0);
+
+  useEffect(() => {
+    if (!resetStep) return;
+    const timer = window.setInterval(() => setResetClock(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [resetStep]);
 
   useEffect(() => {
     const url = new URL(location.href);
@@ -1442,24 +1457,141 @@ function AuthScreen({ available, connectionIssue, options, sessionNotice, onSucc
     }
   };
   const toggleRegister = () => {
+    resetRequestId.current++;
+    setResetStep(null);
+    setBusy(false);
     setNotice('');
     setRegister(!register);
     setPassword('');
     setError('');
     setWrongPassword(false);
   };
+  const clearReset = () => {
+    resetRequestId.current++;
+    setResetStep(null);
+    setResetOtp('');
+    setResetToken('');
+    setResetPassword('');
+    setConfirmResetPassword('');
+    setOtpDeadline(0);
+    setResendDeadline(0);
+    setBusy(false);
+    setError('');
+    setNotice('');
+  };
+  const requestResetCode = async (event?: React.FormEvent) => {
+    event?.preventDefault();
+    const requestId = ++resetRequestId.current;
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch('/api/v1/auth/password-reset/request', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }),
+      });
+      const body = await response.json();
+      if (requestId !== resetRequestId.current) return;
+      if (!response.ok) throw new Error(body.error || 'Kode tidak dapat dikirim. Coba lagi.');
+      const now = Date.now();
+      setResetClock(now);
+      setOtpDeadline(now + 240_000);
+      setResendDeadline(now + 60_000);
+      setResetOtp('');
+      setResetToken('');
+      setResetStep('otp');
+      setNotice('Jika alamat ini terdaftar, kode verifikasi akan dikirim ke email tersebut.');
+    } catch (requestError) {
+      if (requestId === resetRequestId.current) setError(requestError instanceof Error ? requestError.message : 'Kode tidak dapat dikirim. Coba lagi.');
+    } finally {
+      if (requestId === resetRequestId.current) setBusy(false);
+    }
+  };
+  const verifyResetCode = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const requestId = ++resetRequestId.current;
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch('/api/v1/auth/password-reset/verify', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, otp: resetOtp }),
+      });
+      const body = await response.json();
+      if (requestId !== resetRequestId.current) return;
+      if (!response.ok) throw new Error(body.error || 'Kode tidak valid atau kedaluwarsa.');
+      if (typeof body.token !== 'string' || !body.token) throw new Error('Verifikasi tidak dapat dilanjutkan. Minta kode baru.');
+      setResetToken(body.token);
+      setResetStep('password');
+    } catch (requestError) {
+      if (requestId === resetRequestId.current) setError(requestError instanceof Error ? requestError.message : 'Kode tidak valid atau kedaluwarsa.');
+    } finally {
+      if (requestId === resetRequestId.current) setBusy(false);
+    }
+  };
+  const submitResetPassword = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (new TextEncoder().encode(resetPassword).length > 72) {
+      setError('Kata sandi maksimal 72 byte UTF-8.');
+      return;
+    }
+    if (resetPassword !== confirmResetPassword) {
+      setError('Konfirmasi kata sandi belum cocok.');
+      return;
+    }
+    const requestId = ++resetRequestId.current;
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch('/api/v1/auth/password-reset/reset', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, token: resetToken, password: resetPassword }),
+      });
+      const body = await response.json();
+      if (requestId !== resetRequestId.current) return;
+      if (!response.ok) throw new Error(body.error || 'Kata sandi tidak dapat diperbarui. Minta kode baru.');
+      clearReset();
+      setPassword('');
+      setRegister(false);
+      setNotice('Kata sandi berhasil diperbarui. Silakan masuk dengan kata sandi baru.');
+    } catch (requestError) {
+      if (requestId === resetRequestId.current) setError(requestError instanceof Error ? requestError.message : 'Kata sandi tidak dapat diperbarui.');
+    } finally {
+      if (requestId === resetRequestId.current) setBusy(false);
+    }
+  };
+  const remaining = (deadline: number) => Math.max(0, Math.ceil((deadline - resetClock) / 1000));
+  const countdown = (seconds: number) => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
   return (
     <main className={`auth-page ${authStyles.page}`}>
       <div className="auth-form-side">
         <div className="auth-brand"><BrandMark /><strong>FinTrack</strong></div>
         <div className="auth-form-wrap">
           <span className="eyebrow">KEUANGAN LEBIH JELAS</span>
-          <h1>{!available ? 'Masuk ke FinTrack' : register ? 'Daftar akun FinTrack' : 'Selamat datang kembali'}</h1>
-          <p>{available ? 'Kelola arus kas, anggaran, dan tabungan Anda dalam satu dasbor.' : connectionIssue ? 'Akun online sedang tidak dapat diakses.' : 'Akun online belum tersedia.'}</p>
+          <h1>{resetStep ? resetStep === 'email' ? 'Lupa kata sandi?' : resetStep === 'otp' ? 'Verifikasi email' : 'Buat kata sandi baru' : !available ? 'Masuk ke FinTrack' : register ? 'Daftar akun FinTrack' : 'Selamat datang kembali'}</h1>
+          <p>{resetStep === 'email' ? 'Masukkan email akun Anda untuk menerima kode verifikasi.' : resetStep === 'otp' ? `Masukkan kode 6 digit yang dikirim ke email Anda. Kode berlaku ${countdown(remaining(otpDeadline))}.` : resetStep === 'password' ? 'Pilih kata sandi baru untuk akun FinTrack Anda.' : available ? 'Kelola arus kas, anggaran, dan tabungan Anda dalam satu dasbor.' : connectionIssue ? 'Akun online sedang tidak dapat diakses.' : 'Akun online belum tersedia.'}</p>
           {sessionNotice && <p role="status">{sessionNotice}</p>}
-          {available && <form onSubmit={submit}>
+          {available && resetStep === 'email' && <form onSubmit={requestResetCode}>
+            <label>Alamat email<input type="email" value={email} onChange={e => setEmail(e.target.value)} required disabled={busy} autoComplete="email" placeholder="nama@email.com" /></label>
+            {error && <p className="form-error" role="alert">{error}</p>}
+            <MotionButton className="button button-dark auth-submit" type="submit" disabled={busy}>{busy ? 'Mengirim…' : 'Kirim kode verifikasi'} <ArrowRight size={17} /></MotionButton>
+            <p className="auth-switch"><MotionButton type="button" disabled={busy} onClick={clearReset}>Kembali ke masuk</MotionButton></p>
+          </form>}
+          {available && resetStep === 'otp' && <form onSubmit={verifyResetCode}>
+            <label htmlFor="reset-otp">Kode verifikasi</label>
+            <input id="reset-otp" value={resetOtp} onChange={event => setResetOtp(event.target.value.replace(/\D/g, '').slice(0, 6))} required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" minLength={6} maxLength={6} aria-describedby="reset-otp-help" placeholder="000000" />
+            {notice && <p role="status">{notice}</p>}
+            <p id="reset-otp-help" className="small-note">Sisa waktu kode: <strong>{countdown(remaining(otpDeadline))}</strong></p>
+            {error && <p className="form-error" role="alert">{error}</p>}
+            <MotionButton className="button button-dark auth-submit" type="submit" disabled={busy || resetOtp.length !== 6 || remaining(otpDeadline) === 0}>{busy ? 'Memverifikasi…' : 'Verifikasi kode'} <ArrowRight size={17} /></MotionButton>
+            <div className="auth-reset-actions"><MotionButton type="button" disabled={busy || remaining(resendDeadline) > 0} onClick={() => requestResetCode()}>{remaining(resendDeadline) > 0 ? `Kirim ulang dalam ${countdown(remaining(resendDeadline))}` : 'Kirim ulang kode'}</MotionButton><MotionButton type="button" disabled={busy} onClick={clearReset}>Kembali ke masuk</MotionButton></div>
+          </form>}
+          {available && resetStep === 'password' && <form onSubmit={submitResetPassword}>
+            <PasswordField label="Kata sandi baru" value={resetPassword} onChange={event => setResetPassword(event.target.value)} required minLength={8} maxLength={72} autoComplete="new-password" placeholder="Minimal 8 karakter" />
+            <PasswordField label="Konfirmasi kata sandi baru" value={confirmResetPassword} onChange={event => setConfirmResetPassword(event.target.value)} required minLength={8} maxLength={72} autoComplete="new-password" placeholder="Ulangi kata sandi baru" />
+            {error && <p className="form-error" role="alert">{error}</p>}
+            <MotionButton className="button button-dark auth-submit" type="submit" disabled={busy}>{busy ? 'Memperbarui…' : 'Simpan kata sandi'} <ArrowRight size={17} /></MotionButton>
+            <p className="auth-switch"><MotionButton type="button" disabled={busy} onClick={clearReset}>Kembali ke masuk</MotionButton></p>
+          </form>}
+          {available && !resetStep && <form onSubmit={submit}>
             {register && <label>Nama lengkap<input value={name} onChange={e => setName(e.target.value)} required maxLength={60} /></label>}
-            <label>Alamat email<input type="email" value={email} onChange={e => setEmail(e.target.value)} required autoComplete="email" placeholder="nama@email.com" /></label>
+            <label>Alamat email<input type="email" value={email} onChange={e => setEmail(e.target.value)} required disabled={busy} autoComplete="email" placeholder="nama@email.com" /></label>
             <PasswordField key={register ? 'register' : 'login'} label="Kata sandi" value={password} invalid={wrongPassword} onChange={e => { setPassword(e.target.value); setWrongPassword(false); }} required minLength={8} maxLength={register ? 72 : 128} autoComplete={register ? 'new-password' : 'current-password'} placeholder="Minimal 8 karakter" />
             {notice && <p role="status">{notice}</p>}
             {error && <p className="form-error" role="alert">{error}</p>}
@@ -1467,8 +1599,9 @@ function AuthScreen({ available, connectionIssue, options, sessionNotice, onSucc
               {busy ? 'Memproses…' : register ? 'Buat Akun' : 'Masuk ke Dasbor'} <ArrowRight size={17} />
             </MotionButton>
           </form>}
-          {available && options.google && <p className="auth-switch"><a href="/api/v1/auth/google"><RollingLabel>Lanjutkan dengan Google</RollingLabel></a></p>}
-          {available && <p className="auth-switch">{register ? 'Sudah punya akun?' : 'Belum punya akun?'} <MotionButton type="button" disabled={busy} onClick={toggleRegister}>{register ? 'Masuk' : 'Daftar gratis'}</MotionButton></p>}
+          {available && !resetStep && options.google && <p className="auth-switch"><a href="/api/v1/auth/google"><RollingLabel>Lanjutkan dengan Google</RollingLabel></a></p>}
+          {available && !resetStep && !register && <p className="auth-switch"><MotionButton type="button" disabled={busy} onClick={() => { resetRequestId.current++; setNotice(''); setError(''); setResetStep('email'); }}>Lupa kata sandi?</MotionButton></p>}
+          {available && !resetStep && <p className="auth-switch">{register ? 'Sudah punya akun?' : 'Belum punya akun?'} <MotionButton type="button" disabled={busy} onClick={toggleRegister}>{register ? 'Masuk' : 'Daftar gratis'}</MotionButton></p>}
           {available ? (
             <div className="auth-demo"><span>Data tersimpan di browser ini.</span><MotionButton type="button" disabled={busy} onClick={onLocal}>Gunakan tanpa akun <ArrowRight size={15} /></MotionButton></div>
           ) : (

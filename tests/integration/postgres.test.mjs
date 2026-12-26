@@ -234,7 +234,7 @@ test('PostgreSQL: akun terisolasi, snapshot persisten, konflik versi, reset dan 
       assert.equal(afterB.json.version, '1');
     });
 
-    await t.test('pemulihan kata sandi tidak tersedia dan login/logout tetap bekerja', async () => {
+    await t.test('endpoint pemulihan kata sandi legacy tetap 404 dan login/logout tetap bekerja', async () => {
       const bootstrap = await api(base, '/api/v1/bootstrap');
       assert.equal(bootstrap.json.authOptions.passwordReset, undefined);
       for (const path of ['/forgot-password', '/reset-password']) {

@@ -764,24 +764,29 @@ public final class MainActivity extends Activity {
             default: dashboard(page, tablet && screenWidth >= 840); break;
         }
 
-        int destination = Math.min(tab, 5);
-        float initial = glassDock == null ? destination : glassDock.position();
+        boolean fullDock = !tablet && screenWidth > 800;
+        int destination = DockGeometry.selectedIndex(tab, fullDock);
+        String[] glyphs = fullDock
+            ? new String[]{"dashboard", "transactions", "budget", "savings", "wallet", "repeat", "trending-up", "settings"}
+            : new String[]{"dashboard", "transactions", "budget", "savings", "wallet", "more"};
+        float previousPosition = glassDock == null ? destination : glassDock.position();
+        final float initial = Math.max(0f, Math.min(glyphs.length - 1f, previousPosition));
         float initialStretch = glassDock == null ? 0f : glassDock.stretch();
         boolean changedTab = previousDock != destination;
         previousDock = destination;
         boolean animateGlass = motionEnabled && data.glassMotion();
         GlassDock floatingDock = new GlassDock(this, data.dark(), animateGlass, initial, initialStretch, chrome);
         glassDock = floatingDock;
-        String[] glyphs = {"dashboard", "transactions", "budget", "savings", "wallet", "more"};
         View[] dockIcons = new View[glyphs.length];
         for (int i = 0; i < glyphs.length; i++) {
             final int index = i;
-            String title = i < 5 ? TABS[i] : "Lainnya";
+            String title = fullDock && i == 5 ? "Tagihan" : fullDock || i < 5 ? TABS[i] : "Lainnya";
             LinearLayout item = column();
             item.setGravity(Gravity.CENTER);
             item.setMinimumHeight(dp(52));
             item.setPadding(0, dp(4), 0, dp(4));
-            if (i == tab || (i == 5 && tab >= 5)) item.setSelected(true);
+            boolean selected = i == destination;
+            if (selected) item.setSelected(true);
             int iconColor = item.isSelected() || data.dark() ? ink : moss;
             dockIcons[i] = glyphIcon(glyphs[i], iconColor);
             item.addView(dockIcons[i], new LinearLayout.LayoutParams(dp(22), dp(23)));
@@ -795,22 +800,24 @@ public final class MainActivity extends Activity {
             item.setContentDescription(title);
             item.setFocusable(true);
             item.setOnClickListener(view -> {
-                if (index < 5) {
+                if (fullDock || index < 5) {
                     if (index != tab || investmentHistoryOpen) open(index);
                     else Motion.dockIcon(dockIcons[index], dp(1), animateGlass);
                 } else showMore(item);
             });
-            item.setOnLongClickListener(view -> { showShortcuts(view, index); return true; });
+            item.setOnLongClickListener(view -> {
+                if (index == 5 && !fullDock) showMore(view);
+                else showShortcuts(view, index);
+                return true;
+            });
             floatingDock.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
         }
-        int dockMargin = Math.min(pageGutter - 6, Math.max(10, (screenWidth - 300) / 2));
+        int dockWidth = DockGeometry.widthDp(screenWidth, glyphs.length);
+        int dockMargin = DockGeometry.sideMarginDp(screenWidth, dockWidth);
         if (!tablet) {
-            FrameLayout.LayoutParams dockParams = overlay(roomy ? dp(415) : -1, -2,
+            FrameLayout.LayoutParams dockParams = overlay(dp(dockWidth), -2,
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, dockMargin, 9);
-            // Reserve six full touch targets before allocating decorative side margins.
-            int slots = glyphs.length * dp(48) + floatingDock.getPaddingLeft() + floatingDock.getPaddingRight();
-            int availableMargin = Math.max(0, (dp(screenWidth) - slots) / 2);
-            dockParams.leftMargin = dockParams.rightMargin = Math.min(dp(dockMargin), availableMargin);
+            dockParams.leftMargin = dockParams.rightMargin = dp(dockMargin);
             layer.addView(floatingDock, dockParams);
         }
         if (!tablet && animatePage) floatingDock.postDelayed(floatingDock::refreshGlass, 350);
@@ -855,11 +862,12 @@ public final class MainActivity extends Activity {
         add.setContentDescription("Tambah transaksi");
         add.setElevation(dp(9));
         add.setOnLongClickListener(view -> { showShortcuts(view, 1); return true; });
-        layer.addView(add, overlay(dp(50), dp(50), Gravity.BOTTOM | Gravity.RIGHT, pageGutter, tablet ? 12 : 80));
+        int floatingActionMargin = tablet ? pageGutter : dockMargin;
+        layer.addView(add, overlay(dp(50), dp(50), Gravity.BOTTOM | Gravity.RIGHT, floatingActionMargin, tablet ? 12 : 80));
         View search = toolsButton("search", "Cari transaksi", () -> {});
         liquidButton(search, 24, false, () -> showSearch(search));
         search.setElevation(dp(9));
-        FrameLayout.LayoutParams searchPosition = overlay(dp(48), dp(48), Gravity.BOTTOM | Gravity.LEFT, pageGutter, tablet ? 12 : 80);
+        FrameLayout.LayoutParams searchPosition = overlay(dp(48), dp(48), Gravity.BOTTOM | Gravity.LEFT, floatingActionMargin, tablet ? 12 : 80);
         searchPosition.leftMargin += railWidth;
         layer.addView(search, searchPosition);
         if (!tablet) floatingDock.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) -> {
@@ -899,13 +907,17 @@ public final class MainActivity extends Activity {
     }
 
     private void showShortcuts(View anchor, int index) {
-        if (index == 5) { showMore(anchor); return; }
         String primary = index == 2 ? "Atur anggaran" : index == 3 ? "Buat tabungan emas"
-            : index == 4 ? "Tambah dompet" : "Catat transaksi";
+            : index == 4 ? "Tambah dompet" : index == 5 ? "Tambah tagihan" : "Catat transaksi";
         Runnable action = index == 2 ? () -> editBudget(null) : index == 3 ? this::createGoldWallet
-            : index == 4 ? () -> editWallet(null) : () -> editEntry(null);
-        anchoredMenu(anchor, new String[]{primary, "Cari transaksi", "Pilih bulan"},
-            new Runnable[]{action, () -> showSearch(anchor), this::chooseMonth});
+            : index == 4 ? () -> editWallet(null) : index == 5 ? () -> editRecurring(null) : () -> editEntry(null);
+        anchoredMenu(anchor, new String[]{primary, "Cari transaksi", "Pilih bulan", "Lihat panduan"},
+            new Runnable[]{action, () -> showSearch(anchor), this::chooseMonth, this::openGuide});
+    }
+
+    private void openGuide() {
+        try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/Reliaaaa/FinTrack-Web#cara-pakai"))); }
+        catch (android.content.ActivityNotFoundException unavailable) { notice("Browser belum tersedia."); }
     }
 
     private void anchoredMenu(View anchor, String[] labels, Runnable[] actions) {
@@ -1295,7 +1307,10 @@ public final class MainActivity extends Activity {
 
     private View glyphIcon(String glyph, int color) {
         if ("savings".equals(glyph)) return imageIcon(R.drawable.lucide_piggy_bank, color);
-        if ("budget".equals(glyph)) return imageIcon(R.drawable.lucide_chart_column, color);
+        if ("budget".equals(glyph) || "chart".equals(glyph)) return imageIcon(R.drawable.lucide_chart_column, color);
+        if ("repeat".equals(glyph)) return imageIcon(R.drawable.lucide_repeat_2, color);
+        if ("trending-up".equals(glyph)) return imageIcon(R.drawable.lucide_trending_up, color);
+        if ("settings".equals(glyph)) return imageIcon(R.drawable.lucide_settings, color);
         return new Glyph(glyph, color);
     }
 

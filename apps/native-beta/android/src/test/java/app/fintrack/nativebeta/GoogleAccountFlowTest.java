@@ -6,6 +6,7 @@ public final class GoogleAccountFlowTest {
     }
 
     public static void main(String[] args) {
+        DockRefinementTest.main(args);
         WebAccount.RequestError wait = new WebAccount.RequestError(429, "125");
         check(wait.retryAfterSeconds == 125, "retry-after seconds retained");
         check(wait.getMessage().contains("3 menit"), "retry-after shown in friendly message");

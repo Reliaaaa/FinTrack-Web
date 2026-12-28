@@ -19,7 +19,7 @@ Android dapat menyimpan ringkasan periode beserta transaksi sebagai PDF dan mena
 
 Login Google, sinkronisasi perubahan offline dan pemrosesan jadwal otomatis dalam mode lokal belum tersedia.
 
-Android memakai [IBM Plex Sans](https://github.com/IBM/plex) Regular (400) dan Bold (700) untuk isi, serta [Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans) ExtraBold (800) untuk judul. Ketiga TTF statis dan lisensi SIL OFL dibundel agar font tersedia offline. Nominal memakai angka tabular. Dock dengan label di bawah ikon memakai tint transparan dan sorotan tepi serta menciut saat digulir. TalkBack membacakan nama tab. Geser kiri untuk membuka tab utama berikutnya dan geser kanan untuk membuka tab utama di sebelah kiri. Tahan ikon tab untuk membuka pintasan. Tombol cari membuka panel di atas halaman aktif. Animasi mengikuti pengaturan gerak Android. Opsi **Animasi angka minimal** di Pengaturan menghilangkan efek acak pada nominal.
+Android memakai [IBM Plex Sans](https://github.com/IBM/plex) Regular (400) dan Bold (700) untuk isi, serta [Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans) ExtraBold (800) untuk judul. Ketiga TTF statis dan lisensi SIL OFL dibundel agar font tersedia offline. Nominal memakai angka tabular. Dock dengan label di bawah ikon memakai tint transparan dan sorotan tepi serta menciut saat digulir. Di ponsel dock menampilkan lima tab utama dan **Lainnya**; layar lebar non-tablet menampilkan kedelapan tab utama, sedangkan tablet tetap memakai navigasi samping. TalkBack membacakan nama dan status tab. Geser kiri untuk membuka tab utama berikutnya dan geser kanan untuk membuka tab utama di sebelah kiri. Tahan ikon tab untuk membuka pintasan. Tombol cari membuka panel di atas halaman aktif. Animasi mengikuti pengaturan gerak Android. Opsi **Animasi angka minimal** di Pengaturan menghilangkan efek acak pada nominal.
 
 Di **Pengaturan → Tampilan**, pilih **Transparent Liquid Button** atau **Surface Liquid Button** dan atur **Animasi glass**. Dock memakai backdrop Android native dan material [React Native Liquid Glass](https://github.com/luckylca/react-native-liquid-glass), dengan lapisan tint sebagai fallback. Lisensi shader disertakan dalam APK.
 
@@ -37,7 +37,7 @@ Pengingat muncul pada hari tagihan jatuh tempo mulai pukul 09.00 waktu setempat.
 
 Build Android tetap memakai `javac`, `aapt2`, dan `d8` tanpa Gradle. Toolchain yang diuji adalah Temurin JDK 17.0.21 dan Android SDK Platform 35 dengan Build-Tools 35.0.0. Siapkan toolchain dan set `ANDROID_SDK_ROOT`:
 
-Build Android menargetkan versi 1.4.5 dengan `versionCode` 28.
+Build Android menargetkan versi 1.4.6 dengan `versionCode` 29.
 
 ```bash
 sdkmanager "platforms;android-35" "build-tools;35.0.0"

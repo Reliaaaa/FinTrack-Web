@@ -1,0 +1,855 @@
+// Jendela utama FinTrack: topbar, notifikasi, halaman, dock mengambang, dan modal.
+// Semua aksi pengguna dikirim lewat `act(kunci, argumen)` ke Rust (src/controller.rs).
+import "../assets/fonts/IBMPlexSans.ttf";
+import "../assets/fonts/PlusJakartaSans.ttf";
+import { Theme } from "theme.slint";
+import { Icon } from "icons.slint";
+import { ScrollView } from "std-widgets.slint";
+import { BrandMark, IconButton, PrimaryButton, SecondaryButton, TextField, Card, EmptyState } from "components.slint";
+import { SelectField, Segmented, PageFrame, FormField } from "controls.slint";
+import { Dock } from "dock.slint";
+import { DashboardPage } from "dashboard.slint";
+import { AuthPage, TransactionsPage, WalletsPage, BudgetsPage, InvestmentsPage, RecurringPage, ReportsPage, SettingsPage } from "pages.slint";
+import { NavItem, KpiItem, WalletRow, EntryRow, SavingRow, CategoryRow, DonutSegment, BarMonth, BillRow, BudgetRow, RowData, CatCmp } from "types.slint";
+
+export { Theme }
+
+// Kerangka modal: lapisan gelap + kartu kaca di tengah.
+component ModalShell inherits Rectangle {
+    in property <string> eyebrow;
+    in property <string> title;
+    // Tinggi isi formulir; diisi tiap modal agar kartu tidak selalu setinggi jendela.
+    in property <length> content-height: 0px;
+    callback close();
+    background: Theme.scrim;
+
+    TouchArea { clicked => { root.close(); } }
+
+    card := Rectangle {
+        width: min(540px, root.width - 36px);
+        height: min(root.height - 48px, 70px + root.content-height + 2px);
+        border-radius: Theme.radius-modal;
+        background: Theme.surface;
+        border-color: Theme.line;
+        border-width: 1px;
+        drop-shadow-blur: Theme.dark ? 0px : 25px;
+        drop-shadow-color: #00000044;
+        drop-shadow-offset-y: 10px;
+        TouchArea { }
+
+        VerticalLayout {
+            // Header
+            Rectangle {
+                height: 70px;
+                HorizontalLayout {
+                    padding-left: 25px; padding-right: 14px;
+                    VerticalLayout {
+                        alignment: center; horizontal-stretch: 1; spacing: 2px;
+                        Text { text: root.eyebrow; color: Theme.green; font-size: 12px; font-weight: 800; font-family: Theme.font-family; letter-spacing: 1px; }
+                        Text { text: root.title; color: Theme.ink; font-size: 20px; font-weight: 700; font-family: Theme.font-family; letter-spacing: -0.6px; overflow: elide; }
+                    }
+                    IconButton { icon: "x"; icon-size: 20px; clicked => { root.close(); } }
+                }
+                Rectangle { y: parent.height - 1px; height: 1px; width: parent.width; background: Theme.line; }
+            }
+            // Isi
+            ScrollView {
+                vertical-stretch: 1;
+                min-height: 0px;
+                horizontal-scrollbar-policy: always-off;
+                content-width: card.width - 2px;
+                @children
+            }
+        }
+    }
+}
+
+// Modal Catat Transaksi (spec 7.1 dan 7.2, urutan field persis).
+component EntryModal inherits ModalShell {
+    in property <string> f-id;
+    in property <bool> f-has-receipt;
+    in-out property <int> kind-idx;
+    in-out property <string> f-title;
+    in-out property <string> f-amount;
+    in-out property <string> f-date;
+    in-out property <string> f-note;
+    in-out property <string> f-receipt-path;
+    in-out property <int> wallet-idx;
+    in-out property <int> target-idx;
+    in-out property <int> category-idx;
+    in property <[string]> wallet-opts;
+    in property <[string]> category-opts;
+    in property <string> error-text;
+    callback act(string, string);
+
+    content-height: body.preferred-height;
+    body := VerticalLayout {
+        padding-left: 25px; padding-right: 25px; padding-top: 20px; padding-bottom: 24px;
+        spacing: 16px;
+
+        // 1. Tab tipe
+        Segmented {
+            options: ["Pengeluaran", "Pemasukan", "Transfer"];
+            index <=> root.kind-idx;
+            picked(i) => { root.act("entry-kind", "\{i}"); }
+        }
+        // 2. Judul transaksi
+        FormField { label: "Judul transaksi";
+            TextField { text <=> root.f-title; placeholder: "Contoh: Belanja makan siang"; }
+        }
+        // 3. Nominal
+        FormField { label: "Nominal";
+            Rectangle {
+                height: 44px; border-radius: 8px; background: Theme.surface; border-color: Theme.line; border-width: 1px;
+                HorizontalLayout {
+                    padding-left: 12px; padding-right: 12px; spacing: 8px;
+                    Text { text: "Rp"; color: Theme.ink; font-size: 17px; font-weight: 800; font-family: Theme.font-family; vertical-alignment: center; }
+                    TextField { horizontal-stretch: 1; height: 40px; border-width: 0px; background: transparent; text <=> root.f-amount; placeholder: "0"; }
+                }
+            }
+        }
+        // 4. Dompet asal dan kategori / dompet tujuan
+        HorizontalLayout {
+            spacing: 13px;
+            FormField { horizontal-stretch: 1; label: "Dompet asal";
+                SelectField { options: root.wallet-opts; index <=> root.wallet-idx; placeholder: "Pilih dompet"; }
+            }
+            if root.kind-idx != 2: FormField { horizontal-stretch: 1; label: "Kategori";
+                SelectField { options: root.category-opts; index <=> root.category-idx; }
+            }
+            if root.kind-idx == 2: FormField { horizontal-stretch: 1; label: "Dompet tujuan";
+                SelectField { options: root.wallet-opts; index <=> root.target-idx; placeholder: "Pilih dompet"; }
+            }
+        }
+        // 5. Tanggal
+        HorizontalLayout {
+            spacing: 13px;
+            FormField { horizontal-stretch: 1; label: "Tanggal";
+                TextField { text <=> root.f-date; placeholder: "YYYY-MM-DD"; }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        // 6. Catatan
+        FormField { label: "Catatan (opsional)";
+            Rectangle {
+                height: 60px; border-radius: 8px; background: Theme.surface; border-color: Theme.line; border-width: 1px;
+                TextField { x: 0; y: 0; width: parent.width; height: parent.height; single-line: false; text <=> root.f-note; placeholder: "Tambahkan detail transaksi..."; }
+            }
+        }
+        // 7. Lampiran struk: masukkan path lokal; berkas disalin ke database saat disimpan.
+        FormField { label: "Foto struk (opsional)";
+            HorizontalLayout { spacing: 8px;
+                TextField { horizontal-stretch: 1; text <=> root.f-receipt-path; placeholder: "Path berkas gambar struk"; }
+                SecondaryButton { text: "Pilih berkas"; clicked => { root.act("entry-receipt-pick", ""); } }
+            }
+            HorizontalLayout { spacing: 10px;
+                if root.f-has-receipt: SecondaryButton { text: "Ekspor lampiran"; clicked => { root.act("entry-receipt-export", root.f-id); } }
+                if root.f-has-receipt: SecondaryButton { text: "Hapus lampiran"; clicked => { root.act("entry-receipt-remove", root.f-id); } }
+            }
+            Text { text: "Lampiran lokal akan disimpan bersama transaksi."; color: Theme.muted; font-size: 11px; font-family: Theme.font-family; wrap: word-wrap; }
+        }
+        // 8. Error
+        if root.error-text != "": Rectangle {
+            height: err.preferred-height + 18px;
+            border-radius: 7px; background: Theme.rose-soft;
+            err := Text { x: 11px; y: 9px; width: parent.width - 22px; text: root.error-text; color: Theme.rose; font-size: 12px; font-family: Theme.font-family; wrap: word-wrap; }
+        }
+        // 9. Footer
+        HorizontalLayout {
+            alignment: end; spacing: 8px;
+            SecondaryButton { text: "Batal"; clicked => { root.act("close", ""); } }
+            PrimaryButton { text: "Simpan Transaksi"; clicked => { root.act("entry-save", ""); } }
+        }
+    }
+}
+
+// Modal dompet.
+component WalletModal inherits ModalShell {
+    in-out property <int> wkind-idx;
+    in-out property <string> f-name;
+    in-out property <string> f-color;
+    in-out property <string> f-opening;
+    in-out property <string> f-goal;
+    in property <string> error-text;
+    callback act(string, string);
+
+    content-height: body.preferred-height;
+    body := VerticalLayout {
+        padding-left: 25px; padding-right: 25px; padding-top: 20px; padding-bottom: 24px;
+        spacing: 16px;
+        HorizontalLayout { spacing: 13px;
+            FormField { horizontal-stretch: 1; label: "Jenis dompet";
+                SelectField { options: ["Rekening bank", "E-Wallet", "Tunai", "Kartu kredit", "Investasi"]; index <=> root.wkind-idx; }
+            }
+            FormField { horizontal-stretch: 1; label: "Warna identitas";
+                TextField { text <=> root.f-color; placeholder: "#375534"; }
+            }
+        }
+        FormField { label: "Nama dompet";
+            TextField { text <=> root.f-name; placeholder: "Contoh: Bank BCA"; }
+        }
+        FormField { label: "Saldo awal (opsional)";
+            TextField { text <=> root.f-opening; placeholder: "0"; }
+        }
+        if root.wkind-idx == 4: FormField { label: "Target dana (opsional)";
+            TextField { text <=> root.f-goal; placeholder: "Kosongkan bila tanpa target"; }
+        }
+        Text { text: "Saldo awal akan otomatis dicatat sebagai transaksi pemasukan 'Saldo Awal'."; color: Theme.muted; font-size: 10px; font-family: Theme.font-family; wrap: word-wrap; }
+        if root.error-text != "": Text { text: root.error-text; color: Theme.rose; font-size: 12px; font-family: Theme.font-family; wrap: word-wrap; }
+        HorizontalLayout { alignment: end; spacing: 8px;
+            SecondaryButton { text: "Batal"; clicked => { root.act("close", ""); } }
+            PrimaryButton { text: "Simpan"; clicked => { root.act("wallet-save", ""); } }
+        }
+    }
+}
+
+// Modal anggaran.
+component BudgetModal inherits ModalShell {
+    in-out property <string> f-title;
+    in-out property <int> cat-idx;
+    in-out property <string> f-limit;
+    in-out property <int> period-idx;
+    in-out property <string> start-date;
+    in-out property <string> end-date;
+    in-out property <bool> repeat-monthly: false;
+    in property <[string]> category-opts;
+    in property <string> error-text;
+    callback act(string, string);
+
+    content-height: body.preferred-height;
+    body := VerticalLayout {
+        padding-left: 25px; padding-right: 25px; padding-top: 20px; padding-bottom: 24px;
+        spacing: 16px;
+        FormField { label: "Judul anggaran (opsional)";
+            TextField { text <=> root.f-title; placeholder: "Contoh: Uang makan 30 hari"; }
+        }
+        HorizontalLayout { spacing: 13px;
+            FormField { horizontal-stretch: 1; label: "Kategori";
+                SelectField { options: root.category-opts; index <=> root.cat-idx; }
+            }
+            FormField { horizontal-stretch: 1; label: "Batas anggaran";
+                TextField { text <=> root.f-limit; placeholder: "Rp 0"; }
+            }
+        }
+        FormField { label: "Periode";
+            SelectField { options: ["Bulan ini saja", "Seluruh waktu", "Rentang tanggal", "Berulang bulanan"]; index <=> root.period-idx; }
+        }
+        if root.period-idx == 2 || root.period-idx == 3: HorizontalLayout { spacing: 13px;
+            FormField { horizontal-stretch: 1; label: "Tanggal mulai";
+                TextField { text <=> root.start-date; placeholder: "YYYY-MM-DD"; }
+            }
+            if root.period-idx == 2: FormField { horizontal-stretch: 1; label: "Tanggal akhir";
+                TextField { text <=> root.end-date; placeholder: "YYYY-MM-DD"; }
+            }
+        }
+        if root.period-idx == 3: Text { text: "Batas berlaku untuk setiap bulan kalender sejak tanggal mulai."; color: Theme.muted; font-size: 11px; font-family: Theme.font-family; wrap: word-wrap; }
+        if root.error-text != "": Text { text: root.error-text; color: Theme.rose; font-size: 12px; font-family: Theme.font-family; wrap: word-wrap; }
+        HorizontalLayout { alignment: end; spacing: 8px;
+            SecondaryButton { text: "Batal"; clicked => { root.act("close", ""); } }
+            PrimaryButton { text: "Simpan"; clicked => { root.act("budget-save", ""); } }
+        }
+    }
+}
+
+// Modal posisi emas dengan berat dan harga per gram.
+component GoldModal inherits ModalShell {
+    in-out property <string> f-name;
+    in-out property <string> f-grams;
+    in-out property <string> f-cost;
+    in-out property <string> f-quote;
+    in-out property <string> f-target;
+    in property <string> error-text;
+    callback act(string, string);
+
+    content-height: body.preferred-height;
+    body := VerticalLayout {
+        padding-left: 25px; padding-right: 25px; padding-top: 20px; padding-bottom: 24px;
+        spacing: 16px;
+        FormField { label: "Nama aset emas";
+            TextField { text <=> root.f-name; placeholder: "Contoh: Logam mulia"; }
+        }
+        HorizontalLayout { spacing: 13px;
+            FormField { horizontal-stretch: 1; label: "Berat (gram, maks. 6 desimal)";
+                TextField { text <=> root.f-grams; placeholder: "0,000000"; }
+            }
+            FormField { horizontal-stretch: 1; label: "Harga beli per gram";
+                TextField { text <=> root.f-cost; placeholder: "Rp 0"; }
+            }
+        }
+        FormField { label: "Harga pasar per gram";
+            TextField { text <=> root.f-quote; placeholder: "Rp 0"; }
+        }
+        FormField { label: "Target nilai (IDR, opsional)";
+            TextField { text <=> root.f-target; placeholder: "Rp 0"; }
+        }
+        if root.error-text != "": Text { text: root.error-text; color: Theme.rose; font-size: 12px; font-family: Theme.font-family; wrap: word-wrap; }
+        HorizontalLayout { alignment: end; spacing: 8px;
+            SecondaryButton { text: "Batal"; clicked => { root.act("close", ""); } }
+            PrimaryButton { text: "Simpan emas"; clicked => { root.act("gold-save", ""); } }
+        }
+    }
+}
+
+// Modal pergerakan gram emas. Dompet sumber/tujuan bersifat opsional dan dicatat sebagai metadata.
+component GoldMovementModal inherits ModalShell {
+    in-out property <int> kind-idx;
+    in-out property <string> f-grams;
+    in-out property <string> f-date;
+    in-out property <string> f-wallet-id;
+    in-out property <int> wallet-idx: 0;
+    in property <[string]> wallet-opts;
+    in property <string> error-text;
+    callback act(string, string);
+
+    content-height: body.preferred-height;
+    body := VerticalLayout {
+        padding-left: 25px; padding-right: 25px; padding-top: 20px; padding-bottom: 24px;
+        spacing: 16px;
+        Segmented { options: ["Setoran", "Penarikan"]; index <=> root.kind-idx; }
+        FormField { label: "Berat (gram, maks. 6 desimal)";
+            TextField { text <=> root.f-grams; placeholder: "0,000000"; }
+        }
+        FormField { label: "Tanggal";
+            TextField { text <=> root.f-date; placeholder: "YYYY-MM-DD"; }
+        }
+        FormField { label: root.kind-idx == 0 ? "Dompet sumber (opsional)" : "Dompet tujuan (opsional)";
+            SelectField { options: root.wallet-opts; index <=> root.wallet-idx; placeholder: "Tidak ada dompet"; }
+        }
+        if root.error-text != "": Text { text: root.error-text; color: Theme.rose; font-size: 12px; font-family: Theme.font-family; wrap: word-wrap; }
+        HorizontalLayout { alignment: end; spacing: 8px;
+            SecondaryButton { text: "Batal"; clicked => { root.act("close", ""); } }
+            PrimaryButton { text: "Simpan pergerakan"; clicked => { root.act("gold-movement-save", ""); } }
+        }
+    }
+}
+
+// Modal jadwal berulang.
+component RecurringModal inherits ModalShell {
+    in-out property <string> f-title;
+    in-out property <int> kind-idx;
+    in-out property <string> f-amount;
+    in-out property <int> wallet-idx;
+    in-out property <int> cat-idx;
+    in-out property <int> freq-idx;
+    in-out property <string> f-next;
+    in property <[string]> wallet-opts;
+    in property <[string]> category-opts;
+    in property <string> error-text;
+    callback act(string, string);
+
+    content-height: body.preferred-height;
+    body := VerticalLayout {
+        padding-left: 25px; padding-right: 25px; padding-top: 20px; padding-bottom: 24px;
+        spacing: 16px;
+        FormField { label: "Nama jadwal";
+            TextField { text <=> root.f-title; placeholder: "Contoh: Listrik bulanan"; }
+        }
+        HorizontalLayout { spacing: 13px;
+            FormField { horizontal-stretch: 1; label: "Jenis";
+                SelectField { options: ["Pengeluaran", "Pemasukan"]; index <=> root.kind-idx; }
+            }
+            FormField { horizontal-stretch: 1; label: "Nominal";
+                TextField { text <=> root.f-amount; placeholder: "0"; }
+            }
+        }
+        HorizontalLayout { spacing: 13px;
+            FormField { horizontal-stretch: 1; label: "Dompet asal";
+                SelectField { options: root.wallet-opts; index <=> root.wallet-idx; }
+            }
+            FormField { horizontal-stretch: 1; label: "Kategori";
+                SelectField { options: root.category-opts; index <=> root.cat-idx; }
+            }
+        }
+        HorizontalLayout { spacing: 13px;
+            FormField { horizontal-stretch: 1; label: "Jadwal berikutnya";
+                TextField { text <=> root.f-next; placeholder: "YYYY-MM-DD"; }
+            }
+            FormField { horizontal-stretch: 1; label: "Frekuensi";
+                SelectField { options: ["Mingguan", "Bulanan", "Tahunan"]; index <=> root.freq-idx; }
+            }
+        }
+        if root.error-text != "": Text { text: root.error-text; color: Theme.rose; font-size: 12px; font-family: Theme.font-family; wrap: word-wrap; }
+        HorizontalLayout { alignment: end; spacing: 8px;
+            SecondaryButton { text: "Batal"; clicked => { root.act("close", ""); } }
+            PrimaryButton { text: "Simpan"; clicked => { root.act("recurring-save", ""); } }
+        }
+    }
+}
+
+// Konfirmasi hapus / aksi berisiko.
+component ConfirmModal inherits ModalShell {
+    in property <string> message;
+    in property <string> confirm-label;
+    callback act(string, string);
+
+    content-height: body.preferred-height;
+    body := VerticalLayout {
+        padding-left: 25px; padding-right: 25px; padding-top: 20px; padding-bottom: 24px;
+        spacing: 18px;
+        Text { text: root.message; color: Theme.soft; font-size: 14px; font-family: Theme.font-family; wrap: word-wrap; }
+        HorizontalLayout { alignment: end; spacing: 8px;
+            SecondaryButton { text: "Batal"; clicked => { root.act("close", ""); } }
+            Rectangle {
+                height: 40px; width: lab.preferred-width + 28px; border-radius: 10px; background: Theme.rose;
+                lab := Text { text: root.confirm-label; color: #fff; font-size: 12px; font-weight: 800; font-family: Theme.font-family; x: 14px; vertical-alignment: center; height: parent.height; }
+                TouchArea { clicked => { root.act("confirm-yes", ""); } }
+            }
+        }
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "FinTrack Windows Preview 1.0.0";
+    min-width: 620px;
+    min-height: 500px;
+    preferred-width: 1100px;
+    preferred-height: 760px;
+    background: Theme.bg;
+    default-font-family: Theme.font-family;
+
+    // ----- Navigasi & topbar -----
+    in-out property <string> page: "dashboard";
+    in-out property <string> page-title: "Dasbor";
+    in-out property <string> user-initial: "D";
+    in-out property <bool> budget-alert: false;
+    in-out property <[NavItem]> nav-items;
+    in-out property <[NavItem]> nav-compact;
+    in-out property <[NavItem]> nav-more;
+    in-out property <bool> more-active: false;
+    in-out property <string> notice;
+
+    // ----- Formulir (satu modal aktif sekaligus) -----
+    in-out property <string> form-kind: "";          // "", entry, wallet, budget, recurring, confirm
+    in-out property <string> form-title;
+    in-out property <string> form-error;
+    in-out property <string> f-id;
+    in-out property <int> f-kind: 0;
+    in-out property <string> f-title;
+    in-out property <string> f-amount;
+    in-out property <string> f-date;
+    in-out property <string> f-note;
+    in-out property <string> f-receipt-path;
+    in-out property <bool> f-has-receipt: false;
+    in-out property <int> f-wallet: 0;
+    in-out property <int> f-target: 0;
+    in-out property <int> f-category: 0;
+    in-out property <[string]> f-wallet-opts;
+    in-out property <[string]> f-category-opts;
+    in-out property <int> f-wkind: 0;
+    in-out property <string> f-name;
+    in-out property <string> f-color;
+    in-out property <string> f-opening;
+    in-out property <string> f-goal;
+    in-out property <string> f-budget-title;
+    in-out property <int> f-budget-cat: 0;
+    in-out property <string> f-budget-limit;
+    in-out property <bool> f-budget-repeat: false;
+    in-out property <int> f-budget-period: 0;
+    in-out property <string> f-budget-start;
+    in-out property <string> f-budget-end;
+    in-out property <string> f-gold-name;
+    in-out property <string> f-gold-grams;
+    in-out property <string> f-gold-cost;
+    in-out property <string> f-gold-quote;
+    in-out property <string> f-gold-target;
+    in-out property <int> f-gold-movement-kind: 0;
+    in-out property <string> f-gold-movement-grams;
+    in-out property <string> f-gold-movement-date;
+    in-out property <string> f-gold-movement-wallet-id;
+    in-out property <int> f-gold-movement-wallet-idx: 0;
+    in-out property <[string]> f-gold-movement-wallet-opts;
+    in-out property <string> f-rec-title;
+    in-out property <int> f-rec-kind: 0;
+    in-out property <string> f-rec-amount;
+    in-out property <int> f-rec-wallet: 0;
+    in-out property <int> f-rec-cat: 0;
+    in-out property <int> f-rec-freq: 1;
+    in-out property <string> f-rec-next;
+    in-out property <string> f-confirm-msg;
+    in-out property <string> f-confirm-label;
+
+    // ----- Dashboard -----
+    in-out property <string> dash-eyebrow;
+    in-out property <string> dash-title;
+    in-out property <string> dash-description;
+    in-out property <[KpiItem]> dash-kpis;
+    in-out property <[WalletRow]> dash-wallets;
+    in-out property <string> dash-digital-total;
+    in-out property <string> dash-cash-total;
+    in-out property <[EntryRow]> dash-recent;
+    in-out property <[SavingRow]> dash-savings;
+    in-out property <[DonutSegment]> dash-donut;
+    in-out property <string> dash-donut-total;
+    in-out property <string> dash-donut-month;
+    in-out property <[CategoryRow]> dash-categories;
+    in-out property <[BarMonth]> dash-bars;
+    in-out property <[string]> dash-axis;
+    in-out property <[string]> dash-bar-labels;
+    in-out property <[BillRow]> dash-bills;
+    in-out property <string> dash-bills-total;
+    in-out property <[BudgetRow]> dash-budgets;
+
+    // ----- Transaksi -----
+    in-out property <[RowData]> tx-rows;
+    in-out property <[string]> tx-wallet-opts;
+    in-out property <[string]> tx-category-opts;
+    in-out property <string> tx-search;
+    in-out property <int> tx-wallet-idx: 0;
+    in-out property <int> tx-type-idx: 0;
+    in-out property <int> tx-cat-idx: 0;
+    in-out property <string> tx-from;
+    in-out property <string> tx-to;
+    in-out property <string> tx-found;
+    in-out property <string> tx-showing;
+    in-out property <string> tx-page-text;
+    in-out property <bool> tx-can-prev;
+    in-out property <bool> tx-can-next;
+
+    // ----- Dompet, anggaran, investasi, tagihan, laporan, pengaturan -----
+    in-out property <[RowData]> wallet-rows;
+    in-out property <[RowData]> wallet-archived;
+    in-out property <string> wallet-total;
+    in-out property <string> wallet-total-caption;
+    in-out property <[RowData]> budget-rows;
+    in-out property <string> bud-limit;
+    in-out property <string> bud-spent;
+    in-out property <string> bud-left;
+    in-out property <bool> bud-left-ok: true;
+    in-out property <float> bud-ratio;
+    in-out property <string> bud-caption;
+    in-out property <string> bud-description;
+    in-out property <[RowData]> inv-rows;
+    in-out property <[RowData]> inv-gold-rows;
+    in-out property <[RowData]> inv-gold-history;
+    in-out property <[RowData]> inv-history;
+    in-out property <string> inv-total;
+    in-out property <string> inv-caption;
+    in-out property <[RowData]> rec-rows;
+    in-out property <int> rec-filter-idx: 0;
+    in-out property <string> rec-rutin;
+    in-out property <string> rec-rutin-sub;
+    in-out property <string> rec-masuk;
+    in-out property <string> rec-masuk-sub;
+    in-out property <string> rec-next;
+    in-out property <string> rec-next-sub;
+    in-out property <string> rec-list-sub;
+    in-out property <string> rec-showing;
+    in-out property <string> rec-page-text;
+    in-out property <bool> rec-can-prev;
+    in-out property <bool> rec-can-next;
+    in-out property <string> rep-start;
+    in-out property <string> rep-end;
+    in-out property <int> rep-range-idx: 1;
+    in-out property <string> rep-error;
+    in-out property <string> rep-caption;
+    in-out property <string> rep-avg-in;
+    in-out property <string> rep-avg-out;
+    in-out property <string> rep-rate;
+    in-out property <string> rep-chart-sub;
+    in-out property <string> rep-income-line;
+    in-out property <string> rep-income-fill;
+    in-out property <string> rep-expense-line;
+    in-out property <[string]> rep-y;
+    in-out property <[string]> rep-x;
+    in-out property <[CatCmp]> rep-cats;
+    in-out property <string> rep-prev-total;
+    in-out property <[RowData]> rep-top;
+    in-out property <string> rep-status;
+    in-out property <bool> rep-valid: true;
+    in-out property <string> set-name;
+    in-out property <string> set-backup;
+    in-out property <string> set-restore;
+    in-out property <string> set-cat-input;
+    in-out property <string> set-db;
+    in-out property <[string]> set-categories;
+    in-out property <string> set-data-note;
+    in-out property <string> auth-view: "signin";
+    in-out property <string> auth-email;
+    in-out property <string> auth-name;
+    in-out property <string> auth-password;
+    in-out property <string> auth-code;
+    in-out property <string> auth-error;
+    in-out property <string> auth-status;
+    in-out property <string> auth-user;
+    in-out property <bool> is-demo: false;
+    in-out property <bool> auth-busy: false;
+
+    callback act(string, string);
+
+    property <bool> compact: root.width <= 800px;
+
+    // Ctrl+N membuka transaksi; Ctrl+1..8 berpindah halaman; Esc menutup modal.
+    forward-focus: keys;
+    keys := FocusScope {
+        key-pressed(event) => {
+            if root.auth-view != "main" { return reject; }
+            if (event.modifiers.control && (event.text == "n" || event.text == "N")) {
+                root.act("new-entry", "");
+                return accept;
+            }
+            if (event.modifiers.control && event.text == "1") { root.act("nav", "dashboard"); return accept; }
+            if (event.modifiers.control && event.text == "2") { root.act("nav", "transactions"); return accept; }
+            if (event.modifiers.control && event.text == "3") { root.act("nav", "budgets"); return accept; }
+            if (event.modifiers.control && event.text == "4") { root.act("nav", "investments"); return accept; }
+            if (event.modifiers.control && event.text == "5") { root.act("nav", "wallets"); return accept; }
+            if (event.modifiers.control && event.text == "6") { root.act("nav", "recurring"); return accept; }
+            if (event.modifiers.control && event.text == "7") { root.act("nav", "reports"); return accept; }
+            if (event.modifiers.control && event.text == "8") { root.act("nav", "settings"); return accept; }
+            if (event.text == Key.Escape && root.form-kind != "") {
+                root.act("close", "");
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    if root.auth-view != "main": AuthPage {
+        width: root.width; height: root.height;
+        view: root.auth-view;
+        email <=> root.auth-email; name <=> root.auth-name;
+        password <=> root.auth-password; code <=> root.auth-code;
+        error-text: root.auth-error; status-text: root.auth-status;
+        busy: root.auth-busy;
+        act(k, a) => { root.act(k, a); }
+    }
+
+    if root.auth-view == "main": VerticalLayout {
+        // ----- Topbar -----
+        Rectangle {
+            height: root.width <= 700px ? 64px : 70px;
+            background: Theme.glass;
+            drop-shadow-blur: Theme.dark ? 0px : 12px;
+            drop-shadow-color: #0b2b260a;
+            drop-shadow-offset-y: 2px;
+            Rectangle { x: 0; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.line; }
+
+            VerticalLayout {
+                x: 0px; y: 0px; width: parent.width; height: parent.height;
+                alignment: center;
+                HorizontalLayout {
+                    padding-left: root.width <= 1200px ? 22px : 29px;
+                    padding-right: root.width <= 1200px ? 22px : 29px;
+                    spacing: 14px;
+                    alignment: start;
+
+                    HorizontalLayout {
+                        spacing: 9px;
+                        BrandMark { box: 33px; }
+                        if root.width > 700px: Text { text: "FinTrack"; color: Theme.ink; font-size: 16.8px; font-weight: 800; font-family: Theme.font-family; letter-spacing: -0.5px; vertical-alignment: center; }
+                    }
+                    if root.width > 700px: Rectangle { width: 1px; height: 18px; background: Theme.line; y: (parent.height - self.height) / 2; }
+                    if root.width > 700px: Text { text: root.page-title; color: Theme.ink; font-size: 15px; font-weight: 800; font-family: Theme.font-family; vertical-alignment: center; overflow: elide; }
+
+                    Rectangle { horizontal-stretch: 1; }
+
+                    if root.width > 700px: Rectangle {
+                        width: 168px; height: 40px; border-radius: Theme.radius-control;
+                        background: Theme.surface; border-color: Theme.line; border-width: 1px;
+                        HorizontalLayout {
+                            padding-left: 11px; padding-right: 11px; spacing: 8px;
+                            Icon { name: "calendar"; tint: Theme.soft; icon-size: 16px; y: (parent.height - self.height) / 2; }
+                            Text { text: root.dash-donut-month; color: Theme.soft; font-size: 12px; font-weight: 700; font-family: Theme.font-family; vertical-alignment: center; horizontal-stretch: 1; }
+                            Icon { name: "chevron-down"; tint: Theme.muted; icon-size: 14px; y: (parent.height - self.height) / 2; }
+                        }
+                    }
+                    IconButton { icon: Theme.dark ? "sun" : "moon"; clicked => { Theme.dark = !Theme.dark; } }
+                    Rectangle {
+                        width: 36px; height: 36px;
+                        IconButton { icon: "bell"; clicked => { root.act("nav", "budgets"); } }
+                        if root.budget-alert: Rectangle { x: 25px; y: 6px; width: 7px; height: 7px; border-radius: 4px; background: Theme.notify; }
+                    }
+                    if root.width > 800px: IconButton { icon: "help"; }
+                    if root.width > 700px: Rectangle {
+                        width: 33px; height: 33px; border-radius: 17px; background: Theme.green-soft;
+                        Text { text: root.user-initial; color: Theme.green; font-size: 13px; font-weight: 800; font-family: Theme.font-family; horizontal-alignment: center; vertical-alignment: center; }
+                        TouchArea { clicked => { root.act("nav", "settings"); } }
+                    }
+                    if root.width > 900px: Text { text: root.auth-user; color: Theme.muted; font-size: 11px; font-family: Theme.font-family; vertical-alignment: center; overflow: elide; }
+                }
+            }
+        }
+
+        // ----- Notifikasi -----
+        if root.notice != "": Rectangle {
+            height: nt.preferred-height + 20px;
+            background: Theme.amber-soft;
+            border-radius: 9px;
+            HorizontalLayout {
+                padding-left: 16px; padding-right: 10px; spacing: 10px;
+                nt := Text { text: root.notice; color: Theme.amber; font-size: 12px; font-weight: 700; font-family: Theme.font-family; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+                IconButton { icon: "x"; icon-size: 15px; clicked => { root.act("notice-close", ""); } }
+            }
+        }
+
+        // ----- Halaman -----
+        Rectangle {
+            vertical-stretch: 1;
+            background: @linear-gradient(155deg, Theme.canvas-top 0%, Theme.bg 40%);
+
+            if root.page == "dashboard": DashboardPage {
+                width: parent.width; height: parent.height;
+                vw: root.width;
+                eyebrow: root.dash-eyebrow; title: root.dash-title; description: root.dash-description;
+                kpis: root.dash-kpis; wallets: root.dash-wallets;
+                digital-total: root.dash-digital-total; cash-total: root.dash-cash-total;
+                recent: root.dash-recent; savings: root.dash-savings;
+                donut: root.dash-donut; donut-total: root.dash-donut-total; donut-month: root.dash-donut-month;
+                categories: root.dash-categories; bars: root.dash-bars;
+                axis: root.dash-axis; bar-labels: root.dash-bar-labels;
+                bills: root.dash-bills; bills-total: root.dash-bills-total; budgets: root.dash-budgets;
+                print-summary => { root.act("print", ""); }
+                navigate(id) => { root.act("nav", id); }
+                create => { root.act("new-entry", ""); }
+            }
+            if root.page == "transactions": TransactionsPage {
+                width: parent.width; height: parent.height; vw: root.width;
+                rows: root.tx-rows;
+                wallet-opts: root.tx-wallet-opts; category-opts: root.tx-category-opts;
+                search <=> root.tx-search;
+                wallet-idx <=> root.tx-wallet-idx; type-idx <=> root.tx-type-idx; cat-idx <=> root.tx-cat-idx;
+                from-date <=> root.tx-from; to-date <=> root.tx-to;
+                found-text: root.tx-found; showing-text: root.tx-showing; page-text: root.tx-page-text;
+                can-prev: root.tx-can-prev; can-next: root.tx-can-next;
+                act(k, a) => { root.act(k, a); }
+            }
+            if root.page == "wallets": WalletsPage {
+                width: parent.width; height: parent.height; vw: root.width;
+                wallets: root.wallet-rows; archived: root.wallet-archived;
+                total: root.wallet-total; total-caption: root.wallet-total-caption;
+                act(k, a) => { root.act(k, a); }
+            }
+            if root.page == "budgets": BudgetsPage {
+                width: parent.width; height: parent.height; vw: root.width;
+                budgets: root.budget-rows;
+                summary-limit: root.bud-limit; summary-spent: root.bud-spent; summary-left: root.bud-left;
+                left-ok: root.bud-left-ok; summary-ratio: root.bud-ratio; summary-caption: root.bud-caption;
+                description: root.bud-description;
+                act(k, a) => { root.act(k, a); }
+            }
+            if root.page == "investments": InvestmentsPage {
+                width: parent.width; height: parent.height; vw: root.width;
+                savings: root.inv-rows; history: root.inv-history; gold: root.inv-gold-rows;
+                gold-history: root.inv-gold-history;
+                total: root.inv-total; total-caption: root.inv-caption;
+                act(k, a) => { root.act(k, a); }
+            }
+            if root.page == "recurring": RecurringPage {
+                width: parent.width; height: parent.height; vw: root.width;
+                rows: root.rec-rows;
+                filter-idx <=> root.rec-filter-idx;
+                stat-rutin: root.rec-rutin; stat-rutin-sub: root.rec-rutin-sub;
+                stat-masuk: root.rec-masuk; stat-masuk-sub: root.rec-masuk-sub;
+                stat-next: root.rec-next; stat-next-sub: root.rec-next-sub;
+                list-sub: root.rec-list-sub; showing-text: root.rec-showing; page-text: root.rec-page-text;
+                can-prev: root.rec-can-prev; can-next: root.rec-can-next;
+                act(k, a) => { root.act(k, a); }
+            }
+            if root.page == "reports": ReportsPage {
+                width: parent.width; height: parent.height; vw: root.width;
+                start-date <=> root.rep-start; end-date <=> root.rep-end; range-idx <=> root.rep-range-idx;
+                range-error: root.rep-error; period-caption: root.rep-caption;
+                avg-income: root.rep-avg-in; avg-expense: root.rep-avg-out; saving-rate: root.rep-rate;
+                chart-sub: root.rep-chart-sub;
+                income-line: root.rep-income-line; income-fill: root.rep-income-fill; expense-line: root.rep-expense-line;
+                y-labels: root.rep-y; x-labels: root.rep-x;
+                cats: root.rep-cats; prev-total: root.rep-prev-total; top: root.rep-top;
+                export-status: root.rep-status; valid: root.rep-valid;
+                act(k, a) => { root.act(k, a); }
+            }
+            if root.page == "settings": SettingsPage {
+                width: parent.width; height: parent.height; vw: root.width;
+                is-demo: root.is-demo;
+                display-name <=> root.set-name; backup-path <=> root.set-backup; restore-path <=> root.set-restore;
+                category-input <=> root.set-cat-input;
+                db-path: root.set-db; categories: root.set-categories; data-note: root.set-data-note;
+                account-user: root.auth-user; sync-status: root.auth-status; account-error: root.auth-error;
+                act(k, a) => { root.act(k, a); }
+            }
+        }
+    }
+
+    // ----- Dock mengambang -----
+    if root.auth-view == "main": Dock {
+        avail-w: root.width;
+        avail-h: root.height;
+        items: root.nav-items;
+        compact-items: root.nav-compact;
+        more-items: root.nav-more;
+        active: root.page;
+        compact: root.compact;
+        more-active: root.more-active;
+        navigate(id) => { root.act("nav", id); }
+        create => { root.act("new-entry", ""); }
+    }
+
+    // ----- Modal (satu aktif) -----
+    if root.auth-view == "main" && root.form-kind == "entry": EntryModal {
+        width: root.width; height: root.height;
+        f-id: root.f-id; f-has-receipt: root.f-has-receipt;
+        title: root.form-title; eyebrow: root.f-id == "" ? "DATA BARU" : "UBAH DATA";
+        kind-idx <=> root.f-kind; f-title <=> root.f-title; f-amount <=> root.f-amount;
+        f-date <=> root.f-date; f-note <=> root.f-note; f-receipt-path <=> root.f-receipt-path;
+        wallet-idx <=> root.f-wallet; target-idx <=> root.f-target; category-idx <=> root.f-category;
+        wallet-opts: root.f-wallet-opts; category-opts: root.f-category-opts;
+        error-text: root.form-error;
+        act(k, a) => { root.act(k, a); }
+        close => { root.act("close", ""); }
+    }
+    if root.auth-view == "main" && root.form-kind == "wallet": WalletModal {
+        width: root.width; height: root.height;
+        title: root.form-title; eyebrow: root.f-id == "" ? "DOMPET BARU" : "UBAH DOMPET";
+        wkind-idx <=> root.f-wkind; f-name <=> root.f-name; f-color <=> root.f-color;
+        f-opening <=> root.f-opening; f-goal <=> root.f-goal;
+        error-text: root.form-error;
+        act(k, a) => { root.act(k, a); }
+        close => { root.act("close", ""); }
+    }
+    if root.auth-view == "main" && root.form-kind == "budget": BudgetModal {
+        width: root.width; height: root.height;
+        title: root.form-title; eyebrow: root.f-id == "" ? "ANGGARAN BARU" : "UBAH ANGGARAN";
+        f-title <=> root.f-budget-title; cat-idx <=> root.f-budget-cat; f-limit <=> root.f-budget-limit;
+        period-idx <=> root.f-budget-period; start-date <=> root.f-budget-start; end-date <=> root.f-budget-end;
+        repeat-monthly <=> root.f-budget-repeat;
+        category-opts: root.f-category-opts;
+        error-text: root.form-error;
+        act(k, a) => { root.act(k, a); }
+        close => { root.act("close", ""); }
+    }
+    if root.auth-view == "main" && root.form-kind == "gold": GoldModal {
+        width: root.width; height: root.height;
+        title: root.form-title; eyebrow: root.f-id == "" ? "ASET EMAS BARU" : "UBAH ASET EMAS";
+        f-name <=> root.f-gold-name; f-grams <=> root.f-gold-grams;
+        f-cost <=> root.f-gold-cost; f-quote <=> root.f-gold-quote; f-target <=> root.f-gold-target;
+        error-text: root.form-error;
+        act(k, a) => { root.act(k, a); }
+        close => { root.act("close", ""); }
+    }
+    if root.auth-view == "main" && root.form-kind == "gold-movement": GoldMovementModal {
+        width: root.width; height: root.height;
+        title: root.form-title; eyebrow: "PERGERAKAN EMAS";
+        kind-idx <=> root.f-gold-movement-kind; f-grams <=> root.f-gold-movement-grams;
+        f-date <=> root.f-gold-movement-date; f-wallet-id <=> root.f-gold-movement-wallet-id;
+        wallet-idx <=> root.f-gold-movement-wallet-idx; wallet-opts: root.f-gold-movement-wallet-opts;
+        error-text: root.form-error;
+        act(k, a) => { root.act(k, a); }
+        close => { root.act("close", ""); }
+    }
+    if root.auth-view == "main" && root.form-kind == "recurring": RecurringModal {
+        width: root.width; height: root.height;
+        title: root.form-title; eyebrow: root.f-id == "" ? "JADWAL BARU" : "UBAH JADWAL";
+        f-title <=> root.f-rec-title; kind-idx <=> root.f-rec-kind; f-amount <=> root.f-rec-amount;
+        wallet-idx <=> root.f-rec-wallet; cat-idx <=> root.f-rec-cat; freq-idx <=> root.f-rec-freq;
+        f-next <=> root.f-rec-next;
+        wallet-opts: root.f-wallet-opts; category-opts: root.f-category-opts;
+        error-text: root.form-error;
+        act(k, a) => { root.act(k, a); }
+        close => { root.act("close", ""); }
+    }
+    if root.auth-view == "main" && root.form-kind == "confirm": ConfirmModal {
+        width: root.width; height: root.height;
+        title: root.form-title; eyebrow: "KONFIRMASI";
+        message: root.f-confirm-msg; confirm-label: root.f-confirm-label;
+        act(k, a) => { root.act(k, a); }
+        close => { root.act("close", ""); }
+    }
+}

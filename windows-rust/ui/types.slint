@@ -1,0 +1,111 @@
+// Tipe data bersama antara Rust (src/app_state.rs) dan UI.
+
+export struct NavItem {
+    id: string,
+    label: string,
+    icon: string,
+    compact: bool,       // tampil langsung di dock versi sempit (≤800 px)
+}
+
+export struct KpiItem {
+    label: string,
+    value: string,
+    caption: string,
+    icon: string,
+    tone: string,        // "default" | "expense" | "budget"
+    primary: bool,       // kartu "Kekayaan bersih"
+}
+
+export struct WalletRow {
+    name: string,
+    value: string,       // nominal lengkap
+    ratio: float,        // 0..1 terhadap total dompet digital
+    percent: int,
+    color: color,
+}
+
+export struct EntryRow {
+    title: string,
+    meta: string,        // "kategori · tanggal"
+    amount: string,
+    kind: string,        // "income" | "expense" | "transfer"
+}
+
+export struct SavingRow {
+    name: string,
+    value: string,
+    ratio: float,        // progress goal; <0 berarti tanpa goal
+    has-goal: bool,
+}
+
+export struct CategoryRow {
+    name: string,
+    amount: string,
+    color: color,
+}
+
+export struct DonutSegment {
+    commands: string,    // path SVG untuk satu irisan (koordinat piksel di dalam kotak donat)
+    color: color,
+}
+
+export struct BarMonth {
+    label: string,
+    income: float,       // tinggi relatif 0..1 terhadap sumbu maks
+    expense: float,
+}
+
+export struct BillRow {
+    title: string,
+    meta: string,        // "tanggal · nama dompet"
+    amount: string,
+}
+
+export struct BudgetRow {
+    name: string,
+    percent: int,
+    ratio: float,        // 0..1 (dibatasi 1.0 untuk bar)
+    spent: string,
+    limit: string,
+    range: string,       // rentang tanggal, kosong bila tidak ada
+}
+
+// Baris generik untuk tabel dan daftar. Arti tiap field bergantung halaman (lihat pages.slint).
+export struct RowData {
+    id: string,
+    title: string,
+    sub: string,
+    date: string,
+    category: string,
+    wallet: string,
+    amount: string,
+    tone: string,        // income | expense | transfer | muted
+    swatch: color,       // titik warna kategori / dompet
+    ratio: float,        // progress 0..1 (boleh >1)
+    status: string,      // teks pill status
+    status-tone: string, // green | amber | rose | blue | muted
+    active: bool,
+    has-goal: bool,
+    has-receipt: bool,
+}
+
+// Baris perbandingan kategori (laporan).
+export struct CatCmp {
+    name: string,
+    now: string,
+    prev-note: string,
+    now-ratio: float,
+    prev-ratio: float,
+    swatch: color,
+}
+
+// Pilihan radio (opsi tunggal) generik untuk pemilihan kind.
+export struct Choice {
+    label: string,
+    value: string,
+}
+
+// Satu baris grid kartu (dibagi Rust menjadi 3 atau 2 kolom sesuai lebar jendela).
+export struct RowGroup {
+    items: [RowData],
+}

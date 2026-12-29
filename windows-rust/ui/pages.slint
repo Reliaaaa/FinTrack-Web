@@ -1,0 +1,1108 @@
+// Halaman tahap B. Setiap halaman menerima data sebagai properti dan mengirim aksi
+// lewat `act(kunci, argumen)`; Rust (src/controller.rs) menangani semua aksi.
+import { ScrollView } from "std-widgets.slint";
+import { AboutSlint } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Icon } from "icons.slint";
+import { RowData, CatCmp, RowGroup } from "types.slint";
+import { Card, Chip, IconTile, EntryIcon, ProgressBar, PageHeading, PrimaryButton, SecondaryButton,
+         IconButton, TextLink, EmptyState, Switch, TextField, PasswordField, BrandMark } from "components.slint";
+import { PageFrame, Segmented, SelectField, Stat, FormField } from "controls.slint";
+
+// Baris tabel transaksi (kolom: tanggal, transaksi, kategori, dompet, nominal, aksi).
+component TxRow inherits Rectangle {
+    in property <RowData> item;
+    in property <bool> last: false;
+    callback edit();
+    callback remove();
+    callback export-receipt();
+    height: 60px;
+    min-width: 800px;
+    Rectangle { y: parent.height - 1px; height: 1px; width: parent.width; background: root.last ? transparent : Theme.line; }
+    VerticalLayout {
+    alignment: center;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 10px;
+        Text { text: root.item.date; width: 96px; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; vertical-alignment: center; }
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            spacing: 11px;
+            EntryIcon { kind: root.item.tone; box: 32px; icon-size: 16px; }
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                horizontal-stretch: 1;
+                Text { text: root.item.title; color: Theme.ink; font-size: 13px; font-weight: 700; font-family: Theme.font-family; overflow: elide; }
+                Text { text: root.item.sub; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; overflow: elide; }
+            }
+        }
+        VerticalLayout {
+            width: 150px;
+            alignment: center;
+            HorizontalLayout {
+                alignment: start;
+                Rectangle {
+                    height: 26px; border-radius: 6px; border-width: 1px; border-color: Theme.line; background: Theme.surface;
+                    HorizontalLayout { padding-left: 8px; padding-right: 9px; spacing: 6px;
+                        Rectangle { width: 7px; height: 7px; border-radius: 4px; background: root.item.swatch; y: (parent.height - self.height) / 2; }
+                        Text { text: root.item.category; color: Theme.soft; font-size: 11px; font-weight: 600; font-family: Theme.font-family; vertical-alignment: center; overflow: elide; }
+                    }
+                }
+            }
+        }
+        Text { text: root.item.wallet; width: 120px; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; vertical-alignment: center; overflow: elide; }
+        Text {
+            width: 120px;
+            text: root.item.amount;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            color: root.item.tone == "income" ? Theme.green : (root.item.tone == "transfer" ? Theme.blue : Theme.rose);
+            font-size: 12px;
+            font-weight: 800;
+            font-family: Theme.font-family;
+            wrap: no-wrap;
+        }
+        HorizontalLayout {
+            width: 145px;
+            alignment: end;
+            spacing: 10px;
+            Text { text: "Ubah"; color: Theme.blue; font-size: 12px; font-weight: 800; font-family: Theme.font-family; vertical-alignment: center; TouchArea { clicked => { root.edit(); } } }
+            if root.item.has-receipt: IconButton { icon: "download"; icon-size: 15px; clicked => { root.export-receipt(); } }
+            IconButton { icon: "trash"; tint: Theme.rose; icon-size: 16px; clicked => { root.remove(); } }
+        }
+    }
+    }
+}
+
+
+// ===== Transaksi =====
+export component TransactionsPage inherits PageFrame {
+    in property <[RowData]> rows;
+    in property <[string]> wallet-opts;
+    in property <[string]> category-opts;
+    in-out property <string> search;
+    in-out property <int> wallet-idx: 0;
+    in-out property <int> type-idx: 0;
+    in-out property <int> cat-idx: 0;
+    in-out property <string> from-date;
+    in-out property <string> to-date;
+    in property <string> found-text;
+    in property <string> showing-text;
+    in property <string> page-text;
+    in property <bool> can-prev;
+    in property <bool> can-next;
+    callback act(string, string);
+
+    VerticalLayout {
+        spacing: root.gap;
+        HorizontalLayout {
+            spacing: 16px;
+            PageHeading { horizontal-stretch: 1; eyebrow: "BUKU BESAR"; title: "Semua Transaksi"; description: "Cari, saring, dan kelola catatan transaksi Anda."; title-size: 34px; }
+            PrimaryButton { text: "Catat Transaksi"; icon: "plus"; clicked => { root.act("new-entry", ""); } }
+        }
+
+        // Kartu filter
+        Card {
+            pad-x: 18px; pad-y: 16px;
+            VerticalLayout {
+                spacing: 12px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 44px;
+                        border-radius: 10px;
+                        background: Theme.surface;
+                        border-color: Theme.line;
+                        border-width: 1px;
+                        HorizontalLayout {
+                            padding-left: 12px; padding-right: 12px; spacing: 9px;
+                            Icon { name: "search"; icon-size: 18px; tint: Theme.muted; y: (parent.height - self.height) / 2; }
+                            TextField {
+                                horizontal-stretch: 1;
+                                height: 40px;
+                                border-width: 0px;
+                                background: transparent;
+                                text <=> root.search;
+                                placeholder: "Cari transaksi, kategori, nominal...";
+                                edited(t) => { root.act("tx-search", t); }
+                            }
+                        }
+                    }
+                    SecondaryButton { text: "Ekspor hasil"; icon: "download"; clicked => { root.act("tx-csv", ""); } }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    SelectField { horizontal-stretch: 1; icon: "wallet"; options: root.wallet-opts; index <=> root.wallet-idx; picked(i) => { root.act("tx-filter", ""); } }
+                    SelectField { horizontal-stretch: 1; icon: "filter"; options: ["Semua tipe", "Pemasukan", "Pengeluaran", "Transfer"]; index <=> root.type-idx; picked(i) => { root.act("tx-filter", ""); } }
+                    SelectField { horizontal-stretch: 1; icon: "filter"; options: root.category-opts; index <=> root.cat-idx; picked(i) => { root.act("tx-filter", ""); } }
+                    TextField { horizontal-stretch: 0; width: 150px; placeholder: "Dari"; text <=> root.from-date; edited(t) => { root.act("tx-filter", ""); } }
+                    TextField { horizontal-stretch: 0; width: 150px; placeholder: "Sampai"; text <=> root.to-date; edited(t) => { root.act("tx-filter", ""); } }
+                }
+            }
+        }
+
+        // Kartu tabel
+        Card {
+            pad-x: 0px; pad-y: 0px;
+            VerticalLayout {
+                HorizontalLayout {
+                    padding: 18px;
+                    spacing: 12px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text { text: "Riwayat Transaksi"; color: Theme.ink; font-size: 16px; font-weight: 700; font-family: Theme.font-family; }
+                        Text { text: root.found-text; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; }
+                    }
+                    Chip { text: "Terbaru dulu"; tone: "muted"; font-size: 12px; }
+                }
+                // Header kolom
+                Rectangle {
+                    height: 34px;
+                    background: Theme.bg;
+                    Rectangle { y: 0; height: 1px; width: parent.width; background: Theme.line; }
+                    Rectangle { y: parent.height - 1px; height: 1px; width: parent.width; background: Theme.line; }
+                    ScrollView {
+                        horizontal-scrollbar-policy: as-needed;
+                        vertical-scrollbar-policy: always-off;
+                        content-width: max(800px, root.col-w);
+                        HorizontalLayout {
+                            padding-left: 16px; padding-right: 16px; spacing: 10px;
+                            height: 34px;
+                            Text { text: "TANGGAL"; width: 96px; color: Theme.muted; font-size: 9px; font-weight: 700; font-family: Theme.font-family; letter-spacing: 1px; vertical-alignment: center; }
+                            Text { text: "TRANSAKSI"; horizontal-stretch: 1; color: Theme.muted; font-size: 9px; font-weight: 700; font-family: Theme.font-family; letter-spacing: 1px; vertical-alignment: center; }
+                            Text { text: "KATEGORI"; width: 150px; color: Theme.muted; font-size: 9px; font-weight: 700; font-family: Theme.font-family; letter-spacing: 1px; vertical-alignment: center; }
+                            Text { text: "DOMPET"; width: 120px; color: Theme.muted; font-size: 9px; font-weight: 700; font-family: Theme.font-family; letter-spacing: 1px; vertical-alignment: center; }
+                            Text { text: "NOMINAL"; width: 120px; horizontal-alignment: right; color: Theme.muted; font-size: 9px; font-weight: 700; font-family: Theme.font-family; letter-spacing: 1px; vertical-alignment: center; }
+                            Text { text: "AKSI"; width: 145px; horizontal-alignment: right; color: Theme.muted; font-size: 9px; font-weight: 700; font-family: Theme.font-family; letter-spacing: 1px; vertical-alignment: center; }
+                        }
+                    }
+                }
+                if root.rows.length == 0: EmptyState {
+                    title: "Tidak ada transaksi";
+                    description: "Coba ubah filter atau catat transaksi baru.";
+                    action-text: "Catat transaksi";
+                    action-clicked => { root.act("new-entry", ""); }
+                }
+                if root.rows.length > 0: ScrollView {
+                    horizontal-scrollbar-policy: as-needed;
+                    vertical-scrollbar-policy: always-off;
+                    content-width: max(800px, root.col-w);
+                    height: root.rows.length * 60px;
+                    VerticalLayout {
+                        for r[i] in root.rows: TxRow {
+                            item: r;
+                            last: i == root.rows.length - 1;
+                            edit => { root.act("tx-edit", r.id); }
+                            remove => { root.act("tx-del", r.id); }
+                            export-receipt => { root.act("entry-receipt-export", r.id); }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: 18px; padding-right: 18px; padding-top: 12px; padding-bottom: 12px;
+                    spacing: 8px;
+                    Text { text: root.showing-text; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; vertical-alignment: center; horizontal-stretch: 1; }
+                    SecondaryButton { text: "Sebelumnya"; enabled: root.can-prev; clicked => { root.act("tx-prev", ""); } }
+                    Text { text: root.page-text; color: Theme.soft; font-size: 12px; font-family: Theme.font-family; vertical-alignment: center; }
+                    SecondaryButton { text: "Berikutnya"; enabled: root.can-next; clicked => { root.act("tx-next", ""); } }
+                }
+            }
+        }
+    }
+}
+
+// ===== Dompet & Akun =====
+component WalletTile inherits Card {
+    in property <RowData> item;
+    callback edit();
+    callback archive();
+    callback remove();
+    pad-x: 20px; pad-y: 18px;
+    VerticalLayout {
+        spacing: 6px;
+        HorizontalLayout {
+            Rectangle {
+                width: 34px; height: 34px; border-radius: 9px; background: Theme.hover;
+                Icon { name: "credit-card"; icon-size: 21px; tint: root.item.swatch; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Text { text: root.item.status; color: Theme.muted; font-size: 9px; font-weight: 800; font-family: Theme.font-family; letter-spacing: 1px; vertical-alignment: center; }
+        }
+        Rectangle { height: 8px; }
+        Text { text: root.item.title; color: Theme.ink; font-size: 13px; font-weight: 700; font-family: Theme.font-family; }
+        Text { text: "Saldo saat ini"; color: Theme.muted; font-size: 10px; font-family: Theme.font-family; }
+        Text { text: root.item.amount; color: Theme.ink; font-size: 21px; font-weight: 700; font-family: Theme.font-family; letter-spacing: -0.8px; }
+        Rectangle { height: 1px; background: Theme.line; }
+        HorizontalLayout {
+            spacing: 14px;
+            padding-top: 6px;
+            Text { text: "Ubah"; color: Theme.blue; font-size: 10px; font-weight: 800; font-family: Theme.font-family; TouchArea { clicked => { root.edit(); } } }
+            Text { text: root.item.active ? "Arsipkan" : "Aktifkan kembali"; color: Theme.blue; font-size: 10px; font-weight: 800; font-family: Theme.font-family; TouchArea { clicked => { root.archive(); } } }
+            Rectangle { horizontal-stretch: 1; }
+            Text { text: "Hapus"; color: Theme.rose; font-size: 10px; font-weight: 800; font-family: Theme.font-family; TouchArea { clicked => { root.remove(); } } }
+        }
+    }
+}
+
+export component WalletsPage inherits PageFrame {
+    in property <[RowData]> wallets;
+    in property <[RowData]> archived;
+    in property <string> total;
+    in property <string> total-caption;
+    callback act(string, string);
+
+    VerticalLayout {
+        spacing: root.gap;
+        HorizontalLayout {
+            spacing: 16px;
+            PageHeading { horizontal-stretch: 1; eyebrow: "SUMBER DANA"; title: "Dompet & Akun"; description: "Semua saldo Anda, tersusun dalam satu tempat."; title-size: 34px; }
+            PrimaryButton { text: "Tambah Dompet"; icon: "plus"; clicked => { root.act("new-wallet", ""); } }
+        }
+        // Ringkasan
+        Card {
+            primary: true;
+            pad-x: 25px; pad-y: 22px;
+            HorizontalLayout {
+                spacing: 16px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text { text: "Total saldo gabungan"; color: Theme.muted; font-size: 11px; font-family: Theme.font-family; }
+                    Text { text: root.total; color: Theme.ink; font-size: 30px; font-weight: 700; font-family: Theme.font-family; letter-spacing: -1.2px; }
+                    Text { text: root.total-caption; color: Theme.muted; font-size: 10px; font-family: Theme.font-family; }
+                }
+                Rectangle {
+                    width: 55px; height: 55px; border-radius: 14px; background: Theme.green-soft;
+                    Icon { name: "wallet"; icon-size: 29px; tint: Theme.green; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                }
+            }
+        }
+        if root.wallets.length == 0: EmptyState {
+            title: "Belum ada dompet";
+            description: "Tambahkan rekening, e-wallet, atau dompet tunai.";
+            action-text: "Tambah Dompet";
+            action-clicked => { root.act("new-wallet", ""); }
+        }
+        // Grid dompet: dua kolom bila lebar cukup, satu kolom bila sempit
+        wgrid := Rectangle {
+            property <int> cols: root.col-w > 900px ? 3 : 2;
+            property <length> cw: (self.width - root.gap * (cols - 1)) / cols;
+            property <length> th: 190px;
+            height: root.wallets.length == 0 ? 0px : ceil(root.wallets.length * 1.0 / cols) * (th + root.gap) - root.gap;
+            for w[i] in root.wallets: WalletTile {
+                x: mod(i, wgrid.cols) * (wgrid.cw + root.gap);
+                y: floor(i * 1.0 / wgrid.cols) * (wgrid.th + root.gap);
+                width: wgrid.cw;
+                height: wgrid.th;
+                item: w;
+                edit => { root.act("wallet-edit", w.id); }
+                archive => { root.act("wallet-archive", w.id); }
+                remove => { root.act("wallet-del", w.id); }
+            }
+        }
+        // Tambah dompet
+        Rectangle {
+            height: 96px;
+            border-radius: 16px;
+            background: add-touch.has-hover ? Theme.green-soft : transparent;
+            border-color: add-touch.has-hover ? Theme.emerald : Theme.line;
+            border-width: 1.5px;
+            VerticalLayout {
+                alignment: center;
+                spacing: 4px;
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 42px; height: 42px; border-radius: 21px; background: Theme.green-soft;
+                        Icon { name: "plus"; icon-size: 24px; tint: Theme.green; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                    }
+                }
+                Text { text: "Tambah Dompet Baru"; color: Theme.ink; font-size: 12px; font-weight: 700; font-family: Theme.font-family; horizontal-alignment: center; }
+                Text { text: "Pisahkan dana sesuai kebutuhan"; color: Theme.muted; font-size: 10px; font-family: Theme.font-family; horizontal-alignment: center; }
+            }
+            add-touch := TouchArea { clicked => { root.act("new-wallet", ""); } }
+        }
+        if root.archived.length > 0: Card {
+            pad-x: 20px; pad-y: 16px;
+            VerticalLayout {
+                spacing: 8px;
+                Text { text: "Dompet diarsipkan"; color: Theme.ink; font-size: 14px; font-weight: 700; font-family: Theme.font-family; }
+                for w[i] in root.archived: HorizontalLayout {
+                    spacing: 10px;
+                    height: 36px;
+                    Text { text: w.title; color: Theme.soft; font-size: 13px; font-family: Theme.font-family; vertical-alignment: center; horizontal-stretch: 1; }
+                    Text { text: "Aktifkan kembali"; color: Theme.blue; font-size: 11px; font-weight: 800; font-family: Theme.font-family; vertical-alignment: center; TouchArea { clicked => { root.act("wallet-archive", w.id); } } }
+                }
+            }
+        }
+    }
+}
+
+// ===== Anggaran =====
+component BudgetTile inherits Card {
+    in property <RowData> item;
+    callback edit();
+    callback remove();
+    pad-x: 20px; pad-y: 18px;
+    VerticalLayout {
+        spacing: 6px;
+        HorizontalLayout {
+            Rectangle {
+                width: 38px; height: 38px; border-radius: 10px; background: Theme.green-soft;
+                Icon { name: "budgets"; icon-size: 20px; tint: Theme.green; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Chip { text: root.item.status; tone: root.item.status-tone; }
+        }
+        Text { text: root.item.title; color: Theme.ink; font-size: 13px; font-weight: 700; font-family: Theme.font-family; overflow: elide; }
+        if root.item.category != "": Text { text: root.item.category; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; }
+        Text { text: root.item.date; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; }
+        HorizontalLayout {
+            spacing: 4px;
+            alignment: start;
+            Text { text: root.item.amount; color: Theme.ink; font-size: 18px; font-weight: 700; font-family: Theme.font-family; vertical-alignment: bottom; }
+            Text { text: root.item.wallet; color: Theme.muted; font-size: 11px; font-family: Theme.font-family; vertical-alignment: bottom; }
+        }
+        ProgressBar { value: root.item.ratio; }
+        Rectangle { height: 1px; background: Theme.line; }
+        HorizontalLayout {
+            padding-top: 6px;
+            spacing: 14px;
+            Text { text: root.item.sub; color: Theme.muted; font-size: 10px; font-family: Theme.font-family; vertical-alignment: center; horizontal-stretch: 1; }
+            Text { text: "Ubah"; color: Theme.blue; font-size: 10px; font-weight: 800; font-family: Theme.font-family; TouchArea { clicked => { root.edit(); } } }
+            Text { text: "Hapus"; color: Theme.rose; font-size: 10px; font-weight: 800; font-family: Theme.font-family; TouchArea { clicked => { root.remove(); } } }
+        }
+    }
+}
+
+export component BudgetsPage inherits PageFrame {
+    in property <[RowData]> budgets;
+    in property <string> summary-limit;
+    in property <string> summary-spent;
+    in property <string> summary-left;
+    in property <bool> left-ok: true;
+    in property <float> summary-ratio;
+    in property <string> summary-caption;
+    in property <string> description;
+    callback act(string, string);
+
+    VerticalLayout {
+        spacing: root.gap;
+        HorizontalLayout {
+            spacing: 16px;
+            PageHeading { horizontal-stretch: 1; eyebrow: "RENCANA KEUANGAN"; title: "Anggaran"; description: root.description; title-size: 34px; }
+            PrimaryButton { text: "Atur Anggaran"; icon: "plus"; clicked => { root.act("new-budget", ""); } }
+        }
+        Card {
+            pad-x: 22px; pad-y: 20px;
+            VerticalLayout {
+                spacing: 14px;
+                HorizontalLayout {
+                    spacing: 15px;
+                    VerticalLayout { horizontal-stretch: 1; spacing: 4px;
+                        Text { text: "Total dianggarkan"; color: Theme.muted; font-size: 11px; font-family: Theme.font-family; }
+                        Text { text: root.summary-limit; color: Theme.ink; font-size: 21px; font-weight: 700; font-family: Theme.font-family; }
+                    }
+                    VerticalLayout { horizontal-stretch: 1; spacing: 4px;
+                        Text { text: "Total terpakai"; color: Theme.muted; font-size: 11px; font-family: Theme.font-family; }
+                        Text { text: root.summary-spent; color: Theme.ink; font-size: 21px; font-weight: 700; font-family: Theme.font-family; }
+                    }
+                    VerticalLayout { horizontal-stretch: 1; spacing: 4px;
+                        Text { text: "Sisa tersedia"; color: Theme.muted; font-size: 11px; font-family: Theme.font-family; }
+                        Text { text: root.summary-left; color: root.left-ok ? Theme.green : Theme.rose; font-size: 21px; font-weight: 700; font-family: Theme.font-family; }
+                    }
+                }
+                ProgressBar { value: root.summary-ratio; thickness: 8px; }
+                Text { text: root.summary-caption; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; }
+            }
+        }
+        if root.budgets.length == 0: EmptyState {
+            title: "Mulai dari satu kategori";
+            description: "Tetapkan batas belanja yang berulang setiap bulan.";
+            action-text: "Buat anggaran";
+            action-clicked => { root.act("new-budget", ""); }
+        }
+        // Grid: dua kolom
+        bgrid := Rectangle {
+            property <int> cols: root.col-w > 900px ? 3 : 2;
+            property <length> cw: (self.width - root.gap * (cols - 1)) / cols;
+            property <length> th: 218px;
+            height: root.budgets.length == 0 ? 0px : ceil(root.budgets.length * 1.0 / cols) * (th + root.gap) - root.gap;
+            for pair[i] in root.budgets: BudgetTile {
+                x: mod(i, bgrid.cols) * (bgrid.cw + root.gap);
+                y: floor(i * 1.0 / bgrid.cols) * (bgrid.th + root.gap);
+                width: bgrid.cw;
+                height: bgrid.th;
+                item: pair;
+                edit => { root.act("budget-edit", pair.id); }
+                remove => { root.act("budget-del", pair.id); }
+            }
+        }
+    }
+}
+
+// ===== Investasi / simpanan =====
+export component InvestmentsPage inherits PageFrame {
+    in property <[RowData]> savings;
+    in property <[RowData]> history;
+    in property <[RowData]> gold;
+    in property <[RowData]> gold-history;
+    in property <string> total;
+    in property <string> total-caption;
+    callback act(string, string);
+
+    VerticalLayout {
+        spacing: root.gap;
+        HorizontalLayout {
+            spacing: 16px;
+            PageHeading { horizontal-stretch: 1; eyebrow: "SIMPANAN & EMAS"; title: "Investasi"; description: "Pantau simpanan dan nilai aset emas Anda."; title-size: 34px; }
+            HorizontalLayout { spacing: 8px;
+                SecondaryButton { text: "Tambah emas"; icon: "plus"; clicked => { root.act("new-gold", ""); } }
+                PrimaryButton { text: "Buat simpanan"; icon: "plus"; clicked => { root.act("new-saving", ""); } }
+            }
+        }
+        Card {
+            primary: true;
+            pad-x: 25px; pad-y: 22px;
+            HorizontalLayout {
+                spacing: 16px;
+                VerticalLayout { horizontal-stretch: 1; spacing: 4px;
+                    Text { text: "Total dana tersimpan"; color: Theme.muted; font-size: 11px; font-family: Theme.font-family; }
+                    Text { text: root.total; color: Theme.ink; font-size: 30px; font-weight: 700; font-family: Theme.font-family; letter-spacing: -1.2px; }
+                    Text { text: root.total-caption; color: Theme.muted; font-size: 10px; font-family: Theme.font-family; }
+                }
+                Rectangle { width: 55px; height: 55px; border-radius: 14px; background: Theme.green-soft;
+                    Icon { name: "investments"; icon-size: 29px; tint: Theme.green; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                }
+            }
+        }
+        if root.gold.length > 0: Card {
+            pad-x: 20px; pad-y: 18px;
+            VerticalLayout {
+                spacing: 12px;
+                HorizontalLayout {
+                    Text { text: "Portofolio emas"; color: Theme.ink; font-size: 16px; font-weight: 700; font-family: Theme.font-family; horizontal-stretch: 1; }
+                    Text { text: "Estimasi berdasarkan harga pasar per gram"; color: Theme.muted; font-size: 11px; font-family: Theme.font-family; vertical-alignment: center; }
+                }
+                for g[i] in root.gold: Rectangle {
+                    height: 112px;
+                    Rectangle { y: parent.height - 1px; height: 1px; width: parent.width; background: i == root.gold.length - 1 ? transparent : Theme.line; }
+                    HorizontalLayout { spacing: 12px;
+                        Rectangle { width: 38px; height: 38px; border-radius: 11px; background: Theme.amber-soft;
+                            Icon { name: "investments"; icon-size: 20px; tint: Theme.amber; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                        }
+                        VerticalLayout { horizontal-stretch: 1; alignment: center; spacing: 3px;
+                            Text { text: g.title; color: Theme.ink; font-size: 13px; font-weight: 700; font-family: Theme.font-family; overflow: elide; }
+                            Text { text: g.sub; color: Theme.muted; font-size: 10px; font-family: Theme.font-family; overflow: elide; }
+                            if g.category != "": Text { text: "FIFO: " + g.category; color: Theme.soft; font-size: 10px; font-family: Theme.font-family; wrap: word-wrap; }
+                            if g.status != "": ProgressBar { value: g.ratio; thickness: 5px; fill-color: g.status-tone == "green" ? Theme.green : Theme.amber; }
+                        }
+                        VerticalLayout { width: 145px; alignment: center; spacing: 2px;
+                            Text { text: g.amount; color: Theme.ink; font-size: 14px; font-weight: 800; font-family: Theme.font-family; horizontal-alignment: right; }
+                            Text { text: g.status == "" ? "Nilai pasar" : (g.ratio >= 1 ? "Target tercapai" : round(g.ratio * 100) + "% · " + g.status); color: g.status == "" ? Theme.muted : (g.ratio >= 1 ? Theme.green : Theme.amber); font-size: 10px; font-weight: 700; font-family: Theme.font-family; horizontal-alignment: right; }
+                        }
+                        SecondaryButton { text: "Catat gram"; clicked => { root.act("gold-movement", g.id); } }
+                        SecondaryButton { text: "Ubah"; clicked => { root.act("gold-edit", g.id); } }
+                        IconButton { icon: "trash"; tint: Theme.rose; icon-size: 15px; clicked => { root.act("gold-del", g.id); } }
+                    }
+                }
+            }
+        }
+        Card {
+            pad-x: 20px; pad-y: 18px;
+            VerticalLayout {
+                spacing: 10px;
+                HorizontalLayout {
+                    Text { text: "Riwayat emas"; color: Theme.ink; font-size: 16px; font-weight: 700; font-family: Theme.font-family; horizontal-stretch: 1; }
+                    Text { text: "Setoran dan penarikan gram terbaru"; color: Theme.muted; font-size: 11px; font-family: Theme.font-family; vertical-alignment: center; }
+                }
+                if root.gold-history.length == 0: Text { text: "Setoran atau penarikan gram emas akan muncul di sini."; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; }
+                for h[i] in root.gold-history: Rectangle {
+                    height: 58px;
+                    Rectangle { y: parent.height - 1px; height: 1px; width: parent.width; background: i == root.gold-history.length - 1 ? transparent : Theme.line; }
+                    HorizontalLayout { spacing: 12px;
+                        VerticalLayout { horizontal-stretch: 1; alignment: center; spacing: 3px;
+                            Text { text: h.title == "Deposit" ? "Setoran" : h.title == "Withdrawal" ? "Penarikan" : h.title; color: h.tone == "income" ? Theme.green : h.tone == "expense" ? Theme.rose : Theme.ink; font-size: 12px; font-weight: 700; font-family: Theme.font-family; overflow: elide; }
+                            Text { text: h.date + " · " + h.sub; color: Theme.muted; font-size: 10px; font-family: Theme.font-family; overflow: elide; }
+                            if h.status != "": Text { text: h.status; color: Theme.soft; font-size: 10px; font-family: Theme.font-family; overflow: elide; }
+                        }
+                        Text { text: h.amount; color: Theme.soft; font-size: 11px; font-weight: 700; font-family: Theme.font-family; horizontal-alignment: right; vertical-alignment: center; }
+                    }
+                }
+                if root.gold-history.length == 200: Text { text: "Menampilkan maksimal 200 perubahan terbaru."; color: Theme.muted; font-size: 10px; font-family: Theme.font-family; }
+            }
+        }
+        if root.savings.length == 0: Card {
+            pad-x: 20px; pad-y: 26px;
+            EmptyState {
+                title: "Belum ada simpanan";
+                description: "Buat simpanan untuk memisahkan dana dari dompet harian.";
+                action-text: "Buat simpanan pertama";
+                action-clicked => { root.act("new-saving", ""); }
+            }
+        }
+        for s[i] in root.savings: Card {
+            pad-x: 20px; pad-y: 18px;
+            VerticalLayout {
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    Rectangle { width: 38px; height: 38px; border-radius: 11px; background: Theme.green-soft;
+                        Icon { name: "investments"; icon-size: 20px; tint: Theme.green; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                    }
+                    VerticalLayout { horizontal-stretch: 1; spacing: 2px;
+                        Text { text: s.title; color: Theme.ink; font-size: 14px; font-weight: 700; font-family: Theme.font-family; overflow: elide; }
+                        Text { text: s.sub; color: Theme.muted; font-size: 11px; font-family: Theme.font-family; overflow: elide; }
+                    }
+                }
+                Text { text: s.amount; color: Theme.ink; font-size: 22px; font-weight: 700; font-family: Theme.font-family; letter-spacing: -0.8px; }
+                if s.has-goal: HorizontalLayout {
+                    spacing: 8px;
+                    ProgressBar { horizontal-stretch: 1; value: s.ratio; }
+                    Text { text: s.status; color: Theme.muted; font-size: 11px; font-family: Theme.font-family; }
+                }
+                if !s.has-goal: Text { text: "Belum ada goal. Ubah simpanan untuk mengatur target."; color: Theme.muted; font-size: 11px; font-family: Theme.font-family; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 14px;
+                    padding-top: 10px;
+                    Text { text: "Setor"; color: Theme.blue; font-size: 11px; font-weight: 800; font-family: Theme.font-family; TouchArea { clicked => { root.act("saving-deposit", s.id); } } }
+                    Text { text: "Tarik"; color: Theme.blue; font-size: 11px; font-weight: 800; font-family: Theme.font-family; TouchArea { clicked => { root.act("saving-withdraw", s.id); } } }
+                    Text { text: "Ubah"; color: Theme.blue; font-size: 11px; font-weight: 800; font-family: Theme.font-family; TouchArea { clicked => { root.act("saving-edit", s.id); } } }
+                    Rectangle { horizontal-stretch: 1; }
+                    Text { text: "Hapus"; color: Theme.rose; font-size: 11px; font-weight: 800; font-family: Theme.font-family; TouchArea { clicked => { root.act("saving-del", s.id); } } }
+                }
+            }
+        }
+        if root.history.length > 0: Card {
+            pad-x: 20px; pad-y: 16px;
+            VerticalLayout {
+                spacing: 6px;
+                HorizontalLayout {
+                    Text { text: "Riwayat simpanan"; color: Theme.ink; font-size: 14px; font-weight: 700; font-family: Theme.font-family; horizontal-stretch: 1; }
+                    Text { text: "Semua transaksi"; color: Theme.green; font-size: 12px; font-weight: 800; font-family: Theme.font-family; TouchArea { clicked => { root.act("nav", "transactions"); } } }
+                }
+                for h[i] in root.history: HorizontalLayout {
+                    spacing: 11px;
+                    height: 50px;
+                    EntryIcon { kind: h.tone; box: 29px; icon-size: 14px; }
+                    VerticalLayout { horizontal-stretch: 1; alignment: center; spacing: 1px;
+                        Text { text: h.title; color: Theme.ink; font-size: 13px; font-weight: 700; font-family: Theme.font-family; overflow: elide; }
+                        Text { text: h.sub; color: Theme.muted; font-size: 11px; font-family: Theme.font-family; overflow: elide; }
+                    }
+                    Text { text: h.amount; color: h.tone == "income" ? Theme.green : Theme.blue; font-size: 12px; font-weight: 800; font-family: Theme.font-family; vertical-alignment: center; }
+                }
+            }
+        }
+    }
+}
+
+// ===== Tagihan berulang =====
+component ScheduleRow inherits Rectangle {
+    in property <RowData> item;
+    in property <bool> last: false;
+    callback toggle();
+    callback now();
+    callback export-calendar();
+    callback edit();
+    callback remove();
+    height: 66px;
+    Rectangle { y: 0; height: 1px; width: parent.width; background: Theme.line; }
+    VerticalLayout {
+    alignment: center;
+    HorizontalLayout {
+        padding-left: 20px; padding-right: 20px; spacing: 11px;
+        EntryIcon { kind: root.item.tone == "income" ? "income" : "expense"; box: 36px; icon-size: 16px; }
+        VerticalLayout { horizontal-stretch: 1; alignment: center; spacing: 2px;
+            HorizontalLayout { spacing: 8px;
+                Text { text: root.item.title; color: Theme.ink; font-size: 12px; font-weight: 700; font-family: Theme.font-family; overflow: elide; }
+                if root.item.status != "": Chip { text: root.item.status; tone: root.item.status-tone; font-size: 9px; }
+            }
+            Text { text: root.item.sub; color: Theme.muted; font-size: 10px; font-family: Theme.font-family; overflow: elide; }
+        }
+        Text { text: root.item.amount; color: root.item.tone == "income" ? Theme.green : Theme.rose; font-size: 12px; font-weight: 800; font-family: Theme.font-family; vertical-alignment: center; }
+        if root.item.status != "": Text { text: "Catat sekarang"; color: Theme.blue; font-size: 11px; font-weight: 800; font-family: Theme.font-family; vertical-alignment: center; TouchArea { clicked => { root.now(); } } }
+        IconButton { icon: "calendar"; icon-size: 15px; clicked => { root.export-calendar(); } }
+        Switch { checked: root.item.active; toggled(v) => { root.toggle(); } }
+        IconButton { icon: "settings"; icon-size: 15px; clicked => { root.edit(); } }
+        IconButton { icon: "trash"; tint: Theme.rose; icon-size: 15px; clicked => { root.remove(); } }
+    }
+    }
+}
+
+export component RecurringPage inherits PageFrame {
+    in property <[RowData]> rows;
+    in-out property <int> filter-idx: 0;
+    in property <string> stat-rutin;
+    in property <string> stat-rutin-sub;
+    in property <string> stat-masuk;
+    in property <string> stat-masuk-sub;
+    in property <string> stat-next;
+    in property <string> stat-next-sub;
+    in property <string> list-sub;
+    in property <string> showing-text;
+    in property <string> page-text;
+    in property <bool> can-prev;
+    in property <bool> can-next;
+    callback act(string, string);
+
+    VerticalLayout {
+        spacing: root.gap;
+        HorizontalLayout {
+            spacing: 16px;
+            PageHeading { horizontal-stretch: 1; eyebrow: "OTOMATISASI"; title: "Tagihan Berulang"; description: "Pantau pemasukan dan tagihan yang datang secara rutin."; title-size: 34px; }
+            PrimaryButton { text: "Buat Jadwal"; icon: "plus"; clicked => { root.act("new-recurring", ""); } }
+        }
+        Card {
+            pad-x: 22px; pad-y: 18px;
+            HorizontalLayout {
+                spacing: 15px;
+                Stat { horizontal-stretch: 1; label: "Tagihan rutin"; value: root.stat-rutin; caption: root.stat-rutin-sub; }
+                Stat { horizontal-stretch: 1; label: "Pemasukan terjadwal"; value: root.stat-masuk; caption: root.stat-masuk-sub; positive: true; }
+                Stat { horizontal-stretch: 1; label: "Jadwal berikutnya"; value: root.stat-next; caption: root.stat-next-sub; }
+            }
+        }
+        Card {
+            pad-x: 0px; pad-y: 0px;
+            VerticalLayout {
+                HorizontalLayout {
+                    padding: 18px; spacing: 12px;
+                    VerticalLayout { horizontal-stretch: 1; spacing: 2px;
+                        Text { text: "Daftar Jadwal"; color: Theme.ink; font-size: 16px; font-weight: 700; font-family: Theme.font-family; }
+                        Text { text: root.list-sub; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; }
+                    }
+                    Segmented { width: 260px; options: ["Semua", "Pengeluaran", "Pemasukan"]; index <=> root.filter-idx; picked(i) => { root.act("rec-filter", ""); } }
+                }
+                if root.rows.length == 0: EmptyState {
+                    title: "Belum ada jadwal";
+                    description: "Atur tagihan atau pemasukan rutin pertama Anda.";
+                    action-text: "Buat jadwal";
+                    action-clicked => { root.act("new-recurring", ""); }
+                }
+                for r[i] in root.rows: ScheduleRow {
+                    item: r;
+                    last: i == root.rows.length - 1;
+                    toggle => { root.act("rec-toggle", r.id); }
+                    now => { root.act("rec-now", r.id); }
+                    export-calendar => { root.act("rec-ics", r.id); }
+                    edit => { root.act("rec-edit", r.id); }
+                    remove => { root.act("rec-del", r.id); }
+                }
+                HorizontalLayout {
+                    padding-left: 18px; padding-right: 18px; padding-top: 12px; padding-bottom: 12px; spacing: 8px;
+                    Text { text: root.showing-text; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; vertical-alignment: center; horizontal-stretch: 1; }
+                    SecondaryButton { text: "Sebelumnya"; enabled: root.can-prev; clicked => { root.act("rec-prev", ""); } }
+                    Text { text: root.page-text; color: Theme.soft; font-size: 12px; font-family: Theme.font-family; vertical-alignment: center; }
+                    SecondaryButton { text: "Berikutnya"; enabled: root.can-next; clicked => { root.act("rec-next", ""); } }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Icon { name: "credit-card"; icon-size: 15px; tint: Theme.muted; }
+            Text { text: "Jadwal aktif dengan tanggal berikutnya sudah lewat ditandai Jatuh tempo. Tekan Catat sekarang untuk membuat transaksinya."; color: Theme.muted; font-size: 10px; font-family: Theme.font-family; wrap: word-wrap; horizontal-stretch: 1; }
+        }
+    }
+}
+
+// ===== Laporan =====
+export component ReportsPage inherits PageFrame {
+    in-out property <string> start-date;
+    in-out property <string> end-date;
+    in-out property <int> range-idx: 1;
+    in property <string> range-error;
+    in property <string> period-caption;
+    in property <string> avg-income;
+    in property <string> avg-expense;
+    in property <string> saving-rate;
+    in property <string> chart-sub;
+    in property <string> income-line;
+    in property <string> income-fill;
+    in property <string> expense-line;
+    in property <[string]> y-labels;
+    in property <[string]> x-labels;
+    in property <[CatCmp]> cats;
+    in property <string> prev-total;
+    in property <[RowData]> top;
+    in property <string> export-status;
+    in property <bool> valid: true;
+    callback act(string, string);
+
+    VerticalLayout {
+        spacing: root.gap;
+        HorizontalLayout {
+            spacing: 16px;
+            PageHeading { horizontal-stretch: 1; eyebrow: "ANALITIK"; title: "Laporan Keuangan"; description: "Atur periode laporan, lalu ekspor data transaksi ke CSV, Excel, atau PDF."; title-size: 34px; }
+            HorizontalLayout { spacing: 7px;
+                SecondaryButton { text: "CSV"; icon: "download"; enabled: root.valid; clicked => { root.act("rep-csv", ""); } }
+                SecondaryButton { text: "Excel"; icon: "download"; enabled: root.valid; clicked => { root.act("rep-xlsx", ""); } }
+                SecondaryButton { text: "PDF"; icon: "download"; enabled: root.valid; clicked => { root.act("rep-pdf", ""); } }
+            }
+        }
+        Card {
+            pad-x: 20px; pad-y: 16px;
+            VerticalLayout {
+                spacing: 12px;
+                HorizontalLayout {
+                    spacing: 14px;
+                    VerticalLayout { spacing: 7px; width: 200px;
+                        Text { text: "Tanggal mulai"; color: Theme.soft; font-size: 12px; font-weight: 700; font-family: Theme.font-family; }
+                        TextField { text <=> root.start-date; placeholder: "YYYY-MM-DD"; edited(t) => { root.act("rep-date", ""); } }
+                    }
+                    VerticalLayout { spacing: 7px; width: 200px;
+                        Text { text: "Tanggal akhir"; color: Theme.soft; font-size: 12px; font-weight: 700; font-family: Theme.font-family; }
+                        TextField { text <=> root.end-date; placeholder: "YYYY-MM-DD"; edited(t) => { root.act("rep-date", ""); } }
+                    }
+                    VerticalLayout { spacing: 7px; horizontal-stretch: 1;
+                        Text { text: "Rentang cepat"; color: Theme.muted; font-size: 11px; font-family: Theme.font-family; }
+                        Segmented { options: ["1 bulan", "3 bulan", "6 bulan", "12 bulan"]; index <=> root.range-idx; picked(i) => { root.act("rep-range", ""); } }
+                    }
+                }
+                if root.range-error != "": Text { text: root.range-error; color: Theme.rose; font-size: 12px; font-family: Theme.font-family; }
+                Text { text: root.period-caption; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; }
+            }
+        }
+        Card {
+            pad-x: 22px; pad-y: 18px;
+            HorizontalLayout {
+                spacing: 15px;
+                Stat { horizontal-stretch: 1; label: "Rata-rata pemasukan / bulan"; value: root.avg-income; positive: true; }
+                Stat { horizontal-stretch: 1; label: "Rata-rata pengeluaran / bulan"; value: root.avg-expense; negative: true; }
+                Stat { horizontal-stretch: 1; label: "Rasio tabungan periode ini"; value: root.saving-rate; }
+            }
+        }
+        Card {
+            pad-x: 20px; pad-y: 18px;
+            VerticalLayout {
+                spacing: 6px;
+                Text { text: "Pergerakan Arus Kas"; color: Theme.ink; font-size: 16px; font-weight: 700; font-family: Theme.font-family; }
+                Text { text: root.chart-sub; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; }
+                HorizontalLayout { alignment: end; spacing: 14px; vertical-stretch: 0;
+                    HorizontalLayout { spacing: 6px; vertical-stretch: 0;
+                        Rectangle { width: 9px; height: 9px; border-radius: 2px; background: Theme.chart-income; y: (parent.height - self.height) / 2; }
+                        Text { text: "Pemasukan"; color: Theme.soft; font-size: 12px; font-family: Theme.font-family; }
+                    }
+                    HorizontalLayout { spacing: 6px; vertical-stretch: 0;
+                        Rectangle { width: 9px; height: 9px; border-radius: 2px; background: Theme.chart-expense; y: (parent.height - self.height) / 2; }
+                        Text { text: "Pengeluaran"; color: Theme.soft; font-size: 12px; font-family: Theme.font-family; }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    height: 270px;
+                    VerticalLayout { width: 60px; alignment: space-between;
+                        for lbl in root.y-labels: Text { text: lbl; color: Theme.muted; font-size: 11px; font-family: Theme.font-family; horizontal-alignment: right; }
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        for lbl[i] in root.y-labels: Rectangle {
+                            x: 0; width: parent.width;
+                            y: i * (parent.height - 22px) / max(1, root.y-labels.length - 1);
+                            height: 1px;
+                            background: Theme.grid;
+                        }
+                        Path {
+                            x: 0; y: 0; width: parent.width; height: parent.height - 22px;
+                            viewbox-x: 0; viewbox-y: 0; viewbox-width: 1000; viewbox-height: 1000;
+                            commands: root.income-fill;
+                            fill: Theme.chart-income;
+                            opacity: 0.25;
+                        }
+                        Path {
+                            x: 0; y: 0; width: parent.width; height: parent.height - 22px;
+                            viewbox-x: 0; viewbox-y: 0; viewbox-width: 1000; viewbox-height: 1000;
+                            commands: root.income-line;
+                            stroke: Theme.chart-income; stroke-width: 3px; fill: transparent;
+                        }
+                        Path {
+                            x: 0; y: 0; width: parent.width; height: parent.height - 22px;
+                            viewbox-x: 0; viewbox-y: 0; viewbox-width: 1000; viewbox-height: 1000;
+                            commands: root.expense-line;
+                            stroke: Theme.chart-expense; stroke-width: 2px; fill: transparent;
+                        }
+                        HorizontalLayout {
+                            y: parent.height - 18px; height: 16px;
+                            for lbl in root.x-labels: Text { text: lbl; color: Theme.muted; font-size: 11px; font-family: Theme.font-family; horizontal-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                        }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: root.gap;
+            Card {
+                horizontal-stretch: 1;
+                pad-x: 20px; pad-y: 18px;
+                VerticalLayout {
+                    spacing: 10px;
+                    Text { text: "Pengeluaran per Kategori"; color: Theme.ink; font-size: 16px; font-weight: 700; font-family: Theme.font-family; }
+                    Text { text: "Periode ini dibanding periode sebelumnya dengan durasi yang sama"; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; }
+                    if root.cats.length == 0: EmptyState { title: "Belum ada pengeluaran"; description: "Tidak ada pengeluaran pada periode ini."; }
+                    for c in root.cats: VerticalLayout {
+                        spacing: 4px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Rectangle { width: 8px; height: 8px; border-radius: 4px; background: c.swatch; y: (parent.height - self.height) / 2; }
+                            Text { text: c.name; color: Theme.soft; font-size: 12px; font-family: Theme.font-family; horizontal-stretch: 1; overflow: elide; }
+                            Text { text: c.now; color: Theme.ink; font-size: 11px; font-weight: 700; font-family: Theme.font-family; }
+                        }
+                        Rectangle { height: 6px; border-radius: 3px; background: Theme.line;
+                            Rectangle { x: 0; height: parent.height; width: parent.width * c.now-ratio; border-radius: 3px; background: c.swatch; }
+                        }
+                        Rectangle { height: 6px; border-radius: 3px; background: Theme.hover;
+                            Rectangle { x: 0; height: parent.height; width: parent.width * c.prev-ratio; border-radius: 3px; background: Theme.line; }
+                        }
+                        Text { text: c.prev-note; color: Theme.muted; font-size: 10px; font-family: Theme.font-family; }
+                    }
+                    if root.cats.length > 0: Text { text: "Total pengeluaran periode sebelumnya: " + root.prev-total; color: Theme.muted; font-size: 10px; font-family: Theme.font-family; }
+                }
+            }
+            Card {
+                horizontal-stretch: 1;
+                pad-x: 20px; pad-y: 18px;
+                VerticalLayout {
+                    spacing: 8px;
+                    Text { text: "Pengeluaran Terbesar"; color: Theme.ink; font-size: 16px; font-weight: 700; font-family: Theme.font-family; }
+                    Text { text: "Lima transaksi teratas pada periode ini"; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; }
+                    if root.top.length == 0: EmptyState { title: "Belum ada pengeluaran"; description: "Tidak ada transaksi pengeluaran pada periode ini."; }
+                    for t[i] in root.top: Rectangle {
+                        height: 48px;
+                        Rectangle { y: parent.height - 1px; height: 1px; width: parent.width; background: i == root.top.length - 1 ? transparent : Theme.line; }
+                        HorizontalLayout {
+                            spacing: 11px;
+                            Text { text: "0\{i + 1}"; color: Theme.muted; font-size: 11px; font-weight: 800; font-family: Theme.font-family; vertical-alignment: center; width: 22px; }
+                            VerticalLayout { horizontal-stretch: 1; alignment: center; spacing: 1px;
+                                Text { text: t.title; color: Theme.ink; font-size: 13px; font-weight: 700; font-family: Theme.font-family; overflow: elide; }
+                                Text { text: t.sub; color: Theme.muted; font-size: 10px; font-family: Theme.font-family; overflow: elide; }
+                            }
+                            Text { text: t.amount; color: Theme.ink; font-size: 11px; font-weight: 700; font-family: Theme.font-family; vertical-alignment: center; }
+                        }
+                    }
+                }
+            }
+        }
+        if root.export-status != "": Text { text: root.export-status; color: Theme.green; font-size: 12px; font-family: Theme.font-family; wrap: word-wrap; }
+    }
+}
+
+// ===== Pengaturan =====
+export component AuthPage inherits Rectangle {
+    in property <string> view: "signin";
+    in-out property <string> email;
+    in-out property <string> name;
+    in-out property <string> password;
+    in-out property <string> code;
+    in property <string> error-text;
+    in property <string> status-text;
+    in property <bool> busy: false;
+    callback act(string, string);
+    background: @linear-gradient(155deg, Theme.canvas-top 0%, Theme.bg 55%);
+    VerticalLayout {
+        alignment: center;
+        padding: 24px;
+        ScrollView {
+            VerticalLayout {
+                width: min(parent.width - 48px, 460px);
+                alignment: center;
+                spacing: 18px;
+                Card {
+                    width: parent.width;
+                    pad-x: 30px; pad-y: 30px;
+                    VerticalLayout {
+                        spacing: 18px;
+                        HorizontalLayout { spacing: 11px; alignment: center;
+                            BrandMark { box: 39px; }
+                            Text { text: "FinTrack"; color: Theme.ink; font-family: Theme.font-heading; font-size: 21px; font-weight: 800; vertical-alignment: center; }
+                        }
+                        VerticalLayout { spacing: 5px;
+                            Text { text: root.view == "register" ? "Buat akun" : root.view == "forgot" ? "Atur ulang kata sandi" : root.view == "verify" ? "Verifikasi kode" : root.view == "reset" ? "Kata sandi baru" : "Masuk ke FinTrack"; color: Theme.ink; font-family: Theme.font-heading; font-size: 25px; font-weight: 800; }
+                            Text { text: root.view == "forgot" ? "Kami akan mengirim kode sekali pakai ke email Anda." : root.view == "verify" ? "Masukkan kode yang dikirim ke alamat email Anda." : root.view == "reset" ? "Gunakan kata sandi baru untuk akun Anda." : "Kelola keuangan Anda dengan aman."; color: Theme.muted; font-family: Theme.font-family; font-size: 13px; wrap: word-wrap; }
+                        }
+                        if root.view == "register": FormField { label: "Nama"; TextField { text <=> root.name; placeholder: "Nama tampilan"; } }
+                        if root.view != "reset" && root.view != "verify": FormField { label: "Email"; TextField { text <=> root.email; placeholder: "nama@email.com"; } }
+                        if root.view == "signin" || root.view == "register": FormField { label: "Kata sandi"; PasswordField { text <=> root.password; placeholder: "Minimal 8 karakter"; } }
+                        if root.view == "verify": FormField { label: "Kode verifikasi"; TextField { text <=> root.code; placeholder: "Kode sekali pakai"; } }
+                        if root.view == "reset": FormField { label: "Kata sandi baru"; PasswordField { text <=> root.password; placeholder: "Minimal 8 karakter"; } }
+                        if root.error-text != "": Text { text: root.error-text; color: Theme.rose; font-family: Theme.font-family; font-size: 12px; wrap: word-wrap; }
+                        if root.status-text != "": Text { text: root.status-text; color: Theme.green; font-family: Theme.font-family; font-size: 12px; wrap: word-wrap; }
+                        PrimaryButton { width: parent.width; enabled: !root.busy; text: root.busy ? "Memproses…" : root.view == "register" ? "Buat akun" : root.view == "forgot" ? "Kirim kode" : root.view == "verify" ? "Verifikasi kode" : root.view == "reset" ? "Simpan kata sandi" : "Masuk"; clicked => { root.act("auth-submit", root.view); } }
+                        if root.view == "signin" || root.view == "register": SecondaryButton { width: parent.width; enabled: !root.busy; text: "Lanjutkan dengan Google"; clicked => { root.act("auth-google", ""); } }
+                        if root.view == "signin": HorizontalLayout { alignment: center; spacing: 4px;
+                            Text { text: "Lupa kata sandi?"; color: Theme.muted; font-family: Theme.font-family; font-size: 12px; }
+                            TextLink { text: "Atur ulang"; arrow: false; clicked => { root.act("auth-view", "forgot"); } }
+                        }
+                        if root.view == "signin" || root.view == "register": HorizontalLayout { alignment: center; spacing: 4px;
+                            Text { text: root.view == "signin" ? "Belum punya akun?" : "Sudah punya akun?"; color: Theme.muted; font-family: Theme.font-family; font-size: 12px; }
+                            TextLink { text: root.view == "signin" ? "Daftar" : "Masuk"; arrow: false; clicked => { root.act("auth-view", root.view == "signin" ? "register" : "signin"); } }
+                        }
+                        if root.view == "forgot" || root.view == "verify" || root.view == "reset": TextLink { text: "Kembali ke masuk"; arrow: false; clicked => { root.act("auth-view", "signin"); } }
+                    }
+                }
+                Card { width: parent.width; pad-x: 18px; pad-y: 14px;
+                    HorizontalLayout { alignment: center; spacing: 10px;
+                        Text { horizontal-stretch: 1; text: "Lanjutkan tanpa akun"; color: Theme.muted; font-family: Theme.font-family; font-size: 12px; vertical-alignment: center; }
+                        SecondaryButton { enabled: !root.busy; text: "Buka demo"; clicked => { root.act("auth-demo", ""); } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ===== Pengaturan =====
+export component SettingsPage inherits PageFrame {
+    in-out property <string> display-name;
+    in-out property <string> backup-path;
+    in-out property <string> restore-path;
+    in-out property <string> category-input;
+    in property <string> db-path;
+    in property <[string]> categories;
+    in property <string> data-note;
+    in property <string> account-user;
+    in property <bool> is-demo: false;
+    in property <string> sync-status;
+    in property <string> account-error;
+    callback act(string, string);
+
+    VerticalLayout { vertical-stretch: 0; alignment: start;
+        spacing: root.gap;
+        PageHeading { eyebrow: "PREFERENSI"; title: "Pengaturan"; description: "Sesuaikan pengalaman FinTrack untuk kebutuhan Anda."; title-size: 34px; }
+        VerticalLayout {
+            vertical-stretch: 0;
+            spacing: root.gap;
+            HorizontalLayout { horizontal-stretch: 1; vertical-stretch: 0; spacing: root.gap;
+                Card {
+                    horizontal-stretch: 1; max-width: 100000px; vertical-stretch: 0; pad-x: 23px; pad-y: 23px;
+                    VerticalLayout { vertical-stretch: 0; alignment: start; spacing: 10px;
+                        Text { vertical-stretch: 0; text: "Akun & sinkronisasi"; color: Theme.ink; font-size: 16px; font-weight: 700; font-family: Theme.font-family; }
+                        Text { vertical-stretch: 0; text: root.account-user == "" ? "Mode demo lokal" : root.account-user; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; }
+                        Text { vertical-stretch: 0; text: root.sync-status; color: Theme.green; font-size: 11px; font-family: Theme.font-family; wrap: word-wrap; }
+                        if root.account-error != "": Text { vertical-stretch: 0; text: root.account-error; color: Theme.rose; font-size: 11px; font-family: Theme.font-family; wrap: word-wrap; }
+                        if !root.is-demo: VerticalLayout { spacing: 8px;
+                            PrimaryButton { horizontal-stretch: 1; text: "Sinkronkan sekarang"; clicked => { root.act("sync-now", ""); } }
+                            SecondaryButton { horizontal-stretch: 1; text: "Tautkan Google"; clicked => { root.act("auth-link-google", ""); } }
+                            SecondaryButton { horizontal-stretch: 1; text: "Pulihkan versi cloud"; clicked => { root.act("sync-remote", ""); } }
+                        }
+                        if !root.is-demo: SecondaryButton { horizontal-stretch: 1; text: "Keluar dari akun"; clicked => { root.act("auth-logout", ""); } }
+                    }
+                }
+            }
+            HorizontalLayout { horizontal-stretch: 1; vertical-stretch: 0; spacing: root.gap;
+                Card {
+                    horizontal-stretch: 1; max-width: 100000px; vertical-stretch: 0; pad-x: 23px; pad-y: 23px;
+                    VerticalLayout { vertical-stretch: 0; alignment: start;
+                        spacing: 10px;
+                        Text { vertical-stretch: 0; text: "Profil"; color: Theme.ink; font-size: 16px; font-weight: 700; font-family: Theme.font-family; }
+                        Text { vertical-stretch: 0; text: "Nama yang ditampilkan pada dasbor"; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; }
+                        FormField { label: "Nama tampilan";
+                            TextField { text <=> root.display-name; placeholder: "Nama Anda (maks 60 karakter)"; }
+                        }
+                        PrimaryButton { text: "Simpan perubahan"; clicked => { root.act("set-name", root.display-name); } }
+                    }
+                }
+                Card {
+                    horizontal-stretch: 1; max-width: 100000px; vertical-stretch: 0; pad-x: 23px; pad-y: 23px;
+                    VerticalLayout { vertical-stretch: 0; alignment: start;
+                        spacing: 12px;
+                        Text { vertical-stretch: 0; text: "Tampilan"; color: Theme.ink; font-size: 16px; font-weight: 700; font-family: Theme.font-family; }
+                        Text { vertical-stretch: 0; text: "Pilih tema yang nyaman untuk Anda"; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; }
+                        HorizontalLayout { vertical-stretch: 0; spacing: 12px;
+                            Icon { name: "moon"; icon-size: 19px; tint: Theme.muted; }
+                            VerticalLayout { horizontal-stretch: 1; spacing: 2px;
+                                Text { vertical-stretch: 0; text: "Mode gelap"; color: Theme.ink; font-size: 11px; font-weight: 700; font-family: Theme.font-family; }
+                                Text { vertical-stretch: 0; text: "Warna lebih redup untuk malam hari"; color: Theme.muted; font-size: 10px; font-family: Theme.font-family; }
+                            }
+                            Switch { checked: Theme.dark; toggled(v) => { Theme.dark = v; } }
+                        }
+                        HorizontalLayout { vertical-stretch: 0; spacing: 12px;
+                            Icon { name: "settings"; icon-size: 19px; tint: Theme.muted; }
+                            VerticalLayout { horizontal-stretch: 1; spacing: 2px;
+                                Text { vertical-stretch: 0; text: "Kurangi gerakan"; color: Theme.ink; font-size: 11px; font-weight: 700; font-family: Theme.font-family; }
+                                Text { vertical-stretch: 0; text: "Nonaktifkan animasi antarmuka"; color: Theme.muted; font-size: 10px; font-family: Theme.font-family; }
+                            }
+                            Switch { checked: Theme.reduced-motion; toggled(v) => { Theme.reduced-motion = v; } }
+                        }
+                    }
+                }
+            }
+            HorizontalLayout { horizontal-stretch: 1; vertical-stretch: 0; spacing: root.gap;
+                Card {
+                    horizontal-stretch: 1; max-width: 100000px; vertical-stretch: 0; pad-x: 23px; pad-y: 23px;
+                    VerticalLayout { vertical-stretch: 0; alignment: start;
+                        spacing: 10px;
+                        Text { vertical-stretch: 0; text: "Data & Privasi"; color: Theme.ink; font-size: 16px; font-weight: 700; font-family: Theme.font-family; }
+                        Text { vertical-stretch: 0; text: root.data-note; color: Theme.muted; font-size: 11px; font-family: Theme.font-family; wrap: word-wrap; }
+                        Text { vertical-stretch: 0; text: "Lokasi database"; color: Theme.soft; font-size: 12px; font-weight: 700; font-family: Theme.font-family; }
+                        Text { vertical-stretch: 0; text: root.db-path; color: Theme.muted; font-size: 11px; font-family: Theme.font-family; wrap: word-wrap; }
+                        SecondaryButton { text: "Ekspor semua transaksi"; icon: "download"; clicked => { root.act("set-export-all", ""); } }
+                    }
+                }
+                Card {
+                    horizontal-stretch: 1; max-width: 100000px; vertical-stretch: 0; pad-x: 23px; pad-y: 23px;
+                    VerticalLayout { vertical-stretch: 0; alignment: start;
+                        spacing: 10px;
+                        Text { vertical-stretch: 0; text: "Backup & Pemulihan"; color: Theme.ink; font-size: 16px; font-weight: 700; font-family: Theme.font-family; }
+                        Text { vertical-stretch: 0; text: "Cadangkan atau pulihkan seluruh data keuangan"; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; }
+                        FormField { label: "Lokasi file cadangan (JSON)";
+                            HorizontalLayout { spacing: 8px;
+                                TextField { horizontal-stretch: 1; text <=> root.backup-path; placeholder: "Pilih lokasi atau isi path"; }
+                                SecondaryButton { text: "Pilih lokasi"; clicked => { root.act("set-backup-pick", ""); } }
+                            }
+                        }
+                        HorizontalLayout { spacing: 8px; alignment: start;
+                            PrimaryButton { text: "Buat dari path"; clicked => { root.act("set-backup", root.backup-path); } }
+                        }
+                        FormField { label: "Pulihkan dari file JSON";
+                            HorizontalLayout { spacing: 8px;
+                                TextField { horizontal-stretch: 1; text <=> root.restore-path; placeholder: "Pilih file atau isi path"; }
+                                SecondaryButton { text: "Pilih file"; clicked => { root.act("set-restore-pick", ""); } }
+                            }
+                        }
+                        SecondaryButton { text: "Pulihkan dari path"; clicked => { root.act("set-restore", root.restore-path); } }
+                    }
+                }
+            }
+            HorizontalLayout { horizontal-stretch: 1; vertical-stretch: 0; spacing: root.gap;
+                Card {
+                    horizontal-stretch: 1; max-width: 100000px; vertical-stretch: 0; pad-x: 23px; pad-y: 23px;
+                    VerticalLayout { vertical-stretch: 0; alignment: start;
+                        spacing: 10px;
+                        Text { vertical-stretch: 0; text: "Kategori"; color: Theme.ink; font-size: 16px; font-weight: 700; font-family: Theme.font-family; }
+                        Text { vertical-stretch: 0; text: "Kategori khusus untuk pencatatan Anda"; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; }
+                        HorizontalLayout { spacing: 8px; alignment: start;
+                            for c in root.categories: Rectangle {
+                                height: 26px;
+                                border-radius: 6px;
+                                border-color: Theme.line;
+                                border-width: 1px;
+                                background: Theme.surface;
+                                HorizontalLayout { padding-left: 8px; padding-right: 8px; spacing: 6px;
+                                    Rectangle { width: 7px; height: 7px; border-radius: 4px; background: Theme.mist; y: (parent.height - self.height) / 2; }
+                                    Text { vertical-stretch: 0; text: c; color: Theme.soft; font-size: 10px; font-family: Theme.font-family; vertical-alignment: center; }
+                                    Text { vertical-stretch: 0; text: "×"; color: Theme.rose; font-size: 12px; font-weight: 800; font-family: Theme.font-family; vertical-alignment: center; TouchArea { clicked => { root.act("set-cat-del", c); } } }
+                                }
+                            }
+                        }
+                        HorizontalLayout { spacing: 10px;
+                            FormField { horizontal-stretch: 1; label: "Kategori baru";
+                                TextField { text <=> root.category-input; placeholder: "Nama kategori"; }
+                            }
+                            SecondaryButton { text: "Tambah"; clicked => { root.act("set-cat-add", root.category-input); } }
+                        }
+                    }
+                }
+            }
+            Card {
+                horizontal-stretch: 1; max-width: 100000px; vertical-stretch: 0; pad-x: 23px; pad-y: 23px;
+                VerticalLayout { vertical-stretch: 0; alignment: start; spacing: 10px;
+                    Text { text: "Tentang FinTrack"; color: Theme.ink; font-size: 16px; font-weight: 700; font-family: Theme.font-family; }
+                    Text { text: "FinTrack Windows Preview 1.0.0 · Mode demo lokal"; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; }
+                    AboutSlint { width: 280px; height: 80px; }
+                }
+            }
+        }
+    }
+}

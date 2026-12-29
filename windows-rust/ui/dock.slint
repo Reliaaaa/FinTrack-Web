@@ -1,0 +1,232 @@
+// Dock navigasi kaca mengambang di bawah-tengah (spec bagian 4).
+// - Lebar > 800 px: 8 item + tombol "Tambah" dalam satu baris.
+// - Lebar ≤ 800 px (`compact`): 5 item + "Lainnya" dalam grid, "Tambah" melayang di atas kanan,
+//   "Lainnya" membuka panel berisi item sisanya.
+import { Theme } from "theme.slint";
+import { Icon } from "icons.slint";
+import { NavItem } from "types.slint";
+
+// Item dock versi lebar.
+component DockItem inherits Rectangle {
+    in property <string> label;
+    in property <string> icon;
+    in property <bool> active: false;
+    callback clicked();
+
+    width: 80px;
+    height: 54px;
+    border-radius: Theme.radius-dock-item;
+    background: root.active ? Theme.dock-active
+        : (touch.has-hover ? #6b907129 : transparent);
+    animate background { duration: Theme.reduced-motion ? 0ms : 160ms; easing: ease-in-out; }
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 5px;
+        Icon {
+            name: root.icon;
+            icon-size: 20px;
+            tint: root.active ? Theme.ink : Theme.soft;
+            x: (parent.width - self.width) / 2;
+        }
+        Text {
+            text: root.label;
+            color: root.active ? Theme.ink : Theme.soft;
+            font-size: 12px;
+            font-weight: 700;
+            font-family: Theme.font-family;
+            horizontal-alignment: center;
+        }
+    }
+
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+// Item dock versi sempit (sel grid).
+component DockItemCompact inherits Rectangle {
+    in property <string> label;
+    in property <string> icon;
+    in property <bool> active: false;
+    callback clicked();
+
+    horizontal-stretch: 1;
+    min-width: 0px;
+    height: 49px;
+    border-radius: 14px;
+    background: root.active ? Theme.dock-active
+        : (touch.has-hover ? #6b907129 : transparent);
+    animate background { duration: Theme.reduced-motion ? 0ms : 160ms; easing: ease-in-out; }
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 3px;
+        Icon {
+            name: root.icon;
+            icon-size: 18px;
+            tint: root.active ? Theme.ink : Theme.soft;
+            x: (parent.width - self.width) / 2;
+        }
+        Text {
+            text: root.label;
+            color: root.active ? Theme.ink : Theme.soft;
+            font-size: 11px;
+            font-weight: 700;
+            font-family: Theme.font-family;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+// Tombol "Tambah" (aksi Catat Transaksi).
+component DockCreate inherits Rectangle {
+    in property <bool> small: false;
+    callback clicked();
+
+    width: root.small ? 48px : 84px;
+    height: root.small ? 48px : 54px;
+    border-radius: root.small ? 18px : 17px;
+    background: Theme.action;
+    border-width: root.small ? 2px : 0px;
+    border-color: Theme.dock-edge;
+    drop-shadow-blur: 10px;
+    drop-shadow-color: #0b2b2633;
+    drop-shadow-offset-y: 4px;
+
+    Icon {
+        name: "plus";
+        icon-size: root.small ? 20px : 22px;
+        tint: Theme.action-ink;
+        x: (parent.width - self.width) / 2;
+        y: root.small ? (parent.height - self.height) / 2 : 8px;
+    }
+    if !root.small: Text {
+        text: "Tambah";
+        color: Theme.action-ink;
+        font-size: 12px;
+        font-weight: 700;
+        font-family: Theme.font-family;
+        horizontal-alignment: center;
+        y: 33px;
+        width: parent.width;
+    }
+
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component Dock inherits Rectangle {
+    in property <[NavItem]> items;            // semua item (versi lebar)
+    in property <[NavItem]> compact-items;    // item yang tampil di versi sempit
+    in property <[NavItem]> more-items;       // item yang masuk menu "Lainnya"
+    in property <string> active: "dashboard";
+    in property <length> avail-w: 1100px;     // lebar jendela (diisi pemanggil)
+    in property <length> avail-h: 760px;      // tinggi jendela
+    in property <bool> compact: false;        // lebar ≤ 800 px
+    in property <bool> more-active: false;    // item aktif ada di menu "Lainnya"
+    in-out property <bool> more-open: false;
+    callback navigate(string);
+    callback create();
+
+    // Ukuran: desktop = 8 item + Tambah; sempit = lebar tetap pada parent (maks 520 px).
+    width: root.compact ? min(520px, root.avail-w - 16px) : (root.items.length * 85px) + 96px;
+    height: root.compact ? 61px : 68px;
+    x: (root.avail-w - self.width) / 2;
+    y: root.avail-h - self.height - (root.compact ? 9px : 16px);
+    border-radius: root.compact ? 22px : Theme.radius-dock;
+    background: Theme.dock-fill;
+    border-color: Theme.dock-edge;
+    border-width: 1px;
+    drop-shadow-blur: 22px;
+    drop-shadow-color: Theme.dock-shadow;
+    drop-shadow-offset-y: 8px;
+
+    // Versi lebar
+    if !root.compact: HorizontalLayout {
+        padding: 7px;
+        spacing: 5px;
+        for item in root.items: DockItem {
+            label: item.label;
+            icon: item.icon;
+            active: item.id == root.active;
+            clicked => { root.navigate(item.id); }
+        }
+        DockCreate { clicked => { root.create(); } }
+    }
+
+    // Versi sempit: item ringkas + "Lainnya"
+    if root.compact: HorizontalLayout {
+        padding: 5px;
+        spacing: 1px;
+        for item in root.compact-items: DockItemCompact {
+            label: item.label;
+            icon: item.icon;
+            active: item.id == root.active;
+            clicked => { root.more-open = false; root.navigate(item.id); }
+        }
+        DockItemCompact {
+            label: "Lainnya";
+            icon: "more";
+            active: root.more-active || root.more-open;
+            clicked => { root.more-open = !root.more-open; }
+        }
+    }
+
+    // Tombol Tambah melayang di atas dock (versi sempit)
+    if root.compact && !root.more-open: DockCreate {
+        small: true;
+        x: parent.width - self.width;
+        y: -(self.height + 10px);
+        clicked => { root.create(); }
+    }
+
+    // Panel "Lainnya" (versi sempit)
+    if root.compact && root.more-open: Rectangle {
+        width: min(242px, root.width);
+        height: menu.preferred-height + 12px;
+        x: root.width - self.width;
+        y: -(self.height + 10px);
+        border-radius: 20px;
+        background: Theme.dock-fill;
+        border-color: Theme.dock-edge;
+        border-width: 1px;
+        drop-shadow-blur: 22px;
+        drop-shadow-color: Theme.dock-shadow;
+        drop-shadow-offset-y: 8px;
+
+        menu := VerticalLayout {
+            padding: 6px;
+            spacing: 2px;
+            for item in root.more-items: Rectangle {
+                height: 44px;
+                border-radius: 12px;
+                background: item.id == root.active ? Theme.dock-active
+                    : (entry-touch.has-hover ? #6b907129 : transparent);
+                HorizontalLayout {
+                    padding-left: 11px;
+                    padding-right: 11px;
+                    spacing: 10px;
+                    alignment: start;
+                    Icon {
+                        name: item.icon;
+                        icon-size: 18px;
+                        tint: item.id == root.active ? Theme.ink : Theme.soft;
+                        y: (parent.height - self.height) / 2;
+                    }
+                    Text {
+                        text: item.label;
+                        color: item.id == root.active ? Theme.ink : Theme.soft;
+                        font-size: 13px;
+                        font-weight: 700;
+                        font-family: Theme.font-family;
+                        vertical-alignment: center;
+                    }
+                }
+                entry-touch := TouchArea {
+                    clicked => { root.more-open = false; root.navigate(item.id); }
+                }
+            }
+        }
+    }
+}

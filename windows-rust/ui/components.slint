@@ -1,0 +1,487 @@
+// Komponen berulang (spec bagian 9). Semua warna lewat `Theme`.
+import { Theme } from "theme.slint";
+import { Icon } from "icons.slint";
+
+// Kartu kaca. `primary` = kartu utama (latar balance, border mist).
+export component Card inherits Rectangle {
+    in property <length> pad-x: 20px;
+    in property <length> pad-y: 16px;
+    in property <bool> primary: false;
+
+    background: primary ? Theme.balance-surface : Theme.glass;
+    border-color: primary ? Theme.mist : Theme.line;
+    border-width: 1px;
+    border-radius: Theme.radius-panel;
+    drop-shadow-blur: Theme.dark ? 0px : 8px;
+    drop-shadow-color: Theme.shadow;
+    drop-shadow-offset-y: 3px;
+    clip: false;
+
+    VerticalLayout {
+        padding-left: root.pad-x;
+        padding-right: root.pad-x;
+        padding-top: root.pad-y;
+        padding-bottom: root.pad-y;
+        @children
+    }
+}
+
+// Pill status (spec 9: .status-pill). tone: green | amber | rose | blue | muted
+export component Chip inherits Rectangle {
+    in property <string> text;
+    in property <string> tone: "green";
+    in property <length> font-size: 10px;
+
+    property <color> ink: tone == "amber" ? Theme.amber
+        : tone == "rose" ? Theme.rose
+        : tone == "blue" ? Theme.blue
+        : tone == "muted" ? Theme.muted
+        : Theme.green;
+    property <color> fill: tone == "amber" ? Theme.amber-soft
+        : tone == "rose" ? Theme.rose-soft
+        : tone == "blue" ? Theme.blue-soft
+        : tone == "muted" ? Theme.hover
+        : Theme.green-soft;
+
+    background: fill;
+    border-radius: Theme.radius-pill;
+    height: label.preferred-height + 10px;
+    width: label.preferred-width + 16px;
+
+    label := Text {
+        text: root.text;
+        color: root.ink;
+        font-size: root.font-size;
+        font-weight: 800;
+        font-family: Theme.font-family;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// Tombol primer (.button-dark).
+export component PrimaryButton inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: 40px;
+    width: lbl.preferred-width + 28px + (root.icon != "" ? 25px : 0px);
+    border-radius: Theme.radius-control;
+    background: !root.enabled ? Theme.action : (touch.has-hover ? Theme.action-hover : Theme.action);
+    opacity: root.enabled ? 1 : 0.5;
+    drop-shadow-blur: Theme.dark ? 0px : 4px;
+    drop-shadow-color: #0b2b2633;
+    drop-shadow-offset-y: 2px;
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 7px;
+        alignment: center;
+        if root.icon != "": Icon { name: root.icon; tint: Theme.action-ink; icon-size: 18px; y: (parent.height - self.height) / 2; }
+        lbl := Text {
+            text: root.text;
+            color: Theme.action-ink;
+            font-size: 12px;
+            font-weight: 800;
+            font-family: Theme.font-family;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Tombol sekunder (.button-outline).
+export component SecondaryButton inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: 40px;
+    width: lbl.preferred-width + 28px + (root.icon != "" ? 25px : 0px);
+    border-radius: Theme.radius-control;
+    background: touch.has-hover && root.enabled ? Theme.hover : Theme.surface;
+    opacity: root.enabled ? 1 : 0.5;
+    border-color: Theme.line;
+    border-width: 1px;
+    drop-shadow-blur: Theme.dark ? 0px : 4px;
+    drop-shadow-color: Theme.shadow;
+    drop-shadow-offset-y: 2px;
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 7px;
+        alignment: center;
+        if root.icon != "": Icon { name: root.icon; tint: Theme.soft; icon-size: 17px; y: (parent.height - self.height) / 2; }
+        lbl := Text {
+            text: root.text;
+            color: Theme.soft;
+            font-size: 12px;
+            font-weight: 800;
+            font-family: Theme.font-family;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+}
+
+// Ikon-tombol 36×36 (.icon-button).
+export component IconButton inherits Rectangle {
+    in property <string> icon;
+    in property <color> tint: Theme.soft;
+    in property <length> icon-size: 19px;
+    callback clicked();
+
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    background: touch.has-hover ? Theme.hover : transparent;
+
+    Icon { name: root.icon; tint: root.tint; icon-size: root.icon-size; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+// Tautan teks hijau (.text-link), mis. "Lihat semua →".
+export component TextLink inherits Rectangle {
+    in property <string> text;
+    in property <bool> arrow: true;
+    callback clicked();
+
+    height: 32px;
+    border-radius: Theme.radius-control;
+    background: touch.has-hover ? Theme.hover : transparent;
+    width: row.preferred-width + 16px;
+
+    row := HorizontalLayout {
+        x: 8px;
+        alignment: center;
+        spacing: 4px;
+        Text {
+            text: root.text;
+            color: Theme.green;
+            font-size: 12px;
+            font-weight: 800;
+            font-family: Theme.font-family;
+            vertical-alignment: center;
+        }
+        if root.arrow: Icon { name: "arrow-right"; tint: Theme.green; icon-size: 13px; y: (parent.height - self.height) / 2; }
+    }
+
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+// Progress bar (.progress-track): sage normal, amber ≥80%, rose ≥100%.
+export component ProgressBar inherits Rectangle {
+    in property <float> value: 0;      // 0..1 (boleh >1)
+    in property <length> thickness: 7px;
+    in property <bool> thresholds: true;   // true: amber ≥80%, rose ≥100%
+    in property <color> fill-color: Theme.sage;
+
+    height: thickness;
+    border-radius: Theme.radius-pill;
+    background: Theme.line;
+    clip: true;
+
+    Rectangle {
+        x: 0;
+        width: parent.width * max(0, min(1, root.value));
+        height: parent.height;
+        border-radius: Theme.radius-pill;
+        background: !root.thresholds ? root.fill-color
+            : root.value >= 1 ? Theme.progress-danger
+            : root.value >= 0.8 ? Theme.progress-warn
+            : root.fill-color;
+    }
+}
+
+// Ikon entri 36 px (.entry-symbol) untuk pemasukan / pengeluaran / transfer.
+export component EntryIcon inherits Rectangle {
+    in property <string> kind: "expense";
+    in property <length> box: 36px;
+    in property <length> icon-size: 18px;
+
+    width: box;
+    height: box;
+    border-radius: 10px;
+    background: kind == "income" ? Theme.green-soft
+        : kind == "transfer" ? Theme.blue-soft
+        : Theme.rose-soft;
+
+    Icon {
+        name: kind == "income" ? "arrow-down-left"
+            : kind == "transfer" ? "transactions"
+            : "arrow-up-right";
+        tint: kind == "income" ? Theme.green
+            : kind == "transfer" ? Theme.blue
+            : Theme.rose;
+        icon-size: root.icon-size;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+}
+
+// Kotak ikon hijau kecil (.kpi-head ikon, 34 px radius 10).
+export component IconTile inherits Rectangle {
+    in property <string> icon;
+    in property <string> tone: "default";   // default | expense | budget
+    in property <length> box: 34px;
+
+    width: box;
+    height: box;
+    border-radius: 10px;
+    background: tone == "expense" ? Theme.rose-soft
+        : tone == "budget" ? Theme.amber-soft
+        : Theme.green-soft;
+
+    Icon {
+        name: root.icon;
+        tint: tone == "expense" ? Theme.rose
+            : tone == "budget" ? Theme.amber
+            : Theme.green;
+        icon-size: root.box * 0.55;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+}
+
+// Switch 35×20 (.switch).
+export component Switch inherits Rectangle {
+    in-out property <bool> checked: false;
+    callback toggled(bool);
+
+    width: 35px;
+    height: 20px;
+    border-radius: Theme.radius-pill;
+    background: checked ? Theme.emerald : Theme.switch-off;
+
+    Rectangle {
+        width: 14px;
+        height: 14px;
+        y: 3px;
+        x: root.checked ? 18px : 3px;
+        border-radius: 7px;
+        background: white;
+        animate x { duration: Theme.reduced-motion ? 0ms : 220ms; easing: ease-out; }
+    }
+
+    touch := TouchArea {
+        clicked => { root.checked = !root.checked; root.toggled(root.checked); }
+    }
+}
+
+// Input teks (spec 9: min-height 40, radius 8, fokus emerald).
+export component TextField inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <bool> single-line: true;
+    in property <length> radius: Theme.radius-input;
+    callback edited(string);
+
+    height: 40px;
+    min-width: 0px;
+    vertical-stretch: 0;
+    clip: true;
+    border-radius: root.radius;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.emerald : Theme.line;
+
+    input := TextInput {
+        x: 11px;
+        width: parent.width - 22px;
+        height: parent.height;
+        font-size: 13px;
+        font-family: Theme.font-family;
+        color: Theme.ink;
+        vertical-alignment: center;
+        single-line: root.single-line;
+        text <=> root.text;
+        edited => { root.edited(self.text); }
+    }
+
+    if root.text == "": Text {
+        x: 11px;
+        text: root.placeholder;
+        color: Theme.muted;
+        font-size: 13px;
+        font-family: Theme.font-family;
+        vertical-alignment: center;
+    }
+}
+
+// Password input keeps credentials out of plain sight while retaining the same focus treatment.
+export component PasswordField inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    callback edited(string);
+    height: 42px;
+    min-width: 0px;
+    vertical-stretch: 0;
+    clip: true;
+    border-radius: Theme.radius-input;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.emerald : Theme.line;
+    input := TextInput {
+        x: 11px;
+        width: parent.width - 22px;
+        height: parent.height;
+        font-size: 13px;
+        font-family: Theme.font-family;
+        color: Theme.ink;
+        vertical-alignment: center;
+        input-type: password;
+        text <=> root.text;
+        edited => { root.edited(self.text); }
+    }
+    if root.text == "": Text {
+        x: 11px;
+        text: root.placeholder;
+        color: Theme.muted;
+        font-size: 13px;
+        font-family: Theme.font-family;
+        vertical-alignment: center;
+    }
+}
+
+// Judul halaman (PageHeading): eyebrow → h1 → deskripsi; aksi di kanan.
+export component PageHeading inherits Rectangle {
+    in property <string> eyebrow;
+    in property <string> title;
+    in property <string> description;
+    in property <length> title-size: 30px;
+
+    background: transparent;
+    height: column.preferred-height;
+
+    column := VerticalLayout {
+        spacing: 4px;
+        if root.eyebrow != "": Text {
+            text: root.eyebrow;
+            color: Theme.green;
+            font-size: 12px;
+            font-weight: 800;
+            font-family: Theme.font-family;
+            letter-spacing: 1.1px;
+        }
+        Text {
+            text: root.title;
+            color: Theme.ink;
+            font-size: root.title-size;
+            font-weight: 800;
+            font-family: Theme.font-heading;
+            letter-spacing: -1px;
+            wrap: word-wrap;
+        }
+        if root.description != "": Text {
+            text: root.description;
+            color: Theme.muted;
+            font-size: 14px;
+            font-family: Theme.font-family;
+            wrap: word-wrap;
+        }
+    }
+}
+
+// Keadaan kosong (.empty-state).
+export component EmptyState inherits Rectangle {
+    in property <string> title;
+    in property <string> description;
+    in property <string> action-text;
+    callback action-clicked();
+
+    background: transparent;
+    height: column.preferred-height;
+
+    column := VerticalLayout {
+        alignment: center;
+        spacing: 6px;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 46px; height: 46px;
+                border-radius: 13px;
+                background: Theme.green-soft;
+                border-width: 1px; border-color: Theme.line;
+                Icon { name: "file-text"; tint: Theme.green; icon-size: 24px; x: 11px; y: 11px; }
+            }
+        }
+        Text {
+            text: root.title;
+            color: Theme.soft;
+            font-size: 14px;
+            font-weight: 700;
+            font-family: Theme.font-family;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: root.description;
+            color: Theme.muted;
+            font-size: 12px;
+            font-family: Theme.font-family;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        if root.action-text != "": HorizontalLayout {
+            alignment: center;
+            SecondaryButton { text: root.action-text; clicked => { root.action-clicked(); } }
+        }
+    }
+}
+
+// Logo FinTrack (monogram FT dari spec 8.2, varian gelap untuk latar moss).
+export component BrandMark inherits Rectangle {
+    in property <length> box: 33px;
+
+    width: box;
+    height: box;
+    border-radius: 10px;
+    background: Theme.action;
+
+    Path {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: root.box * 0.74;
+        height: root.box * 0.74 * 736 / 1072;
+        viewbox-x: 96.5;
+        viewbox-y: 251.5;
+        viewbox-width: 1072;
+        viewbox-height: 736;
+        commands: "M346 372 H1082 L1043 476 H905 L814 787 L741 867 H649 L765 476 H419 L296 867 H183 Z";
+        fill: Theme.action-ink;
+    }
+    Path {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: root.box * 0.74;
+        height: root.box * 0.74 * 736 / 1072;
+        viewbox-x: 96.5;
+        viewbox-y: 251.5;
+        viewbox-width: 1072;
+        viewbox-height: 736;
+        commands: "M400 533 H664 L635 620 H370 Z";
+        fill: Theme.mist;
+    }
+    Path {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: root.box * 0.74;
+        height: root.box * 0.74 * 736 / 1072;
+        viewbox-x: 96.5;
+        viewbox-y: 251.5;
+        viewbox-width: 1072;
+        viewbox-height: 736;
+        commands: "M741 787 H814 L741 867 Z";
+        fill: Theme.sage;
+    }
+}

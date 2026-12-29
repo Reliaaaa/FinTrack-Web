@@ -1,0 +1,196 @@
+// Kontrol bersama untuk halaman tahap B: frame halaman, dropdown, segmented, stat.
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Icon } from "icons.slint";
+
+// Frame halaman: scroll vertikal, kolom konten maks 1152 px dipusatkan, ruang untuk dock di bawah.
+export component PageFrame inherits Rectangle {
+    in property <length> vw: 1100px;
+    background: transparent;
+    clip: true;
+
+    property <length> gutter: root.vw >= 700px ? 24px : 16px;
+    out property <length> col-w: min(root.width - 2 * root.gutter, 1152px);
+    out property <length> gap: root.vw >= 700px ? 16px : 12px;
+
+    ScrollView {
+        width: root.width;
+        height: root.height;
+        content-width: root.width;
+
+        VerticalLayout {
+            padding-top: root.vw >= 700px ? 27px : 20px;
+            padding-bottom: root.vw <= 800px ? 144px : 112px;
+            alignment: start;
+
+            HorizontalLayout {
+                Rectangle { horizontal-stretch: 1; }
+                content := VerticalLayout {
+                    width: root.col-w;
+                    spacing: root.gap;
+                    @children
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+        }
+    }
+}
+
+// Segmented control (spec: wadah --hover, tombol terpilih --surface).
+export component Segmented inherits Rectangle {
+    in property <[string]> options;
+    in-out property <int> index: 0;
+    callback picked(int);
+
+    height: 32px;
+    vertical-stretch: 0;
+    border-radius: 8px;
+    background: Theme.hover;
+
+    HorizontalLayout {
+        padding: 3px;
+        spacing: 3px;
+        for opt[i] in root.options: Rectangle {
+            horizontal-stretch: 1;
+            border-radius: 6px;
+            background: i == root.index ? Theme.surface : transparent;
+            drop-shadow-blur: i == root.index && !Theme.dark ? 4px : 0px;
+            drop-shadow-color: Theme.shadow;
+            drop-shadow-offset-y: 1px;
+            Text {
+                text: opt;
+                color: i == root.index ? Theme.ink : Theme.muted;
+                font-size: 11px;
+                font-weight: 700;
+                font-family: Theme.font-family;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            TouchArea {
+                clicked => { root.index = i; root.picked(i); }
+            }
+        }
+    }
+}
+
+// Dropdown (spec: select kustom, tinggi 40, radius 10). Klik membuka daftar.
+export component SelectField inherits Rectangle {
+    in property <[string]> options;
+    in-out property <int> index: 0;
+    in property <string> placeholder: "Pilih";
+    in property <string> icon: "";
+    property <bool> open: false;
+    callback picked(int);
+
+    height: 40px;
+    vertical-stretch: 0;
+    min-width: 0px;
+    border-radius: Theme.radius-control;
+    background: Theme.surface;
+    border-color: Theme.line;
+    border-width: 1px;
+    z: open ? 20 : 1;
+
+    HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 11px;
+        spacing: 8px;
+        if root.icon != "": Icon { name: root.icon; icon-size: 16px; tint: Theme.muted; y: (parent.height - self.height) / 2; }
+        Text {
+            text: (root.index >= 0 && root.index < root.options.length) ? root.options[root.index] : root.placeholder;
+            color: Theme.ink;
+            font-size: 13px;
+            font-family: Theme.font-family;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        Icon { name: "chevron-down"; icon-size: 14px; tint: Theme.muted; y: (parent.height - self.height) / 2; }
+    }
+
+    TouchArea { clicked => { root.open = !root.open; } }
+
+    if root.open: Rectangle {
+        x: 0;
+        y: parent.height + 4px;
+        width: parent.width;
+        height: min(260px, root.options.length * 36px + 10px);
+        border-radius: 11px;
+        background: Theme.glass;
+        border-color: Theme.line;
+        border-width: 1px;
+        drop-shadow-blur: Theme.dark ? 0px : 14px;
+        drop-shadow-color: #0b2b2624;
+        drop-shadow-offset-y: 6px;
+        clip: true;
+
+        VerticalLayout {
+            padding: 5px;
+            for opt[i] in root.options: Rectangle {
+                height: 36px;
+                border-radius: 7px;
+                background: i == root.index ? Theme.hover : (ot.has-hover ? Theme.hover : transparent);
+                Text {
+                    x: 11px;
+                    width: parent.width - 22px;
+                    text: opt;
+                    color: i == root.index ? Theme.green : Theme.ink;
+                    font-size: 12px;
+                    font-family: Theme.font-family;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                ot := TouchArea {
+                    clicked => { root.index = i; root.open = false; root.picked(i); }
+                }
+            }
+        }
+    }
+}
+
+// Kotak statistik (label kecil, nilai besar, keterangan).
+export component Stat inherits VerticalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <string> caption;
+    in property <bool> negative: false;
+    in property <bool> positive: false;
+    spacing: 4px;
+    Text {
+        text: root.label;
+        color: Theme.muted;
+        font-size: 11px;
+        font-family: Theme.font-family;
+    }
+    Text {
+        text: root.value;
+        color: root.negative ? Theme.rose : (root.positive ? Theme.green : Theme.ink);
+        font-size: 21px;
+        font-weight: 700;
+        font-family: Theme.font-family;
+        letter-spacing: -0.8px;
+    }
+    if root.caption != "": Text {
+        text: root.caption;
+        color: Theme.muted;
+        font-size: 10px;
+        font-family: Theme.font-family;
+        wrap: word-wrap;
+    }
+}
+
+// Label + kontrol untuk formulir (spec: label 13 px bobot 700, gap 7 px).
+export component FormField inherits VerticalLayout {
+    in property <string> label;
+    spacing: 7px;
+    alignment: start;
+    vertical-stretch: 0;
+    Text {
+        text: root.label;
+        color: Theme.soft;
+        font-size: 13px;
+        font-weight: 700;
+        font-family: Theme.font-family;
+    }
+    @children
+}

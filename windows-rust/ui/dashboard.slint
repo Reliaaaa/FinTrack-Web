@@ -1,0 +1,681 @@
+// Halaman Dasbor (spec bagian 6.1). Urutan: judul → KPI → saldo → grafik → bawah.
+// Lebar konten maks 1152 px, dipusatkan. `vw` = lebar jendela untuk titik henti responsif.
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Icon } from "icons.slint";
+import { Card, IconTile, EntryIcon, ProgressBar, PageHeading, SecondaryButton, TextLink, EmptyState } from "components.slint";
+import { KpiItem, WalletRow, EntryRow, SavingRow, CategoryRow, DonutSegment, BarMonth, BillRow, BudgetRow } from "types.slint";
+
+// ---------- Kartu KPI ----------
+component KpiCard inherits Card {
+    in property <KpiItem> item;
+    pad-y: 16px; pad-x: 20px;
+    primary: item.primary;
+    min-height: 116px;
+
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: root.item.label;
+            color: Theme.soft;
+            font-size: 12px;
+            font-weight: 600;
+            font-family: Theme.font-family;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        IconTile {
+            icon: root.item.icon;
+            tone: root.primary ? "default" : root.item.tone;
+        }
+    }
+    Text {
+        text: root.item.value;
+        color: Theme.ink;
+        font-size: 26px;
+        font-weight: 800;
+        font-family: Theme.font-family;
+        letter-spacing: -1px;
+        vertical-alignment: center;
+    }
+    Text {
+        text: root.item.caption;
+        color: Theme.muted;
+        font-size: 12px;
+        font-family: Theme.font-family;
+        wrap: word-wrap;
+    }
+}
+
+// ---------- Baris daftar ----------
+component ListRow inherits Rectangle {
+    in property <string> title;
+    in property <string> meta;
+    in property <string> amount;
+    in property <string> kind: "expense";
+    in property <string> icon;
+    in property <bool> is-last: false;
+    in property <bool> use-entry-icon: true;
+
+    height: 58px;
+    border-width: 0px;
+
+    Rectangle {
+        x: 0; y: parent.height - 1px;
+        width: parent.width;
+        height: 1px;
+        background: root.is-last ? transparent : Theme.line;
+    }
+
+    HorizontalLayout {
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 11px;
+        alignment: start;
+        if root.use-entry-icon: EntryIcon { kind: root.kind; box: 29px; icon-size: 14px; }
+        if !root.use-entry-icon: IconTile { icon: root.icon; box: 29px; }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text {
+                text: root.title;
+                color: Theme.ink;
+                font-size: 13px;
+                font-weight: 700;
+                font-family: Theme.font-family;
+                overflow: elide;
+            }
+            Text {
+                text: root.meta;
+                color: Theme.muted;
+                font-size: 12px;
+                font-family: Theme.font-family;
+                overflow: elide;
+            }
+        }
+        Text {
+            text: root.amount;
+            color: root.kind == "income" ? Theme.green
+                : root.kind == "transfer" ? Theme.blue
+                : root.kind == "bill" ? Theme.ink
+                : Theme.rose;
+            font-size: 12px;
+            font-weight: 800;
+            font-family: Theme.font-family;
+            vertical-alignment: center;
+            wrap: no-wrap;
+        }
+    }
+}
+
+// ---------- Panel bersama ----------
+component PanelHeader inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <string> link-text;
+    callback link-clicked();
+
+    spacing: 8px;
+    VerticalLayout {
+        spacing: 2px;
+        horizontal-stretch: 1;
+        Text {
+            text: root.title;
+            color: Theme.ink;
+            font-size: 16px;
+            font-weight: 700;
+            font-family: Theme.font-family;
+            letter-spacing: -0.3px;
+        }
+        if root.subtitle != "": Text {
+            text: root.subtitle;
+            color: Theme.muted;
+            font-size: 12px;
+            font-family: Theme.font-family;
+        }
+    }
+    if root.link-text != "": TextLink { text: root.link-text; clicked => { root.link-clicked(); } }
+}
+
+// Baris dompet digital dalam kartu "Uang Digital".
+component WalletLine inherits VerticalLayout {
+    in property <WalletRow> item;
+    vertical-stretch: 0;
+    spacing: 3px;
+    HorizontalLayout {
+        Text {
+            text: root.item.name;
+            color: Theme.soft;
+            font-size: 12px;
+            font-weight: 700;
+            font-family: Theme.font-family;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        Text {
+            text: root.item.percent + "%";
+            color: Theme.muted;
+            font-size: 10px;
+            font-family: Theme.font-family;
+        }
+    }
+    ProgressBar { value: root.item.ratio; thickness: 5px; thresholds: false; fill-color: root.item.color; }
+    Text {
+        text: root.item.value;
+        color: Theme.muted;
+        font-size: 9px;
+        font-family: Theme.font-family;
+    }
+}
+
+// Satu item "Status Anggaran".
+component BudgetLine inherits VerticalLayout {
+    in property <BudgetRow> item;
+    vertical-stretch: 0;
+    spacing: 5px;
+    padding-left: 9px;
+    padding-right: 9px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    HorizontalLayout {
+        Text {
+            text: root.item.name;
+            color: Theme.ink;
+            font-size: 12px;
+            font-weight: 700;
+            font-family: Theme.font-family;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        Text {
+            text: root.item.percent + "%";
+            color: root.item.percent >= 100 ? Theme.rose : root.item.percent >= 80 ? Theme.progress-warn : Theme.muted;
+            font-size: 11px;
+            font-weight: 700;
+            font-family: Theme.font-family;
+        }
+    }
+    ProgressBar { value: root.item.ratio; thickness: 7px; }
+    HorizontalLayout {
+        Text {
+            text: "Terpakai " + root.item.spent;
+            color: Theme.muted;
+            font-size: 12px;
+            font-family: Theme.font-family;
+            horizontal-stretch: 1;
+        }
+        Text {
+            text: "dari " + root.item.limit;
+            color: Theme.muted;
+            font-size: 12px;
+            font-family: Theme.font-family;
+        }
+    }
+    if root.item.range != "": Text {
+        text: root.item.range;
+        color: Theme.muted;
+        font-size: 12px;
+        font-family: Theme.font-family;
+    }
+}
+
+// ---------- Halaman ----------
+export component DashboardPage inherits Rectangle {
+    in property <length> vw: 1100px;          // lebar jendela (titik henti)
+    in property <string> eyebrow;
+    in property <string> title;
+    in property <string> description;
+    in property <[KpiItem]> kpis;
+    in property <[WalletRow]> wallets;
+    in property <string> digital-total;
+    in property <string> cash-total;
+    in property <[EntryRow]> recent;
+    in property <[SavingRow]> savings;
+    in property <[DonutSegment]> donut;
+    in property <string> donut-total;
+    in property <string> donut-month;
+    in property <[CategoryRow]> categories;
+    in property <[BarMonth]> bars;
+    in property <[string]> axis;
+    in property <[string]> bar-labels;
+    in property <[BillRow]> bills;
+    in property <string> bills-total;
+    in property <[BudgetRow]> budgets;
+
+    callback print-summary();
+    callback navigate(string);
+    callback create();
+
+    property <bool> wide: root.vw >= 900px;
+    property <bool> twin: root.vw >= 700px;
+    property <bool> chart-side: root.vw > 1120px;
+    property <length> gutter: root.vw >= 700px ? 24px : 16px;
+    property <length> col-w: min(root.width - 2 * root.gutter, 1152px);
+    property <length> gap: root.vw >= 700px ? 16px : 12px;
+
+    background: transparent;
+    clip: true;
+
+    ScrollView {
+        width: root.width;
+        height: root.height;
+        content-width: root.width;
+
+        VerticalLayout {
+            padding-top: root.vw >= 700px ? 27px : 20px;
+            padding-bottom: root.vw <= 800px ? 144px : 112px;
+            alignment: start;
+
+            HorizontalLayout {
+                Rectangle { horizontal-stretch: 1; }
+                content := VerticalLayout {
+                    width: root.col-w;
+                    spacing: root.gap;
+
+                    // ---- Judul ----
+                    HorizontalLayout {
+                        spacing: 16px;
+                        PageHeading {
+                            horizontal-stretch: 1;
+                            eyebrow: root.eyebrow;
+                            title: root.title;
+                            description: root.description;
+                            title-size: clamp(26px, root.vw * 0.032, 40px);
+                        }
+                        if root.vw >= 700px: SecondaryButton {
+                            text: "Simpan PDF";
+                            icon: "file-text";
+                            clicked => { root.print-summary(); }
+                        }
+                    }
+                    if root.vw < 700px: SecondaryButton {
+                        text: "Simpan PDF";
+                        icon: "file-text";
+                        clicked => { root.print-summary(); }
+                    }
+
+                    // ---- KPI 4 kartu ----
+                    if root.wide: HorizontalLayout {
+                        spacing: root.gap;
+                        for k in root.kpis: KpiCard { item: k; horizontal-stretch: 1; }
+                    }
+                    if !root.wide: VerticalLayout {
+                        spacing: root.gap;
+                        HorizontalLayout {
+                            spacing: root.gap;
+                            KpiCard { item: root.kpis[0]; horizontal-stretch: 1; }
+                            KpiCard { item: root.kpis[1]; horizontal-stretch: 1; }
+                        }
+                        HorizontalLayout {
+                            spacing: root.gap;
+                            KpiCard { item: root.kpis[2]; horizontal-stretch: 1; }
+                            KpiCard { item: root.kpis[3]; horizontal-stretch: 1; }
+                        }
+                    }
+
+                    // ---- Saldo: Uang Digital + sisi kanan ----
+                    HorizontalLayout {
+                        spacing: root.gap;
+                        Card {
+                            horizontal-stretch: 1;
+                            pad-y: 16px; pad-x: 20px;
+                            VerticalLayout {
+                                spacing: 6px;
+                                HorizontalLayout {
+                                    Text {
+                                    vertical-stretch: 0;
+                                        text: "Uang Digital";
+                                        color: Theme.soft;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        font-family: Theme.font-family;
+                                        horizontal-stretch: 1;
+                                    }
+                                    IconTile { icon: "smartphone"; }
+                                }
+                                Text {
+                                    vertical-stretch: 0;
+                                    text: root.digital-total;
+                                    color: Theme.ink;
+                                    font-size: 26px;
+                                    font-weight: 800;
+                                    font-family: Theme.font-family;
+                                    letter-spacing: -1px;
+                                }
+                                Text {
+                                    vertical-stretch: 0;
+                                    text: "Total saldo rekening bank dan e-wallet";
+                                    color: Theme.muted;
+                                    font-size: 12px;
+                                    font-family: Theme.font-family;
+                                }
+                                Rectangle { vertical-stretch: 0; height: 1px; background: Theme.line; }
+                                HorizontalLayout {
+                                    Text {
+                                    vertical-stretch: 0;
+                                        vertical-alignment: center;
+                                        text: "Rincian saldo";
+                                        color: Theme.soft;
+                                        font-size: 12px;
+                                        font-weight: 700;
+                                        font-family: Theme.font-family;
+                                        horizontal-stretch: 1;
+                                    }
+                                    TextLink { text: "Dompet"; clicked => { root.navigate("wallets"); } }
+                                }
+                                if root.wallets.length == 0: Text {
+                                    vertical-stretch: 0;
+                                    text: "Belum ada rekening bank atau e-wallet.";
+                                    color: Theme.muted;
+                                    font-size: 12px;
+                                    font-family: Theme.font-family;
+                                }
+                                for w in root.wallets: WalletLine { item: w; }
+                            }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: root.gap;
+                            Card {
+                                pad-y: 16px; pad-x: 20px;
+                                VerticalLayout {
+                                    spacing: 6px;
+                                    HorizontalLayout {
+                                        Text {
+                                            text: "Uang Tunai";
+                                            color: Theme.soft;
+                                            font-size: 12px;
+                                            font-weight: 600;
+                                            font-family: Theme.font-family;
+                                            horizontal-stretch: 1;
+                                        }
+                                        IconTile { icon: "banknote"; }
+                                    }
+                                    Text {
+                                        text: root.cash-total;
+                                        color: Theme.ink;
+                                        font-size: 22px;
+                                        font-weight: 800;
+                                        font-family: Theme.font-family;
+                                        letter-spacing: -0.8px;
+                                    }
+                                    Text {
+                                        text: "Total saldo dompet tunai";
+                                        color: Theme.muted;
+                                        font-size: 12px;
+                                        font-family: Theme.font-family;
+                                    }
+                                }
+                            }
+                            // Transaksi Terbaru + Simpanan & Goals
+                            if root.twin || root.wide: HorizontalLayout {
+                                spacing: root.gap;
+                                Card {
+                                    horizontal-stretch: 1;
+                                    pad-y: 16px; pad-x: 20px;
+                                    VerticalLayout {
+                                        spacing: 6px;
+                                        PanelHeader { title: "Transaksi Terbaru"; link-text: "Lihat semua"; link-clicked => { root.navigate("transactions"); } }
+                                        if root.recent.length == 0: EmptyState {
+                                            title: "Belum ada transaksi";
+                                            description: "Pilih Catat Transaksi untuk mulai.";
+                                        }
+                                        for e[i] in root.recent: ListRow {
+                                            title: e.title; meta: e.meta; amount: e.amount; kind: e.kind;
+                                            is-last: i == root.recent.length - 1;
+                                        }
+                                    }
+                                }
+                                Card {
+                                    horizontal-stretch: 1;
+                                    pad-y: 16px; pad-x: 20px;
+                                    VerticalLayout {
+                                        spacing: 6px;
+                                        PanelHeader { title: "Simpanan & Goals"; link-text: "Kelola"; link-clicked => { root.navigate("investments"); } }
+                                        if root.savings.length == 0: EmptyState {
+                                            title: "Belum ada simpanan";
+                                            description: "Buat simpanan untuk memantau dana.";
+                                            action-text: "Buat simpanan";
+                                            action-clicked => { root.navigate("investments"); }
+                                        }
+                                        for s in root.savings: VerticalLayout {
+                                            spacing: 4px;
+                                            padding-top: 6px;
+                                            padding-bottom: 6px;
+                                            HorizontalLayout {
+                                                Text { text: s.name; color: Theme.ink; font-size: 13px; font-weight: 700; font-family: Theme.font-family; horizontal-stretch: 1; overflow: elide; }
+                                                Text { text: s.has-goal ? round(s.ratio * 100) + "%" : s.value; color: Theme.muted; font-size: 12px; font-weight: 700; font-family: Theme.font-family; }
+                                            }
+                                            if s.has-goal: ProgressBar { value: s.ratio; }
+                                        }
+                                    }
+                                }
+                            }
+                            if !(root.twin || root.wide): VerticalLayout {
+                                spacing: root.gap;
+                                Card {
+                                    pad-y: 16px; pad-x: 20px;
+                                    VerticalLayout {
+                                        spacing: 6px;
+                                        PanelHeader { title: "Transaksi Terbaru"; link-text: "Lihat semua"; link-clicked => { root.navigate("transactions"); } }
+                                        for e[i] in root.recent: ListRow {
+                                            title: e.title; meta: e.meta; amount: e.amount; kind: e.kind;
+                                            is-last: i == root.recent.length - 1;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // ---- Grafik: donat + arus kas ----
+                    if root.twin: HorizontalLayout {
+                        spacing: root.gap;
+                        Card {
+                            horizontal-stretch: 1;
+                            pad-y: 16px; pad-x: 20px;
+                            VerticalLayout {
+                                spacing: 10px;
+                                PanelHeader { title: "Pengeluaran per Kategori"; subtitle: root.donut-month; }
+                                HorizontalLayout {
+                                    spacing: 16px;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Rectangle {
+                                            width: 164px;
+                                            height: 164px;
+                                            for seg in root.donut: Path {
+                                                width: 164px;
+                                                height: 164px;
+                                                viewbox-x: 0;
+                                                viewbox-y: 0;
+                                                viewbox-width: 164;
+                                                viewbox-height: 164;
+                                                commands: seg.commands;
+                                                fill: seg.color;
+                                            }
+                                            Rectangle {
+                                                width: 108px;
+                                                height: 108px;
+                                                x: 28px;
+                                                y: 28px;
+                                                border-radius: 54px;
+                                                background: Theme.surface;
+                                                VerticalLayout {
+                                                    alignment: center;
+                                                    Text { text: "Total belanja"; color: Theme.muted; font-size: 11px; font-family: Theme.font-family; horizontal-alignment: center; }
+                                                    Text { text: root.donut-total; color: Theme.ink; font-size: 16px; font-weight: 800; font-family: Theme.font-family; horizontal-alignment: center; }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        alignment: center;
+                                        spacing: 9px;
+                                        if root.categories.length == 0: EmptyState {
+                                            title: "Belum ada pengeluaran";
+                                            description: "Kategori akan muncul setelah Anda mencatat pengeluaran.";
+                                        }
+                                        for c in root.categories: HorizontalLayout {
+                                            spacing: 8px;
+                                            Rectangle { width: 8px; height: 8px; border-radius: 4px; background: c.color; y: (parent.height - self.height) / 2; }
+                                            Text { text: c.name; color: Theme.soft; font-size: 12px; font-family: Theme.font-family; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; }
+                                            Text { text: c.amount; color: Theme.ink; font-size: 12px; font-weight: 700; font-family: Theme.font-family; vertical-alignment: center; }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Card {
+                            horizontal-stretch: 1;
+                            pad-y: 16px; pad-x: 20px;
+                            VerticalLayout {
+                                spacing: 6px;
+                                PanelHeader { title: "Arus Kas"; subtitle: "Pemasukan dan pengeluaran enam bulan terakhir"; link-text: "Laporan"; link-clicked => { root.navigate("reports"); } }
+                                HorizontalLayout {
+                                    alignment: end;
+                                    spacing: 12px;
+                                    HorizontalLayout {
+                                        spacing: 5px;
+                                        Rectangle { width: 9px; height: 9px; border-radius: 2px; background: Theme.chart-income; y: (parent.height - self.height) / 2; }
+                                        Text { text: "Pemasukan"; color: Theme.soft; font-size: 12px; font-family: Theme.font-family; }
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 5px;
+                                        Rectangle { width: 9px; height: 9px; border-radius: 2px; background: Theme.chart-expense; y: (parent.height - self.height) / 2; }
+                                        Text { text: "Pengeluaran"; color: Theme.soft; font-size: 12px; font-family: Theme.font-family; }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    height: 236px;
+                                    VerticalLayout {
+                                        width: 34px;
+                                        alignment: space-between;
+                                        for lbl in root.axis: Text { text: lbl; color: Theme.muted; font-size: 10px; font-family: Theme.font-family; horizontal-alignment: right; }
+                                    }
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 4px;
+                                        Rectangle {
+                                            vertical-stretch: 1;
+                                            // garis grid horizontal
+                                            for lbl[i] in root.axis: Rectangle {
+                                                x: 0; width: parent.width;
+                                                y: i * (parent.height - 1px) / max(1, root.axis.length - 1);
+                                                height: 1px;
+                                                background: Theme.grid;
+                                            }
+                                            HorizontalLayout {
+                                                spacing: 0px;
+                                                for b[i] in root.bars: Rectangle {
+                                                    horizontal-stretch: 1;
+                                                    // pasangan bar
+                                                    Rectangle {
+                                                        x: parent.width / 2 - 13px;
+                                                        width: 12px;
+                                                        height: parent.height * b.income;
+                                                        y: parent.height - self.height;
+                                                        border-radius: 4px;
+                                                        background: Theme.chart-income;
+                                                    }
+                                                    Rectangle {
+                                                        x: parent.width / 2 + 1px;
+                                                        width: 12px;
+                                                        height: parent.height * b.expense;
+                                                        y: parent.height - self.height;
+                                                        border-radius: 4px;
+                                                        background: Theme.chart-expense;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        HorizontalLayout {
+                                            height: 16px;
+                                            for lbl in root.bar-labels: Text { text: lbl; color: Theme.muted; font-size: 11px; font-family: Theme.font-family; horizontal-alignment: center; horizontal-stretch: 1; }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if !root.twin: VerticalLayout {
+                        spacing: root.gap;
+                        Card {
+                            pad-y: 16px; pad-x: 20px;
+                            VerticalLayout {
+                                spacing: 10px;
+                                PanelHeader { title: "Pengeluaran per Kategori"; subtitle: root.donut-month; }
+                                Text { text: "Total belanja " + root.donut-total; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; }
+                            }
+                        }
+                    }
+
+                    // ---- Baris bawah: Tagihan + Status Anggaran ----
+                    HorizontalLayout {
+                        spacing: root.gap;
+                        Card {
+                            horizontal-stretch: 1;
+                            pad-y: 16px; pad-x: 20px;
+                            VerticalLayout {
+                                spacing: 6px;
+                                PanelHeader { title: "Tagihan Berikutnya"; link-text: "Jadwal"; link-clicked => { root.navigate("recurring"); } }
+                                if root.bills.length == 0: EmptyState {
+                                    title: "Belum ada tagihan terjadwal";
+                                    description: "Tambahkan jadwal untuk melihat tagihan berikutnya.";
+                                }
+                                for b[i] in root.bills: ListRow {
+                                    title: b.title; meta: b.meta; amount: b.amount;
+                                    use-entry-icon: false; icon: "calendar"; kind: "bill";
+                                    is-last: i == root.bills.length - 1;
+                                }
+                                Rectangle { vertical-stretch: 1; }
+                                // Ringkasan total tagihan terjadwal
+                                Rectangle {
+                                    height: 58px;
+                                    border-radius: 12px;
+                                    background: Theme.hover;
+                                    HorizontalLayout {
+                                        padding-left: 14px; padding-right: 14px;
+                                        alignment: space-between;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            Text { text: "Total tagihan terjadwal"; color: Theme.muted; font-size: 11px; font-family: Theme.font-family; }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            Text { text: root.bills-total; color: Theme.ink; font-size: 13px; font-weight: 700; font-family: Theme.font-family; }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Card {
+                            horizontal-stretch: 1;
+                            pad-y: 16px; pad-x: 20px;
+                            VerticalLayout {
+                                spacing: 8px;
+                                PanelHeader { title: "Status Anggaran"; link-text: "Kelola"; link-clicked => { root.navigate("budgets"); } }
+                                if root.budgets.length == 0: EmptyState {
+                                    title: "Belum ada anggaran";
+                                    description: "Tetapkan batas belanja untuk mulai memantau.";
+                                    action-text: "Atur anggaran";
+                                    action-clicked => { root.navigate("budgets"); }
+                                }
+                                for b in root.budgets: Rectangle {
+                                    background: Theme.bg;
+                                    border-radius: 8px;
+                                    height: line.preferred-height + 16px;
+                                    line := BudgetLine { item: b; }
+                                }
+                            }
+                        }
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+        }
+    }
+}

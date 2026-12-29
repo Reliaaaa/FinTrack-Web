@@ -1,0 +1,3 @@
+53ebe5b4991f7ecef9911c648062cf26b1c945b499be36baf3278ddad2ac8a55  FinTrack-Windows-x64-1.0.0.exe
+7bce5d7e4eb3b9ee076241d5dc4863fef1bfe09cf4369ee5e37273a27a5d07f6  THIRD-PARTY-NOTICES.zip
+ec113acbd24be9560bb027091449379ef69d20e39d0d5b17a409782b58c6df17  FinTrack-Windows-1.0.0-preview.zip

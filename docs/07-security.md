@@ -19,10 +19,11 @@
 - Mutasi API memeriksa header `Origin` terhadap host dan skema; cron memerlukan `CRON_SECRET` ketika database aktif. Tidak ada endpoint akun yang mengembalikan hash kata sandi atau token sesi.
 - CSV menetralkan awalan formula spreadsheet, XLSX menulis teks sebagai `inlineStr`, dan HTML UI memakai escaping React. CSP membatasi sumber, objek, frame, dan formulir. Service worker tidak meng-cache `/api/`.
 - Foto struk dibatasi 1 MB pada UI dan data URL PNG/JPEG/WebP pada validasi server; data tidak dirender kembali sebagai HTML.
+- Desktop Google memakai OAuth di browser sistem dengan state loopback dan PKCE S256. Link memerlukan password, konfirmasi eksplisit, sesi Better Auth segar, akun Google belum tertaut, dan kepemilikan Google pada user yang sama sebelum consent. Approval tidak mengubah flow pada GET; sign-in memerlukan sesi Google yang baru, link memerlukan record akun Google yang dibuat selama flow. Kode satu kali ditukar menjadi row pada tabel sesi lama, sehingga ID user, data finansial, serta mekanisme logout yang ada tetap berlaku. Token OAuth Google tidak disimpan oleh Better Auth instance untuk flow native.
 
 ## Risiko dan batas pengujian
 
-- PostgreSQL nyata tidak tersedia untuk uji otorisasi silang akun, migrasi, pembatasan percobaan, atau cron. Klaim keamanan backend hanya berasal dari pembacaan kode dan tes unit batas body.
+- PostgreSQL nyata tidak tersedia di lingkungan lokal untuk menjalankan integration suite auth; CI tetap perlu menguji flow dan skema terhadap PostgreSQL sementara. Unit test lokal memeriksa PKCE/loopback, konsumsi sekali pakai, serta penolakan sesi stale, akun salah, dan Google link yang sudah ada.
 - CSP masih mengizinkan `'unsafe-inline'` untuk skrip dan style karena prerender/hidrasi Next.js dan style grafik. Nonce per permintaan perlu dirancang untuk CSP yang lebih kuat.
 - `sessionStorage` draf konflik dan `localStorage` demo tidak terenkripsi terhadap skrip same-origin atau orang dengan akses ke profil browser. Jangan simpan data keuangan penting dalam mode demo.
 - Foto struk masih berada di JSONB, bukan object storage dengan ACL dan retensi terpisah. Kategori, audit trail, dan verifikasi email belum tersedia. Alur Google OAuth memakai state cookie dan menolak penautan otomatis ke akun kata sandi dengan email sama. Reset kata sandi memakai OTP email dan bukti sekali pakai; tes UI memakai mock. Pengiriman SMTP nyata dan alur terintegrasi masih perlu diverifikasi.

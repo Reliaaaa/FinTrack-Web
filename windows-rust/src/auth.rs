@@ -21,6 +21,11 @@ pub const DEFAULT_API_ORIGIN: &str = "https://fintrack-web671.vercel.app";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(8);
 const COOKIE_FILE: &str = "session.dpapi";
 
+#[cfg(test)]
+thread_local! {
+    static TEST_COOKIE_PATH_OVERRIDE: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuthSession {
     pub user_id: String,
@@ -32,6 +37,13 @@ pub struct AuthSession {
 pub struct SyncSnapshot {
     pub data: FinanceData,
     pub version: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AccountSettings {
+    pub account_id: String,
+    pub has_password: bool,
+    pub profile_photo: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -67,6 +79,8 @@ struct MeUser {
     name: String,
     #[serde(default)]
     email: String,
+    #[serde(default)]
+    image: Option<String>,
 }
 #[derive(Debug, Deserialize)]
 struct BrowserExchangeResponse {
@@ -84,6 +98,12 @@ struct VersionResponse {
 #[derive(Debug, Deserialize)]
 struct ApiError {
     error: Option<String>,
+}
+#[derive(Debug, Deserialize)]
+struct GitHubRelease {
+    tag_name: String,
+    draft: bool,
+    prerelease: bool,
 }
 
 /// A cookie-based client for the existing Better Auth routes.
@@ -120,11 +140,112 @@ impl AuthClient {
     pub fn production() -> Result<Self, String> {
         Self::new(DEFAULT_API_ORIGIN)
     }
+
+    /// Checks stable Windows Rust tags over HTTPS; it never downloads or installs.
+    pub fn latest_stable_release() -> Result<String, String> {
+        let client = Client::builder()
+            .timeout(REQUEST_TIMEOUT)
+            .connect_timeout(Duration::from_secs(4))
+            .redirect(reqwest::redirect::Policy::none())
+            .user_agent(concat!("FinTrack/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .map_err(|_| "Tidak dapat menyiapkan pemeriksaan pembaruan.".to_string())?;
+        let response = client
+            .get("https://api.github.com/repos/Reliaaaa/FinTrack-Web/releases?per_page=100")
+            .header(ACCEPT, "application/vnd.github+json")
+            .header(CACHE_CONTROL, "no-store")
+            .send()
+            .map_err(|_| "Pemeriksaan versi stabil tidak dapat terhubung.".to_string())?;
+        if !response.status().is_success() {
+            return Err("Versi stabil terbaru tidak dapat diperiksa saat ini.".into());
+        }
+        let releases = response
+            .json::<Vec<GitHubRelease>>()
+            .map_err(|_| "Respons versi stabil tidak valid.".to_string())?;
+        releases
+            .into_iter()
+            .filter(|release| !release.draft && !release.prerelease)
+            .filter_map(|release| {
+                stable_version_tuple(&release.tag_name).map(|version| (version, release.tag_name))
+            })
+            .max_by_key(|(version, _)| *version)
+            .map(|(_, tag)| tag.trim_start_matches("windows-rust-v").to_string())
+            .ok_or_else(|| "Belum ada rilis stabil Windows Rust yang tersedia.".into())
+    }
     pub fn base_url(&self) -> &str {
         &self.base_url
     }
     pub fn origin(&self) -> &str {
         &self.base_url
+    }
+
+    pub fn account_settings(&self, expected_account_id: &str) -> Result<AccountSettings, String> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct ResponseBody {
+            account_id: String,
+            has_password: bool,
+        }
+        let response = self
+            .request("GET", "/api/v1/auth/account")
+            .send()
+            .map_err(|_| "Pengaturan akun tidak dapat dimuat.".to_string())?;
+        if !response.status().is_success() {
+            return Err(api_error(response));
+        }
+        let account = response
+            .json::<ResponseBody>()
+            .map_err(|_| "Respons pengaturan akun tidak valid.".to_string())?;
+        if account.account_id != expected_account_id {
+            return Err("Sesi akun berubah. Masuk kembali sebelum mengubah pengaturan.".into());
+        }
+        let profile = self.bootstrap_profile()?;
+        if profile.id != expected_account_id {
+            return Err("Sesi akun berubah. Masuk kembali sebelum mengubah pengaturan.".into());
+        }
+        Ok(AccountSettings {
+            account_id: account.account_id,
+            has_password: account.has_password,
+            profile_photo: profile.image,
+        })
+    }
+
+    pub fn update_profile_photo(
+        &mut self,
+        account_id: &str,
+        image: Option<&str>,
+    ) -> Result<(), String> {
+        let response = self
+            .request("POST", "/api/v1/auth/account")
+            .json(&serde_json::json!({"action":"photo","accountId":account_id,"image":image}))
+            .send()
+            .map_err(|_| "Foto profil tidak dapat diperbarui.".to_string())?;
+        if response.status().is_success() {
+            Ok(())
+        } else {
+            Err(api_error(response))
+        }
+    }
+
+    pub fn change_password(
+        &mut self,
+        account_id: &str,
+        current_password: &str,
+        new_password: &str,
+    ) -> Result<(), String> {
+        let response = self
+            .request("POST", "/api/v1/auth/account")
+            .json(&serde_json::json!({"action":"password","accountId":account_id,"currentPassword":current_password,"newPassword":new_password}))
+            .send()
+            .map_err(|_| "Kata sandi belum dapat diubah.".to_string())?;
+        if !response.status().is_success() {
+            return Err(api_error(response));
+        }
+        if let Some(cookie) = self.capture_cookies(&response) {
+            self.cookie = Some(cookie);
+            self.persist_cookie()?;
+        }
+        Ok(())
     }
 
     pub fn resume(&mut self) -> Result<Option<AuthSession>, String> {
@@ -137,10 +258,22 @@ impl AuthClient {
                     .json::<MeResponse>()
                     .map_err(|_| "Respons sesi akun tidak valid.".to_string())?
                     .user;
+                if user.id.is_empty() {
+                    self.clear_session()?;
+                    return Ok(None);
+                }
+                let profile = match self.bootstrap_profile() {
+                    Ok(profile) if profile.id == user.id => profile,
+                    Ok(_) => {
+                        self.clear_session()?;
+                        return Ok(None);
+                    }
+                    Err(error) => return Err(error),
+                };
                 Ok(Some(AuthSession {
-                    user_id: user.id,
-                    name: user.name,
-                    email: user.email,
+                    user_id: profile.id,
+                    name: profile.name,
+                    email: profile.email,
                 }))
             }
             Ok(response) if response.status().as_u16() == 401 => {
@@ -245,7 +378,12 @@ impl AuthClient {
             .map_err(|_| "Respons reset kata sandi tidak valid.".to_string())
     }
 
-    pub fn reset_password(&self, email: &str, token: &str, password: &str) -> Result<(), String> {
+    pub fn reset_password(
+        &mut self,
+        email: &str,
+        token: &str,
+        password: &str,
+    ) -> Result<(), String> {
         let response = self
             .request("POST", "/api/v1/auth/password-reset/reset")
             .json(&ResetBody {
@@ -256,7 +394,7 @@ impl AuthClient {
             .send()
             .map_err(|_| "Tidak dapat terhubung ke layanan akun.".to_string())?;
         if response.status().is_success() {
-            Ok(())
+            self.clear_session()
         } else {
             Err(api_error(response))
         }
@@ -319,6 +457,9 @@ impl AuthClient {
             .send()
             .map_err(|_| "Tidak dapat menyimpan data akun.".to_string())?;
         if !response.status().is_success() {
+            if response.status().as_u16() == 409 {
+                return Err(format!("Konflik sinkronisasi: {}", api_error(response)));
+            }
             return Err(api_error(response));
         }
         response
@@ -585,6 +726,43 @@ mod tests {
     use std::net::TcpListener;
     use std::thread;
 
+    #[test]
+    fn accepts_only_numeric_semver_stable_tags() {
+        assert!(stable_version_tuple("windows-rust-v1.2.3").is_some());
+        assert!(stable_version_tuple("windows-rust-v10.20.30").is_some());
+        assert!(!stable_version_tuple("v1.2.3").is_some());
+        assert!(!stable_version_tuple("windows-rust-v1.2.3-rc.1").is_some());
+        assert!(!stable_version_tuple("windows-rust-v1.2").is_some());
+        assert!(!stable_version_tuple("windows-rust-v1.2.3/unsafe").is_some());
+        assert!(!stable_version_tuple("android-v1.2.3").is_some());
+        assert!(!stable_version_tuple("windows-tauri-v1.2.3").is_some());
+        assert!(stable_release_is_newer("1.2.3", "1.2.4"));
+        assert!(!stable_release_is_newer("1.2.4-rc.1", "1.2.3"));
+        assert!(!stable_release_is_newer("1.2.3", "1.2.3"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn dpapi_cookie_round_trip_is_origin_bound() {
+        let origin = format!("https://dpapi-test-{}.example.invalid", std::process::id());
+        let cookie = "fintrack.session_token=synthetic-test-value";
+        let test_root = std::env::temp_dir().join(format!(
+            "fintrack-dpapi-test-{}-{}",
+            std::process::id(),
+            chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ));
+        std::fs::create_dir_all(&test_root).unwrap();
+        TEST_COOKIE_PATH_OVERRIDE.with(|path| {
+            *path.borrow_mut() = Some(test_root.join(COOKIE_FILE));
+        });
+        save_cookie(&origin, cookie).expect("protect synthetic cookie with DPAPI");
+        assert_eq!(load_cookie(&origin).as_deref(), Some(cookie));
+        assert!(load_cookie("https://different-origin.example.invalid").is_none());
+        delete_cookie(&origin).expect("remove synthetic DPAPI fixture");
+        TEST_COOKIE_PATH_OVERRIDE.with(|path| *path.borrow_mut() = None);
+        let _ = std::fs::remove_dir_all(test_root);
+    }
+
     fn request_text(stream: &mut std::net::TcpStream) -> String {
         let mut bytes = Vec::new();
         let mut one = [0u8; 1];
@@ -600,6 +778,21 @@ mod tests {
         String::from_utf8_lossy(&bytes).into_owned()
     }
 
+    fn request_with_body(stream: &mut std::net::TcpStream) -> String {
+        let headers = request_text(stream);
+        let length = headers
+            .lines()
+            .find_map(|line| {
+                line.to_ascii_lowercase()
+                    .strip_prefix("content-length: ")
+                    .and_then(|value| value.trim().parse::<usize>().ok())
+            })
+            .unwrap_or(0);
+        let mut body = vec![0; length];
+        stream.read_exact(&mut body).unwrap();
+        format!("{headers}{}", String::from_utf8_lossy(&body))
+    }
+
     fn serve(listener: TcpListener, replies: Vec<(String, String)>) -> thread::JoinHandle<()> {
         thread::spawn(move || {
             for (expected, response) in replies {
@@ -612,6 +805,115 @@ mod tests {
                 stream.write_all(response.as_bytes()).unwrap();
             }
         })
+    }
+
+    #[test]
+    fn account_settings_and_mutations_use_bound_account_route() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let server = thread::spawn(move || {
+            let responses = [
+                ("GET /api/v1/auth/account ", "{\"accountId\":\"user-1\",\"hasPassword\":true}"),
+                ("GET /api/v1/bootstrap ", "{\"user\":{\"id\":\"user-1\",\"name\":\"Test\",\"email\":\"t@example.test\",\"image\":\"data:image/png;base64,AA==\"}}"),
+                ("POST /api/v1/auth/account ", "{\"image\":null}"),
+                ("POST /api/v1/auth/account ", "{\"ok\":true}"),
+            ];
+            for (index, (expected, body)) in responses.into_iter().enumerate() {
+                let (mut stream, _) = listener.accept().unwrap();
+                let request = request_with_body(&mut stream);
+                assert!(request.starts_with(expected), "wrong account API route");
+                if index == 2 {
+                    assert!(request.contains("\"action\":\"photo\""));
+                    assert!(request.contains("\"accountId\":\"user-1\""));
+                }
+                if index == 3 {
+                    assert!(request.contains("\"action\":\"password\""));
+                    assert!(request.contains("\"currentPassword\":\"old-pass\""));
+                }
+                let response = response("200 OK", "Content-Type: application/json\r\n", body);
+                stream.write_all(response.as_bytes()).unwrap();
+            }
+        });
+        let mut client = AuthClient::new(&origin).unwrap();
+        client.cookie = Some("fintrack_session=fixture".into());
+        let settings = client.account_settings("user-1").unwrap();
+        assert!(settings.has_password);
+        assert_eq!(settings.account_id, "user-1");
+        assert_eq!(
+            settings.profile_photo.as_deref(),
+            Some("data:image/png;base64,AA==")
+        );
+        client.update_profile_photo("user-1", None).unwrap();
+        client
+            .change_password("user-1", "old-pass", "replacement-pass-1")
+            .unwrap();
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn resume_binds_me_to_bootstrap_profile_and_uses_refreshed_fields() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let server = serve(
+            listener,
+            vec![
+                (
+                    "GET /api/v1/auth/me ".into(),
+                    response(
+                        "200 OK",
+                        "Content-Type: application/json\r\n",
+                        "{\"user\":{\"id\":\"user-1\",\"name\":\"Old\",\"email\":\"old@example.test\"}}",
+                    ),
+                ),
+                (
+                    "GET /api/v1/bootstrap ".into(),
+                    response(
+                        "200 OK",
+                        "Content-Type: application/json\r\n",
+                        "{\"user\":{\"id\":\"user-1\",\"name\":\"New\",\"email\":\"new@example.test\"}}",
+                    ),
+                ),
+            ],
+        );
+        let mut client = AuthClient::new(&origin).unwrap();
+        client.cookie = Some("fintrack_session=fixture".into());
+        let session = client.resume().unwrap().unwrap();
+        assert_eq!(session.user_id, "user-1");
+        assert_eq!(session.name, "New");
+        assert_eq!(session.email, "new@example.test");
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn resume_clears_a_session_whose_bootstrap_identity_changed() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let server = serve(
+            listener,
+            vec![
+                (
+                    "GET /api/v1/auth/me ".into(),
+                    response(
+                        "200 OK",
+                        "Content-Type: application/json\r\n",
+                        "{\"user\":{\"id\":\"user-1\"}}",
+                    ),
+                ),
+                (
+                    "GET /api/v1/bootstrap ".into(),
+                    response(
+                        "200 OK",
+                        "Content-Type: application/json\r\n",
+                        "{\"user\":{\"id\":\"user-2\",\"name\":\"Other\",\"email\":\"other@example.test\"}}",
+                    ),
+                ),
+            ],
+        );
+        let mut client = AuthClient::new(&origin).unwrap();
+        client.cookie = Some("fintrack_session=fixture".into());
+        assert!(client.resume().unwrap().is_none());
+        assert!(client.cookie.is_none());
+        server.join().unwrap();
     }
 
     fn response(status: &str, headers: &str, body: &str) -> String {
@@ -764,10 +1066,9 @@ mod tests {
         assert_eq!(snapshot.version, "7");
         assert_eq!(snapshot.data.name, "Cloud");
         let local = crate::storage::initial_data();
-        assert!(client
-            .put_data("user-id", "7", &local)
-            .unwrap_err()
-            .contains("conflict"));
+        let error = client.put_data("user-id", "7", &local).unwrap_err();
+        assert!(error.starts_with("Konflik sinkronisasi:"));
+        assert!(error.contains("conflict"));
         server.join().unwrap();
     }
 
@@ -990,6 +1291,28 @@ mod tests {
     }
 }
 
+fn stable_version_tuple(tag: &str) -> Option<(u64, u64, u64)> {
+    let version = tag.strip_prefix("windows-rust-v")?;
+    let mut components = version.split('.');
+    let major = components.next()?.parse().ok()?;
+    let minor = components.next()?.parse().ok()?;
+    let patch = components.next()?.parse().ok()?;
+    (components.next().is_none()).then_some((major, minor, patch))
+}
+
+pub fn stable_release_is_newer(current: &str, latest_stable: &str) -> bool {
+    let current_base = current.split('-').next().unwrap_or(current);
+    let Some(current_version) = stable_version_tuple(&format!("windows-rust-v{current_base}"))
+    else {
+        return false;
+    };
+    let Some(latest_version) = stable_version_tuple(&format!("windows-rust-v{latest_stable}"))
+    else {
+        return false;
+    };
+    latest_version > current_version
+}
+
 fn normalize_origin(value: &str) -> Result<String, String> {
     if value.len() > 512 {
         return Err("Alamat layanan akun terlalu panjang.".to_string());
@@ -1179,6 +1502,12 @@ fn api_error(response: Response) -> String {
 }
 
 fn cookie_path(origin: &str) -> Option<PathBuf> {
+    #[cfg(test)]
+    if let Some(path) =
+        TEST_COOKIE_PATH_OVERRIDE.with(|override_path| override_path.borrow().clone())
+    {
+        return Some(path);
+    }
     let tag = origin
         .as_bytes()
         .iter()

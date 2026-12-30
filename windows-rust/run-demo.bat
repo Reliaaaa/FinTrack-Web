@@ -3,10 +3,10 @@ chcp 65001 >nul
 setlocal
 cd /d "%~dp0"
 
-rem Preview 1.0.0 memakai database demo lokal terisolasi; tidak menghubungi layanan akun.
+rem FinTrack 1.0.1-rc.1 memulai pemeriksaan sesi akun; demo tetap pilihan eksplisit di layar masuk.
 cargo run --release --locked
 if errorlevel 1 (
-  echo [GAGAL] Aplikasi demo berhenti dengan galat. Pastikan build-windows.bat sudah berhasil.
+  echo [GAGAL] Aplikasi berhenti dengan galat. Pastikan build-windows.bat sudah berhasil.
   pause
   exit /b 1
 )

@@ -779,6 +779,151 @@ mod tests {
         assert_eq!(data.entries[1].investment_grams_micros, Some(1_234_567));
         assert!(data.budgets[0].repeat_monthly);
     }
+
+    #[test]
+    fn production_seed_snapshot_and_backup_round_trip() {
+        // Mirrors `seedData(new Date(2026, 5, 15))` in web-ref/src/lib/finance.ts.
+        let mut entries = vec![
+            (
+                "income",
+                14_500_000,
+                "bca",
+                "Gaji",
+                "Gaji Bulanan",
+                "2026-06-01".into(),
+            ),
+            (
+                "expense",
+                1_400_000,
+                "bca",
+                "Makanan & Minuman",
+                "Belanja makan & kopi",
+                "2026-06-03".into(),
+            ),
+            (
+                "expense",
+                1_650_000,
+                "bca",
+                "Tagihan & Utilitas",
+                "Listrik & internet",
+                "2026-06-05".into(),
+            ),
+            (
+                "expense",
+                1_100_000,
+                "gopay",
+                "Belanja",
+                "Belanja bulanan",
+                "2026-06-07".into(),
+            ),
+            (
+                "expense",
+                650_000,
+                "gopay",
+                "Transportasi",
+                "Transportasi & bensin",
+                "2026-06-09".into(),
+            ),
+            (
+                "expense",
+                450_000,
+                "bca",
+                "Hiburan",
+                "Hiburan akhir pekan",
+                "2026-06-10".into(),
+            ),
+            (
+                "expense",
+                820_000,
+                "bca",
+                "Kesehatan",
+                "Apotek dan pemeriksaan",
+                "2026-06-11".into(),
+            ),
+            (
+                "expense",
+                750_000,
+                "cash",
+                "Pendidikan",
+                "Buku dan kursus",
+                "2026-06-12".into(),
+            ),
+            (
+                "transfer",
+                500_000,
+                "bca",
+                "Lainnya",
+                "Top up GoPay",
+                "2026-06-13".into(),
+            ),
+            (
+                "expense",
+                45_000,
+                "gopay",
+                "Makanan & Minuman",
+                "Kopi Kenangan",
+                "2026-06-14".into(),
+            ),
+        ];
+        for (month, income, expense) in [
+            ("2026-01", 12_400_000, 5_700_000),
+            ("2026-02", 12_820_000, 5_870_000),
+            ("2026-03", 13_240_000, 6_040_000),
+            ("2026-04", 13_660_000, 6_210_000),
+            ("2026-05", 14_080_000, 6_380_000),
+        ] {
+            entries.push((
+                "income",
+                income,
+                "bca",
+                "Gaji",
+                "Gaji Bulanan",
+                format!("{month}-01"),
+            ));
+            entries.push((
+                "expense",
+                expense,
+                "bca",
+                "Lainnya",
+                "Pengeluaran bulanan",
+                format!("{month}-15"),
+            ));
+        }
+        let snapshot = serde_json::json!({
+            "name":"Budi",
+            "wallets":[
+                {"id":"bca","name":"Bank BCA Utama","type":"bank","openingBalance":31000000,"color":"#0f172a"},
+                {"id":"gopay","name":"GoPay & QRIS","type":"ewallet","openingBalance":2300000,"color":"#3b82f6"},
+                {"id":"cash","name":"Tunai","type":"cash","openingBalance":1900000,"color":"#f59e0b"},
+                {"id":"savings","name":"Tabungan","type":"bank","openingBalance":13200000,"color":"#10b981"}
+            ],
+            "entries":entries.iter().enumerate().map(|(index, (kind, amount, wallet, category, title, date))| {
+                let mut entry = serde_json::json!({"id":format!("sample-{index}"),"type":kind,"amount":amount,"walletId":wallet,"category":category,"title":title,"date":date});
+                if index == 8 { entry["targetWalletId"] = serde_json::json!("gopay"); }
+                entry
+            }).collect::<Vec<_>>(),
+            "budgets":[
+                {"id":"food","category":"Makanan & Minuman","limit":1500000,"period":"2026-06"},
+                {"id":"transport","category":"Transportasi","limit":1000000,"period":"2026-06"},
+                {"id":"utilities","category":"Tagihan & Utilitas","limit":1800000,"period":"2026-06"},
+                {"id":"shopping","category":"Belanja","limit":2000000,"period":"2026-06"},
+                {"id":"entertainment","category":"Hiburan","limit":1200000,"period":"2026-06"},
+                {"id":"health","category":"Kesehatan","limit":1500000,"period":"2026-06"},
+                {"id":"education","category":"Pendidikan","limit":1000000,"period":"2026-06"}
+            ],
+            "recurring":[
+                {"id":"salary","title":"Gaji Bulanan","type":"income","amount":14500000,"walletId":"bca","category":"Gaji","frequency":"monthly","nextDate":"2026-07-01","active":true},
+                {"id":"internet","title":"Internet rumah","type":"expense","amount":450000,"walletId":"bca","category":"Tagihan & Utilitas","frequency":"monthly","nextDate":"2026-06-20","active":true},
+                {"id":"spotify","title":"Spotify Premium","type":"expense","amount":55000,"walletId":"gopay","category":"Hiburan","frequency":"monthly","nextDate":"2026-06-24","active":true}
+            ]
+        });
+        assert_eq!(entries.len(), 20);
+        let data = from_web(snapshot.clone()).unwrap();
+        assert_eq!(to_web(&data).unwrap(), snapshot);
+        let bytes = export_web_backup(&data, "light", "2026-06-15T12:00:00.000Z").unwrap();
+        let restored = import_web_backup(&bytes).unwrap();
+        assert_eq!(to_web(&restored).unwrap(), snapshot);
+    }
     #[test]
     fn web_backup_wrapper_round_trips() {
         let data = from_web(seed()).unwrap();

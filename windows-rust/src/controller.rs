@@ -89,6 +89,19 @@ enum AuthJob {
         local_revision: u64,
     },
     SyncRemote,
+    CheckUpdate,
+    LoadAccountSettings {
+        account_id: String,
+    },
+    SetAccountPhoto {
+        account_id: String,
+        image: Option<String>,
+    },
+    ChangePassword {
+        account_id: String,
+        current: String,
+        new: String,
+    },
 }
 
 enum AuthReplyKind {
@@ -102,11 +115,16 @@ enum AuthReplyKind {
     GoogleLinked,
     Synced(crate::auth::SyncSnapshot, u64),
     CloudReady(crate::auth::SyncSnapshot),
+    UpdateChecked(String),
+    AccountSettings(crate::auth::AccountSettings),
+    AccountPhotoUpdated,
+    PasswordChanged,
 }
 
 struct AuthReply {
     client: Option<crate::auth::AuthClient>,
     result: Result<AuthReplyKind, String>,
+    account_job: bool,
 }
 
 static COUNTER: AtomicU64 = AtomicU64::new(1);
@@ -255,6 +273,8 @@ pub struct Controller {
     auth_busy: bool,
     auth_client: Option<crate::auth::AuthClient>,
     sync_version: String,
+    sync_dirty: bool,
+    sync_conflict_account_id: String,
     poll_timer: slint::Timer,
     reset_token: String,
     account_id: String,
@@ -281,6 +301,8 @@ fn clear_account_scoped_ui(ui: &MainWindow) {
     ui.set_auth_name("".into());
     ui.set_auth_password("".into());
     ui.set_auth_code("".into());
+    ui.set_account_password_current("".into());
+    ui.set_account_password_new("".into());
     ui.set_tx_search("".into());
     ui.set_tx_wallet_idx(0);
     ui.set_tx_type_idx(0);
@@ -478,6 +500,8 @@ pub fn install(
         auth_busy: false,
         auth_client: None,
         sync_version: String::new(),
+        sync_dirty: false,
+        sync_conflict_account_id: String::new(),
         poll_timer: slint::Timer::default(),
         reset_token: String::new(),
         account_id: String::new(),
@@ -492,6 +516,7 @@ pub fn install(
         let arg = a.as_str();
         let picker_kind = match key {
             "entry-receipt-pick" => Some((true, "png")),
+            "account-photo-pick" => Some((true, "photo")),
             "set-backup-pick" => Some((false, "json")),
             "set-restore-pick" => Some((true, "json")),
             "tx-csv" | "rep-csv" | "set-export-all" => Some((false, "csv")),
@@ -529,11 +554,12 @@ pub fn install(
                 requested_extension.into()
             };
             let choice = if open {
-                let extensions: &[&str] = if key == "entry-receipt-pick" {
-                    &["png", "jpg", "jpeg", "webp"]
-                } else {
-                    &["json"]
-                };
+                let extensions: &[&str] =
+                    if key == "entry-receipt-pick" || key == "account-photo-pick" {
+                        &["png", "jpg", "jpeg", "webp"]
+                    } else {
+                        &["json"]
+                    };
                 crate::picker::open_file(extensions)
             } else {
                 let suggested = match key {
@@ -544,6 +570,30 @@ pub fn install(
                 crate::picker::save_file(suggested, &extension)
             };
             match choice {
+                Ok(Some(path)) if key == "account-photo-pick" => {
+                    match crate::account_settings::read_profile_photo(&path) {
+                        Ok(image) => {
+                            if let (Some(window), Ok(mut controller)) =
+                                (ui_weak.upgrade(), c.try_borrow_mut())
+                            {
+                                let account_id = controller.account_id.clone();
+                                controller.start_auth_job(
+                                    &window,
+                                    AuthJob::SetAccountPhoto {
+                                        account_id,
+                                        image: Some(image),
+                                    },
+                                );
+                            }
+                        }
+                        Err(error) => {
+                            if let Some(window) = ui_weak.upgrade() {
+                                window.set_account_settings_error(error.into());
+                            }
+                        }
+                    }
+                    return;
+                }
                 Ok(Some(path)) if key == "entry-receipt-pick" => {
                     if let Some(window) = ui_weak.upgrade() {
                         window.set_f_receipt_path(path.display().to_string().into());
@@ -607,6 +657,31 @@ pub fn install(
             c.handle(key, arg);
         }
     });
+    let password_ctrl = ctrl.clone();
+    let password_ui = ui.as_weak();
+    ui.on_account_password_change(move |current, new| {
+        if let (Some(window), Ok(mut controller)) =
+            (password_ui.upgrade(), password_ctrl.try_borrow_mut())
+        {
+            if current.len() > 128 || new.len() > 128 {
+                window.set_account_settings_error(
+                    "Kata sandi harus berisi 8 sampai 72 byte UTF-8.".into(),
+                );
+                window.set_account_password_current("".into());
+                window.set_account_password_new("".into());
+                return;
+            }
+            let account_id = controller.account_id.clone();
+            controller.start_auth_job(
+                &window,
+                AuthJob::ChangePassword {
+                    account_id,
+                    current: current.to_string(),
+                    new: new.to_string(),
+                },
+            );
+        }
+    });
     let poll = ctrl.clone();
     let poll_weak = Rc::downgrade(&poll);
     ctrl.borrow().poll_timer.start(
@@ -637,19 +712,8 @@ impl Controller {
         self.auth_client = None;
     }
 
-    fn local_fixture_enabled(&self) -> bool {
-        self.account_root.is_some()
-            && (self.auth_origin.starts_with("http://127.0.0.1:")
-                || self.auth_origin.starts_with("http://localhost:"))
-    }
-
     /// Resume a persisted account session without blocking Slint's event loop.
     pub fn resume_session(&mut self, ui: &MainWindow) {
-        if !self.local_fixture_enabled() {
-            ui.set_auth_busy(false);
-            ui.set_auth_status("Sesi akun tidak dimuat di preview publik 1.0.0.".into());
-            return;
-        }
         ui.set_auth_view("signin".into());
         self.start_auth_job(ui, AuthJob::Resume);
     }
@@ -658,10 +722,22 @@ impl Controller {
         if self.auth_busy {
             return;
         }
+        let account_job = matches!(
+            &job,
+            AuthJob::LoadAccountSettings { .. }
+                | AuthJob::SetAccountPhoto { .. }
+                | AuthJob::ChangePassword { .. }
+        );
         self.auth_busy = true;
         ui.set_auth_busy(true);
+        ui.set_account_busy(true);
+        if account_job {
+            ui.set_account_settings_error("".into());
+            ui.set_account_settings_status("Memproses pengaturan akun…".into());
+        } else {
+            ui.set_auth_status("Menghubungi layanan akun…".into());
+        }
         ui.set_auth_error("".into());
-        ui.set_auth_status("Menghubungi layanan akun…".into());
         let sender = self.auth_tx.clone();
         let mut worker_client = self.auth_client.take();
         let auth_origin = self.auth_origin.clone();
@@ -739,11 +815,31 @@ impl Controller {
                         ))
                     }
                     AuthJob::SyncRemote => Ok(AuthReplyKind::CloudReady(client.fetch_data()?)),
+                    AuthJob::CheckUpdate => Ok(AuthReplyKind::UpdateChecked(
+                        crate::auth::AuthClient::latest_stable_release()?,
+                    )),
+                    AuthJob::LoadAccountSettings { account_id } => Ok(
+                        AuthReplyKind::AccountSettings(client.account_settings(&account_id)?),
+                    ),
+                    AuthJob::SetAccountPhoto { account_id, image } => {
+                        client.update_profile_photo(&account_id, image.as_deref())?;
+                        Ok(AuthReplyKind::AccountPhotoUpdated)
+                    }
+                    AuthJob::ChangePassword {
+                        account_id,
+                        current,
+                        new,
+                    } => {
+                        crate::account_settings::validate_password_change(&current, &new)?;
+                        client.change_password(&account_id, &current, &new)?;
+                        Ok(AuthReplyKind::PasswordChanged)
+                    }
                 }
             })();
             let _ = sender.send(AuthReply {
                 client: worker_client,
                 result,
+                account_job,
             });
         });
     }
@@ -759,6 +855,7 @@ impl Controller {
             let Some(ui) = self.ui.upgrade() else {
                 continue;
             };
+            ui.set_account_busy(false);
             ui.set_auth_busy(false);
             match reply.result {
                 Ok(AuthReplyKind::Login(session, snapshot)) => {
@@ -827,6 +924,9 @@ impl Controller {
                     } else {
                         "Versi ini tersinkron; perubahan yang dibuat selama proses masih menunggu sinkronisasi.".into()
                     });
+                    if self.rev != synced_revision {
+                        self.sync_dirty = true;
+                    }
                 }
                 Ok(AuthReplyKind::CloudReady(snapshot)) => {
                     self.pending = Some(Pending::CloudRestore(
@@ -839,8 +939,43 @@ impl Controller {
                     ui.set_form_kind("confirm".into());
                     ui.set_auth_busy(false);
                 }
+                Ok(AuthReplyKind::UpdateChecked(version)) => {
+                    let current = env!("CARGO_PKG_VERSION");
+                    let status = if crate::auth::stable_release_is_newer(current, &version) {
+                        format!("Versi stabil terbaru: {version}. Unduh hanya dari halaman rilis resmi.")
+                    } else if current.contains('-') {
+                        format!("Versi stabil terbaru: {version}. Kandidat ini tidak akan diturunkan otomatis.")
+                    } else {
+                        format!("Anda menggunakan versi stabil terbaru ({current}).")
+                    };
+                    ui.set_auth_status(status.into());
+                }
+                Ok(AuthReplyKind::AccountSettings(settings)) => {
+                    ui.set_account_photo_data(settings.profile_photo.unwrap_or_default().into());
+                    ui.set_account_has_password(settings.has_password);
+                    ui.set_account_settings_status("Pengaturan akun dimuat.".into());
+                }
+                Ok(AuthReplyKind::AccountPhotoUpdated) => {
+                    ui.set_account_settings_status("Foto profil diperbarui.".into());
+                    self.start_auth_job(
+                        &ui,
+                        AuthJob::LoadAccountSettings {
+                            account_id: self.account_id.clone(),
+                        },
+                    );
+                }
+                Ok(AuthReplyKind::PasswordChanged) => {
+                    ui.set_account_settings_status("Kata sandi diperbarui.".into());
+                    ui.set_account_password_current("".into());
+                    ui.set_account_password_new("".into());
+                }
                 Err(error) => {
-                    if error.starts_with("Konflik sinkronisasi") {
+                    if reply.account_job {
+                        ui.set_account_settings_error(error.into());
+                        ui.set_account_password_current("".into());
+                        ui.set_account_password_new("".into());
+                    } else if error.starts_with("Konflik sinkronisasi") {
+                        self.sync_conflict_account_id = self.account_id.clone();
                         ui.set_auth_status(error.into());
                     } else {
                         ui.set_auth_error(error.into());
@@ -850,6 +985,7 @@ impl Controller {
                     ui.set_auth_code("".into());
                 }
             }
+            self.start_queued_sync();
         }
     }
 
@@ -909,6 +1045,7 @@ impl Controller {
         self.db_path = path.display().to_string();
         self.account_id = session.user_id;
         self.sync_version = sync_version;
+        self.sync_dirty = !clean && !self.sync_version.is_empty();
         self.pending = None;
         self.editing.clear();
         self.remove_receipt = false;
@@ -938,6 +1075,12 @@ impl Controller {
             self.refresh_account_models(&ui);
             apply_page(&ui, "dashboard");
             self.refresh(&ui);
+            self.start_auth_job(
+                &ui,
+                AuthJob::LoadAccountSettings {
+                    account_id: self.account_id.clone(),
+                },
+            );
         }
         Ok(())
     }
@@ -962,6 +1105,7 @@ impl Controller {
         self.db_path = path.display().to_string();
         self.account_id.clear();
         self.sync_version.clear();
+        self.sync_dirty = false;
         self.reset_token.clear();
         self.pending = None;
         self.tx_page = 0;
@@ -1000,6 +1144,7 @@ impl Controller {
         self.db_path.clear();
         self.account_id.clear();
         self.sync_version.clear();
+        self.sync_dirty = false;
         self.reset_token.clear();
         self.pending = None;
         self.tx_page = 0;
@@ -1052,6 +1197,10 @@ impl Controller {
             Ok(rev) => {
                 self.data = new;
                 self.rev = rev;
+                if !self.account_id.is_empty() && !self.sync_version.is_empty() {
+                    self.sync_dirty = true;
+                    self.start_queued_sync();
+                }
                 Ok(())
             }
             Err(e) if e.starts_with("Konflik revisi") => {
@@ -1063,6 +1212,30 @@ impl Controller {
             }
             Err(e) => Err(e),
         }
+    }
+
+    fn start_queued_sync(&mut self) {
+        if !self.sync_dirty
+            || self.auth_busy
+            || self.account_id.is_empty()
+            || self.sync_version.is_empty()
+            || self.sync_conflict_account_id == self.account_id
+        {
+            return;
+        }
+        let Some(ui) = self.ui.upgrade() else {
+            return;
+        };
+        self.sync_dirty = false;
+        self.start_auth_job(
+            &ui,
+            AuthJob::Sync {
+                account_id: self.account_id.clone(),
+                version: self.sync_version.clone(),
+                local: self.data.clone(),
+                local_revision: self.rev,
+            },
+        );
     }
 
     fn set_notice(&self, text: &str) {
@@ -1097,23 +1270,6 @@ impl Controller {
     }
 
     fn dispatch(&mut self, ui: &MainWindow, key: &str, arg: &str) -> Result<(), String> {
-        // The 1.0.0 public preview is local-only. Keep all production account, OAuth,
-        // and cloud write paths unavailable until they have been verified for release.
-        if !self.local_fixture_enabled()
-            && matches!(
-                key,
-                "auth-submit"
-                    | "auth-google"
-                    | "auth-link-google"
-                    | "sync-now"
-                    | "sync-remote"
-                    | "auth-logout"
-            )
-        {
-            return Err(
-                "Fitur akun dan sinkronisasi belum tersedia di preview publik 1.0.0.".into(),
-            );
-        }
         if ui.get_auth_view().as_str() != "main"
             && !matches!(
                 key,
@@ -1124,6 +1280,7 @@ impl Controller {
                     | "auth-google"
                     | "sync-now"
                     | "auth-link-google"
+                    | "check-update"
             )
         {
             return Ok(());
@@ -1138,6 +1295,7 @@ impl Controller {
                     | "sync-now"
                     | "sync-remote"
                     | "auth-link-google"
+                    | "check-update"
             )
         {
             return Err("Permintaan akun masih berjalan. Tunggu hingga selesai.".into());
@@ -1162,7 +1320,24 @@ impl Controller {
                     Err("Tampilan akun tidak dikenal.".into())
                 }
             }
+            "check-update" => {
+                self.start_auth_job(ui, AuthJob::CheckUpdate);
+                Ok(())
+            }
             "auth-demo" => self.set_demo(),
+            "account-photo-clear" => {
+                if self.account_id.is_empty() {
+                    return Err("Masuk ke akun untuk mengubah foto profil.".into());
+                }
+                self.start_auth_job(
+                    ui,
+                    AuthJob::SetAccountPhoto {
+                        account_id: self.account_id.clone(),
+                        image: None,
+                    },
+                );
+                Ok(())
+            }
             "auth-submit" => {
                 let email = ui.get_auth_email().trim().to_string();
                 let password = ui.get_auth_password().to_string();
@@ -1229,6 +1404,8 @@ impl Controller {
                 if self.account_id.is_empty() {
                     return Err("Masuk ke akun untuk menggunakan sinkronisasi.".into());
                 }
+                self.sync_conflict_account_id.clear();
+                self.sync_dirty = false;
                 self.start_auth_job(
                     ui,
                     AuthJob::Sync {
@@ -1244,6 +1421,7 @@ impl Controller {
                 if self.account_id.is_empty() {
                     return Err("Masuk ke akun untuk mengambil data cloud.".into());
                 }
+                self.sync_dirty = false;
                 self.start_auth_job(ui, AuthJob::SyncRemote);
                 Ok(())
             }
@@ -2635,6 +2813,10 @@ impl Controller {
                 self.replace_local_data(incoming)?;
                 self.sync_version = version.clone();
                 self.store.set_sync_base(&version, self.rev)?;
+                if self.sync_conflict_account_id == self.account_id {
+                    self.sync_conflict_account_id.clear();
+                }
+                self.sync_dirty = false;
                 self.set_notice(&format!(
                     "Versi cloud dimuat. Cadangan lokal: {}",
                     backup.display()

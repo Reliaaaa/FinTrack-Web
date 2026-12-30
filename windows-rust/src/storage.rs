@@ -160,11 +160,21 @@ impl Store {
                     return Err("Ukuran lampiran di database melewati batas.".into());
                 }
                 let bytes: Vec<u8> = row.get(2).map_err(err)?;
-                if let Some(entry) = data.entries.iter_mut().find(|entry| entry.id == entry_id) {
-                    if let Some(receipt) = entry.receipt.as_mut() {
-                        receipt.data_hex = encode_hex(&bytes);
-                    }
-                }
+                let entry = data
+                    .entries
+                    .iter_mut()
+                    .find(|entry| entry.id == entry_id)
+                    .ok_or_else(|| {
+                        format!(
+                            "Data struk di database tidak memiliki transaksi terkait (id: {entry_id})."
+                        )
+                    })?;
+                let receipt = entry.receipt.as_mut().ok_or_else(|| {
+                    format!(
+                        "Data struk di database tidak memiliki metadata transaksi (id: {entry_id})."
+                    )
+                })?;
+                receipt.data_hex = encode_hex(&bytes);
             }
         }
         validate(&data).map_err(|e| format!("Data tersimpan tidak valid: {e}"))?;
@@ -680,6 +690,47 @@ mod tests {
             loaded.entries[0].receipt.as_ref().unwrap().data_hex,
             "89504e470d0a1a0a"
         );
+    }
+
+    #[test]
+    fn orphan_receipt_blob_is_reported_as_corruption_instead_of_silently_dropped() {
+        use crate::model::{Entry, EntryKind, ReceiptAttachment};
+
+        let mut store = Store::open_in_memory().unwrap();
+        let (mut data, revision) = store.load().unwrap();
+        data.entries.push(Entry {
+            id: "receipt-corrupt-test".into(),
+            kind: EntryKind::Expense,
+            amount: 1,
+            wallet_id: data.wallets[0].id.clone(),
+            target_wallet_id: None,
+            category: "Lainnya".into(),
+            title: "Struk test".into(),
+            note: None,
+            date: "2026-12-01".into(),
+            receipt: Some(ReceiptAttachment {
+                filename: "receipt.png".into(),
+                mime: "image/png".into(),
+                data_hex: "89504e470d0a1a0a".into(),
+            }),
+            investment_grams_micros: None,
+            investment_cost_basis: None,
+            gold_movement: None,
+            gold_source_wallet_id: None,
+            web_receipt_empty: false,
+        });
+        store.save(&data, revision).unwrap();
+        store
+            .conn
+            .execute(
+                "UPDATE finance_state SET data = ?1 WHERE id = 1",
+                [serde_json::to_string(&crate::storage::initial_data()).unwrap()],
+            )
+            .unwrap();
+
+        let error = store.load().unwrap_err();
+        assert!(error.contains("struk"));
+        assert!(error.contains("receipt-corrupt-test"));
     }
 
     #[test]

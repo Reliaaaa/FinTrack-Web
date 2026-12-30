@@ -199,6 +199,48 @@ fn synthetic_auth_ui_and_account_isolation() {
             ),
             ("GET /api/v1/data", "200 OK", data_response.as_str(), ""),
             (
+                "GET /api/v1/auth/account",
+                "200 OK",
+                "{\"accountId\":\"user-a\",\"hasPassword\":true}",
+                "",
+            ),
+            (
+                "GET /api/v1/bootstrap",
+                "200 OK",
+                "{\"user\":{\"id\":\"user-a\",\"name\":\"A User\",\"email\":\"a@example.test\"}}",
+                "",
+            ),
+            (
+                "PUT /api/v1/data",
+                "409 Conflict",
+                "{\"error\":\"Konflik sinkronisasi: versi cloud berubah.\"}",
+                "",
+            ),
+            (
+                "GET /api/v1/auth/account",
+                "200 OK",
+                "{\"accountId\":\"user-b\",\"hasPassword\":false}",
+                "",
+            ),
+            (
+                "GET /api/v1/bootstrap",
+                "200 OK",
+                "{\"user\":{\"id\":\"user-b\",\"name\":\"B User\",\"email\":\"b@example.test\"}}",
+                "",
+            ),
+            (
+                "GET /api/v1/auth/account",
+                "200 OK",
+                "{\"accountId\":\"user-a\",\"hasPassword\":true}",
+                "",
+            ),
+            (
+                "GET /api/v1/bootstrap",
+                "200 OK",
+                "{\"user\":{\"id\":\"user-a\",\"name\":\"A User\",\"email\":\"a@example.test\"}}",
+                "",
+            ),
+            (
                 "PUT /api/v1/data",
                 "409 Conflict",
                 "{\"error\":\"Konflik sinkronisasi: versi cloud berubah.\"}",
@@ -213,7 +255,7 @@ fn synthetic_auth_ui_and_account_isolation() {
             let request = read_request(&mut stream);
             assert!(
                 request.starts_with(expected),
-                "unexpected local fixture route"
+                "unexpected local fixture route: {request}"
             );
             let response = format!("HTTP/1.1 {status}\r\n{extra}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
             stream
@@ -351,6 +393,7 @@ fn synthetic_auth_ui_and_account_isolation() {
         .borrow_mut()
         .set_authenticated_session(account_b, empty)
         .unwrap();
+    finish_auth(&ui, &controller);
     assert!(
         ui.get_auth_status().contains("data cloud dimuat"),
         "untouched revision-1 account seed retries initial cloud import"
@@ -370,12 +413,17 @@ fn synthetic_auth_ui_and_account_isolation() {
         .borrow_mut()
         .set_authenticated_session(account_a, empty_again)
         .unwrap();
+    finish_auth(&ui, &controller);
     assert_eq!(
         ui.get_tx_rows().row_count(),
         1,
         "switching back restores account A local rows"
     );
     assert_eq!(ui.get_wallet_rows().row_count(), 2);
+
+    act(&ui, "sync-now", "");
+    finish_auth(&ui, &controller);
+    assert!(ui.get_auth_status().contains("Konflik sinkronisasi"));
 
     act(&ui, "auth-logout", "");
     assert_eq!(
@@ -429,16 +477,27 @@ fn synthetic_gui_navigation_resize_theme_and_gold_crud() {
     let controller = controller::install(&ui, store, data, revision, "<memory>".into());
     controller.borrow_mut().init(&ui);
     act(&ui, "auth-submit", "signin");
-    assert!(ui.get_auth_error().contains("belum tersedia"));
-    assert!(
-        !ui.get_auth_busy(),
-        "preview account guard must not start a request"
+    assert!(ui.get_auth_error().contains("email"));
+    assert!(!ui.get_auth_busy(), "invalid email is rejected locally");
+    let isolated = std::env::temp_dir().join(format!("fintrack-no-session-{}", std::process::id()));
+    controller.borrow_mut().configure_runtime(
+        "http://127.0.0.1:1".into(),
+        isolated.join("accounts"),
+        isolated.join("demo.sqlite3"),
     );
     controller.borrow_mut().resume_session(&ui);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    while ui.get_auth_busy() && std::time::Instant::now() < deadline {
+        controller.borrow_mut().poll_auth_replies();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    controller.borrow_mut().poll_auth_replies();
     assert!(
         !ui.get_auth_busy(),
-        "preview resume guard must not start a request"
+        "empty isolated session resolves locally"
     );
+    assert_eq!(ui.get_auth_view().as_str(), "signin");
+    let _ = std::fs::remove_dir_all(isolated);
     ui.show().expect("show Slint window under Xvfb");
     ui.window()
         .dispatch_event(WindowEvent::WindowActiveChanged(true));

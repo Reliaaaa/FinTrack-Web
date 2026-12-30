@@ -2,6 +2,7 @@
 //! glue tampilan di [`app_state`]. Komponen `.slint` dikompilasi dari `ui/app.slint`
 //! dan diekspor ke crate ini (`MainWindow`, `Theme`, tipe struct, ...).
 
+pub mod account_settings;
 pub mod app_state;
 pub mod auth;
 pub mod controller;

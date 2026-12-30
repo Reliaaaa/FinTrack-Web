@@ -11,7 +11,7 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo Membangun FinTrack Windows Preview 1.0.0 ^(mode rilis Windows^)...
+echo Membangun FinTrack Windows 1.0.1-rc.1 ^(mode rilis Windows^)...
 cargo build --release --locked
 if errorlevel 1 (
   echo [GAGAL] Build gagal. Periksa pesan galat di atas.
@@ -20,7 +20,7 @@ if errorlevel 1 (
 )
 
 if not exist "dist" mkdir "dist"
-copy /Y "target\release\fintrack.exe" "dist\FinTrack-Windows-x64-1.0.0.exe" >nul
+copy /Y "target\release\fintrack.exe" "dist\FinTrack-Windows-x64-1.0.1-rc.1.exe" >nul
 if errorlevel 1 (
   echo [GAGAL] Tidak bisa menyalin fintrack.exe ke folder dist.
   pause
@@ -28,5 +28,5 @@ if errorlevel 1 (
 )
 
 echo.
-echo Selesai: %~dp0dist\FinTrack-Windows-x64-1.0.0.exe
+echo Selesai: %~dp0dist\FinTrack-Windows-x64-1.0.1-rc.1.exe
 pause

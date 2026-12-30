@@ -1,0 +1,46 @@
+import { Theme } from "theme.slint";
+import { Card, PrimaryButton, SecondaryButton, PasswordField } from "components.slint";
+
+export component AccountSecurityCard inherits Card {
+    in property <string> photo-data-url;
+    in property <bool> has-password: true;
+    in property <bool> busy: false;
+    in property <string> status;
+    in property <string> error;
+    in-out property <string> current-password;
+    in-out property <string> new-password;
+    callback choose-photo();
+    callback remove-photo();
+    callback change-password(string, string);
+
+    pad-x: 23px;
+    pad-y: 23px;
+    VerticalLayout {
+        vertical-stretch: 0;
+        alignment: start;
+        spacing: 10px;
+        Text { vertical-stretch: 0; text: "Keamanan akun"; color: Theme.ink; font-size: 16px; font-weight: 700; font-family: Theme.font-family; }
+        Text { vertical-stretch: 0; text: root.photo-data-url == "" ? "Belum ada foto profil" : "Foto profil tersimpan"; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; }
+        HorizontalLayout {
+            vertical-stretch: 0;
+            spacing: 8px;
+            SecondaryButton { enabled: !root.busy; text: "Pilih foto"; clicked => { root.choose-photo(); } }
+            if root.photo-data-url != "": SecondaryButton { enabled: !root.busy; text: "Hapus foto"; clicked => { root.remove-photo(); } }
+        }
+        if root.has-password: VerticalLayout {
+            vertical-stretch: 0;
+            spacing: 8px;
+            Text { vertical-stretch: 0; text: "Ubah kata sandi"; color: Theme.ink; font-size: 12px; font-weight: 700; font-family: Theme.font-family; }
+            PasswordField { text <=> root.current-password; placeholder: "Kata sandi saat ini"; }
+            PasswordField { text <=> root.new-password; placeholder: "Kata sandi baru (8–72 byte)"; }
+            PrimaryButton {
+                enabled: !root.busy && root.current-password != "" && root.new-password != "";
+                text: root.busy ? "Menyimpan…" : "Ubah kata sandi";
+                clicked => { root.change-password(root.current-password, root.new-password); }
+            }
+        }
+        if !root.has-password: Text { vertical-stretch: 0; text: "Akun ini menggunakan Google untuk masuk."; color: Theme.muted; font-size: 11px; font-family: Theme.font-family; wrap: word-wrap; }
+        if root.status != "": Text { vertical-stretch: 0; text: root.status; color: Theme.green; font-size: 11px; font-family: Theme.font-family; wrap: word-wrap; }
+        if root.error != "": Text { vertical-stretch: 0; text: root.error; color: Theme.rose; font-size: 11px; font-family: Theme.font-family; wrap: word-wrap; }
+    }
+}

@@ -8,6 +8,7 @@ import { RowData, CatCmp, RowGroup } from "types.slint";
 import { Card, Chip, IconTile, EntryIcon, ProgressBar, PageHeading, PrimaryButton, SecondaryButton,
          IconButton, TextLink, EmptyState, Switch, TextField, PasswordField, BrandMark } from "components.slint";
 import { PageFrame, Segmented, SelectField, Stat, FormField } from "controls.slint";
+import { AccountSecurityCard } from "account_settings.slint";
 
 // Baris tabel transaksi (kolom: tanggal, transaksi, kategori, dompet, nominal, aksi).
 component TxRow inherits Rectangle {
@@ -965,7 +966,15 @@ export component SettingsPage inherits PageFrame {
     in property <bool> is-demo: false;
     in property <string> sync-status;
     in property <string> account-error;
+    in property <string> account-photo-data;
+    in property <bool> account-has-password: true;
+    in property <bool> account-busy: false;
+    in property <string> account-status;
+    in property <string> account-settings-error;
+    in-out property <string> account-current-password;
+    in-out property <string> account-new-password;
     callback act(string, string);
+    callback account-password-change(string, string);
 
     VerticalLayout { vertical-stretch: 0; alignment: start;
         spacing: root.gap;
@@ -989,6 +998,19 @@ export component SettingsPage inherits PageFrame {
                         if !root.is-demo: SecondaryButton { horizontal-stretch: 1; text: "Keluar dari akun"; clicked => { root.act("auth-logout", ""); } }
                     }
                 }
+            }
+            if !root.is-demo: AccountSecurityCard {
+                horizontal-stretch: 1;
+                photo-data-url: root.account-photo-data;
+                has-password: root.account-has-password;
+                busy: root.account-busy;
+                status: root.account-status;
+                error: root.account-settings-error;
+                current-password <=> root.account-current-password;
+                new-password <=> root.account-new-password;
+                choose-photo => { root.act("account-photo-pick", ""); }
+                remove-photo => { root.act("account-photo-clear", ""); }
+                change-password(current, next) => { root.account-password-change(current, next); }
             }
             HorizontalLayout { horizontal-stretch: 1; vertical-stretch: 0; spacing: root.gap;
                 Card {
@@ -1099,7 +1121,8 @@ export component SettingsPage inherits PageFrame {
                 horizontal-stretch: 1; max-width: 100000px; vertical-stretch: 0; pad-x: 23px; pad-y: 23px;
                 VerticalLayout { vertical-stretch: 0; alignment: start; spacing: 10px;
                     Text { text: "Tentang FinTrack"; color: Theme.ink; font-size: 16px; font-weight: 700; font-family: Theme.font-family; }
-                    Text { text: "FinTrack Windows Preview 1.0.0 · Mode demo lokal"; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; }
+                    Text { text: "FinTrack Windows 1.0.1-rc.1"; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; }
+                    SecondaryButton { text: "Periksa versi stabil"; clicked => { root.act("check-update", ""); } }
                     AboutSlint { width: 280px; height: 80px; }
                 }
             }

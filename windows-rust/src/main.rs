@@ -3,8 +3,7 @@
     windows_subsystem = "windows"
 )]
 
-//! FinTrack Windows 1.0.0 public preview entry point.
-//! It opens an isolated local demo database and does not contact the account service.
+//! FinTrack Windows desktop entry point. Account sessions resume first; local demo opens only on request.
 
 use fintrack::app_state::{apply_nav, apply_page};
 use fintrack::controller;
@@ -17,12 +16,12 @@ fn parse_args() -> Result<bool, String> {
         match arg.as_str() {
             "--dark" => dark = true,
             "-h" | "--help" => {
-                println!("FinTrack Windows Preview 1.0.0\nOpsi: --dark\nData demo tersimpan di folder aplikasi FinTrack Codex.");
+                println!("FinTrack Windows 1.0.1-rc.1\nOptions: --dark\nAccount sign-in opens first; local demo is available from the sign-in screen.");
                 std::process::exit(0);
             }
             "--db" | "--demo" | "--screenshot" => {
                 return Err(format!(
-                    "Opsi {arg} dinonaktifkan. FinTrack Codex memakai database demo terisolasi."
+                    "Option {arg} is unavailable. Choose local demo from the sign-in screen."
                 ));
             }
             other => return Err(format!("Opsi tidak dikenal: {other}")),
@@ -33,7 +32,8 @@ fn parse_args() -> Result<bool, String> {
 
 fn run() -> Result<(), String> {
     let dark = parse_args()?;
-    // Preview is explicitly local demo mode. Do not resume cookies or contact the API.
+    // Start with a blank in-memory shell. Private account data is only loaded after a
+    // persisted session is validated; the local demo database opens only on user choice.
     let store = fintrack::storage::Store::open_in_memory()?;
     let (data, revision) = store.load()?;
     let db_path = String::new();
@@ -45,7 +45,7 @@ fn run() -> Result<(), String> {
     apply_page(&ui, "dashboard");
     let controller = controller::install(&ui, store, data, revision, db_path);
     controller.borrow_mut().init(&ui);
-    controller.borrow_mut().set_demo()?;
+    controller.borrow_mut().resume_session(&ui);
     ui.run().map_err(|e| e.to_string())
 }
 

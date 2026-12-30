@@ -1,9 +1,17 @@
 # Changelog
 
+## 1.0.1-rc.1 — Internal validation candidate
+
+- Restored account-first startup, saved-session resume, email registration/login, OTP password reset, Google browser sign-in/link, and explicit local demo mode.
+- Bound resumed sessions to refreshed bootstrap identity and kept account finance stores separate from the local demo store.
+- Added account photo and password settings, automatic queued sync after saved edits/reconnect, and a stop on 409 until the user retries or restores cloud data.
+- Added a read-only HTTPS stable release tag check for `windows-rust-vX.Y.Z`; it does not download or install updates.
+- Added bounded profile image validation, synthetic account/API/UI tests, a disposable Windows DPAPI/window validation script, and Slint attribution.
+
 ## 1.0.0 — Initial public preview
 
 - Added the native Rust and Slint Windows desktop preview.
-- Starts in an isolated local demo database with sample data.
-- Reuses the same `app.fintrack.codex.demo.v4` demo database as the prior Codex local v4 preview; Tauri and account stores remain separate.
-- Disabled account login, Google OAuth, cloud synchronization, and cloud restore in this preview.
+- Started in an isolated local demo database with sample data.
+- Reused the same `app.fintrack.codex.demo.v4` demo database as the prior Codex local v4 preview; Tauri and account stores remained separate.
+- Disabled account login, Google OAuth, cloud synchronization, and cloud restore in that preview.
 - Added Slint's AboutSlint attribution widget to Settings.

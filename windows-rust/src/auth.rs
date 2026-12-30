@@ -46,6 +46,13 @@ pub struct AccountSettings {
     pub profile_photo: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct GoldSpotQuote {
+    pub price_per_gram_idr: i64,
+    pub is_stale: bool,
+    pub delayed_minutes: Option<u64>,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct RegisterBody<'a> {
@@ -139,6 +146,59 @@ impl AuthClient {
     /// Production origin is compiled in; changing it requires an explicit constructor call.
     pub fn production() -> Result<Self, String> {
         Self::new(DEFAULT_API_ORIGIN)
+    }
+
+    /// Fetches the Web app's public spot quote contract. No account or finance data is sent.
+    pub fn gold_spot_quote(&self) -> Result<GoldSpotQuote, String> {
+        #[derive(Deserialize)]
+        struct SpotResponse {
+            symbol: String,
+            quote_currency: String,
+            unit: String,
+            contract_type: String,
+            price: String,
+            usd_idr: f64,
+            is_stale: bool,
+            delayed_minutes: Option<u64>,
+        }
+        let response = self
+            .client
+            .get(format!("{}/api/v1/gold/spot", self.base_url))
+            .header(ACCEPT, "application/json")
+            .header(CACHE_CONTROL, "no-store")
+            .send()
+            .map_err(|_| {
+                "Harga spot emas tidak dapat dihubungi. Harga yang tersimpan tetap digunakan."
+                    .to_string()
+            })?;
+        if !response.status().is_success() {
+            return Err(format!(
+                "{}. Harga emas tersimpan tetap digunakan.",
+                api_error(response)
+            ));
+        }
+        let quote = response.json::<SpotResponse>().map_err(|_| {
+            "Respons harga spot tidak valid. Harga yang tersimpan tetap digunakan.".to_string()
+        })?;
+        let usd_per_ounce = quote.price.parse::<f64>().ok();
+        if quote.symbol != "XAU"
+            || quote.quote_currency != "USD"
+            || quote.unit != "troy_ounce"
+            || quote.contract_type != "spot"
+            || !quote.usd_idr.is_finite()
+            || quote.usd_idr <= 0.0
+            || !usd_per_ounce.is_some_and(|price| price.is_finite() && price > 0.0)
+        {
+            return Err("Harga spot emas atau kurs USD/IDR tidak valid. Harga yang tersimpan tetap digunakan.".into());
+        }
+        Ok(GoldSpotQuote {
+            price_per_gram_idr: spot_idr_per_gram(
+                usd_per_ounce.unwrap_or_default(),
+                quote.usd_idr,
+            )?,
+            is_stale: quote.is_stale,
+            delayed_minutes: quote.delayed_minutes,
+        })
     }
 
     /// Checks stable Windows Rust tags over HTTPS; it never downloads or installs.
@@ -719,6 +779,23 @@ impl AuthClient {
     }
 }
 
+fn spot_idr_per_gram(usd_per_troy_ounce: f64, usd_idr: f64) -> Result<i64, String> {
+    let price = (usd_per_troy_ounce * usd_idr / 31.103_476_8).round();
+    if !usd_per_troy_ounce.is_finite()
+        || usd_per_troy_ounce <= 0.0
+        || !usd_idr.is_finite()
+        || usd_idr <= 0.0
+        || !price.is_finite()
+        || price < 1.0
+        || price > 1_000_000_000_000.0
+    {
+        return Err(
+            "Nilai spot emas berada di luar batas. Harga yang tersimpan tetap digunakan.".into(),
+        );
+    }
+    Ok(price as i64)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -741,9 +818,34 @@ mod tests {
         assert!(!stable_release_is_newer("1.2.3", "1.2.3"));
     }
 
+    #[test]
+    fn converts_valid_spot_price_to_idr_per_gram() {
+        let result = spot_idr_per_gram(2_000.0, 16_000.0).unwrap();
+        assert_eq!(
+            result,
+            (2_000.0_f64 * 16_000.0 / 31.103_476_8).round() as i64
+        );
+        assert!(spot_idr_per_gram(0.0, 16_000.0).is_err());
+        assert!(spot_idr_per_gram(2_000.0, f64::NAN).is_err());
+    }
+
     #[cfg(windows)]
     #[test]
-    fn dpapi_cookie_round_trip_is_origin_bound() {
+    fn dpapi_cookie_survives_process_restart() {
+        const CHILD_PATH: &str = "FINTRACK_DPAPI_CHILD_PATH";
+        const CHILD_ORIGIN: &str = "FINTRACK_DPAPI_CHILD_ORIGIN";
+        const CHILD_EXPECT: &str = "FINTRACK_DPAPI_CHILD_EXPECT";
+        if let (Ok(path), Ok(origin), Ok(expected)) = (
+            std::env::var(CHILD_PATH),
+            std::env::var(CHILD_ORIGIN),
+            std::env::var(CHILD_EXPECT),
+        ) {
+            TEST_COOKIE_PATH_OVERRIDE.with(|override_path| {
+                *override_path.borrow_mut() = Some(PathBuf::from(path));
+            });
+            assert_eq!(load_cookie(&origin).as_deref(), Some(expected.as_str()));
+            return;
+        }
         let origin = format!("https://dpapi-test-{}.example.invalid", std::process::id());
         let cookie = "fintrack.session_token=synthetic-test-value";
         let test_root = std::env::temp_dir().join(format!(
@@ -758,6 +860,19 @@ mod tests {
         save_cookie(&origin, cookie).expect("protect synthetic cookie with DPAPI");
         assert_eq!(load_cookie(&origin).as_deref(), Some(cookie));
         assert!(load_cookie("https://different-origin.example.invalid").is_none());
+        let child = std::process::Command::new(std::env::current_exe().expect("test executable"))
+            .arg("--exact")
+            .arg("auth::tests::dpapi_cookie_survives_process_restart")
+            .arg("--nocapture")
+            .env(CHILD_PATH, test_root.join(COOKIE_FILE))
+            .env(CHILD_ORIGIN, &origin)
+            .env(CHILD_EXPECT, cookie)
+            .status()
+            .expect("start isolated DPAPI restart child");
+        assert!(
+            child.success(),
+            "DPAPI cookie was not readable in child process"
+        );
         delete_cookie(&origin).expect("remove synthetic DPAPI fixture");
         TEST_COOKIE_PATH_OVERRIDE.with(|path| *path.borrow_mut() = None);
         let _ = std::fs::remove_dir_all(test_root);
@@ -921,6 +1036,48 @@ mod tests {
             "HTTP/1.1 {status}\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
             body.len()
         )
+    }
+
+    #[test]
+    fn spot_quote_failure_is_visible_and_a_second_request_can_succeed() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let server = thread::spawn(move || {
+            for (status, body) in [
+                ("502 Bad Gateway", r#"{"error":"Harga sementara gagal."}"#),
+                (
+                    "200 OK",
+                    r#"{"symbol":"XAU","quote_currency":"USD","unit":"troy_ounce","contract_type":"spot","price":"2000.00","usd_idr":16000,"is_stale":true,"delayed_minutes":9,"fx_updated_at":"2026-06-01T00:00:00Z"}"#,
+                ),
+                (
+                    "200 OK",
+                    r#"{"symbol":"BTC","quote_currency":"USD","unit":"troy_ounce","contract_type":"spot","price":"2000.00","usd_idr":16000,"is_stale":false,"fx_updated_at":"2026-06-01T00:00:00Z"}"#,
+                ),
+            ] {
+                let (mut stream, _) = listener.accept().unwrap();
+                let request = request_text(&mut stream);
+                assert!(request.starts_with("GET /api/v1/gold/spot "));
+                assert!(!request.to_ascii_lowercase().contains("cookie:"));
+                stream
+                    .write_all(
+                        response(status, "Content-Type: application/json\r\n", body).as_bytes(),
+                    )
+                    .unwrap();
+            }
+        });
+        let client = AuthClient::new(origin).unwrap();
+        let error = client.gold_spot_quote().unwrap_err();
+        assert!(error.contains("Harga emas tersimpan tetap digunakan"));
+        let quote = client.gold_spot_quote().unwrap();
+        assert!(quote.is_stale);
+        assert_eq!(quote.delayed_minutes, Some(9));
+        assert_eq!(
+            quote.price_per_gram_idr,
+            spot_idr_per_gram(2000.0, 16000.0).unwrap()
+        );
+        let invalid = client.gold_spot_quote().unwrap_err();
+        assert!(invalid.contains("Harga spot emas atau kurs USD/IDR tidak valid"));
+        server.join().unwrap();
     }
 
     #[test]
@@ -1493,10 +1650,17 @@ fn api_error(response: Response) -> String {
         .and_then(|e| e.error)
         .filter(|s| !s.trim().is_empty());
     message.unwrap_or_else(|| match status.as_u16() {
-        401 => "Sesi tidak valid. Masuk kembali.".into(),
+        400 => "Periksa kembali email, kode OTP, atau isian kata sandi.".into(),
+        401 => {
+            "Sesi akun berakhir atau kredensial tidak cocok. Masuk kembali untuk menyambung.".into()
+        }
+        403 => "Akses ditolak. Periksa apakah verifikasi email FinTrack Web sudah selesai.".into(),
+        408 => "Layanan akun kehabisan waktu. Periksa koneksi lalu coba lagi.".into(),
+        413 => "Data akun terlalu besar untuk diproses.".into(),
         409 => "Data akun berubah di perangkat lain.".into(),
+        412 => "Akun aktif berubah di tempat lain. Masuk kembali sebelum melanjutkan.".into(),
         429 => "Terlalu banyak percobaan. Coba lagi nanti.".into(),
-        503 => "Layanan akun sementara tidak tersedia.".into(),
+        500..=599 => "Layanan akun sementara tidak tersedia. Periksa koneksi dan coba lagi.".into(),
         _ => "Permintaan akun tidak dapat diproses.".into(),
     })
 }

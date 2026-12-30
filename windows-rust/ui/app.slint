@@ -399,7 +399,7 @@ component ConfirmModal inherits ModalShell {
 }
 
 export component MainWindow inherits Window {
-    title: "FinTrack Windows 1.0.1-rc.1";
+    title: "FinTrack Windows 1.0.1-rc.2";
     min-width: 620px;
     min-height: 500px;
     preferred-width: 1100px;
@@ -524,6 +524,9 @@ export component MainWindow inherits Window {
     in-out property <[RowData]> inv-history;
     in-out property <string> inv-total;
     in-out property <string> inv-caption;
+    in-out property <string> inv-spot-status;
+    in-out property <bool> inv-spot-error: false;
+    in-out property <bool> inv-spot-busy: false;
     in-out property <[RowData]> rec-rows;
     in-out property <int> rec-filter-idx: 0;
     in-out property <string> rec-rutin;
@@ -570,6 +573,7 @@ export component MainWindow inherits Window {
     in-out property <string> auth-code;
     in-out property <string> auth-error;
     in-out property <string> auth-status;
+    in-out property <bool> auth-status-error: false;
     in-out property <string> auth-user;
     in-out property <bool> is-demo: false;
     in-out property <bool> auth-busy: false;
@@ -616,7 +620,7 @@ export component MainWindow inherits Window {
         view: root.auth-view;
         email <=> root.auth-email; name <=> root.auth-name;
         password <=> root.auth-password; code <=> root.auth-code;
-        error-text: root.auth-error; status-text: root.auth-status;
+        error-text: root.auth-error; status-text: root.auth-status; status-error: root.auth-status-error;
         busy: root.auth-busy;
         act(k, a) => { root.act(k, a); }
     }
@@ -738,7 +742,8 @@ export component MainWindow inherits Window {
                 width: parent.width; height: parent.height; vw: root.width;
                 savings: root.inv-rows; history: root.inv-history; gold: root.inv-gold-rows;
                 gold-history: root.inv-gold-history;
-                total: root.inv-total; total-caption: root.inv-caption;
+                total: root.inv-total; total-caption: root.inv-caption; spot-status: root.inv-spot-status;
+                spot-error: root.inv-spot-error; spot-busy: root.inv-spot-busy;
                 act(k, a) => { root.act(k, a); }
             }
             if root.page == "recurring": RecurringPage {
@@ -770,7 +775,7 @@ export component MainWindow inherits Window {
                 display-name <=> root.set-name; backup-path <=> root.set-backup; restore-path <=> root.set-restore;
                 category-input <=> root.set-cat-input;
                 db-path: root.set-db; categories: root.set-categories; data-note: root.set-data-note;
-                account-user: root.auth-user; sync-status: root.auth-status; account-error: root.auth-error;
+                account-user: root.auth-user; sync-status: root.auth-status; sync-busy: root.auth-busy; account-error: root.auth-error;
                 account-photo-data <=> root.account-photo-data;
                 account-has-password <=> root.account-has-password;
                 account-busy <=> root.account-busy;

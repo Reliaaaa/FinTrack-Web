@@ -90,6 +90,7 @@ enum AuthJob {
     },
     SyncRemote,
     CheckUpdate,
+    GoldSpot,
     LoadAccountSettings {
         account_id: String,
     },
@@ -116,6 +117,8 @@ enum AuthReplyKind {
     Synced(crate::auth::SyncSnapshot, u64),
     CloudReady(crate::auth::SyncSnapshot),
     UpdateChecked(String),
+    GoldSpot(crate::auth::GoldSpotQuote),
+    GoldSpotError(String),
     AccountSettings(crate::auth::AccountSettings),
     AccountPhotoUpdated,
     PasswordChanged,
@@ -730,6 +733,7 @@ impl Controller {
         );
         self.auth_busy = true;
         ui.set_auth_busy(true);
+        ui.set_auth_status_error(false);
         ui.set_account_busy(true);
         if account_job {
             ui.set_account_settings_error("".into());
@@ -818,6 +822,10 @@ impl Controller {
                     AuthJob::CheckUpdate => Ok(AuthReplyKind::UpdateChecked(
                         crate::auth::AuthClient::latest_stable_release()?,
                     )),
+                    AuthJob::GoldSpot => Ok(match client.gold_spot_quote() {
+                        Ok(quote) => AuthReplyKind::GoldSpot(quote),
+                        Err(error) => AuthReplyKind::GoldSpotError(error),
+                    }),
                     AuthJob::LoadAccountSettings { account_id } => Ok(
                         AuthReplyKind::AccountSettings(client.account_settings(&account_id)?),
                     ),
@@ -949,6 +957,43 @@ impl Controller {
                         format!("Anda menggunakan versi stabil terbaru ({current}).")
                     };
                     ui.set_auth_status(status.into());
+                }
+                Ok(AuthReplyKind::GoldSpot(quote)) => {
+                    ui.set_inv_spot_busy(false);
+                    ui.set_inv_spot_error(false);
+                    let mut next = self.data.clone();
+                    let mut filled = 0usize;
+                    for wallet in &mut next.wallets {
+                        if wallet.investment_asset == Some(InvestmentAsset::Gold)
+                            && wallet.gold_quote_per_gram.is_none()
+                        {
+                            wallet.gold_quote_per_gram = Some(quote.price_per_gram_idr);
+                            filled += 1;
+                        }
+                    }
+                    if filled > 0 {
+                        if let Err(error) = self.commit(next) {
+                            ui.set_inv_spot_status(
+                                format!("Quote didapat, tetapi penyimpanan gagal: {error}").into(),
+                            );
+                            continue;
+                        }
+                    }
+                    let freshness = if quote.is_stale {
+                        quote.delayed_minutes.map_or_else(
+                            || "Harga spot tertunda".to_string(),
+                            |minutes| format!("Harga spot tertunda {minutes} menit"),
+                        )
+                    } else {
+                        "Harga spot terbaru".to_string()
+                    };
+                    ui.set_inv_spot_status(format!("{freshness}: {}/gram. Quote manual tetap dipertahankan; {filled} quote kosong diisi.", finance::format_rupiah(quote.price_per_gram_idr)).into());
+                    self.refresh(&ui);
+                }
+                Ok(AuthReplyKind::GoldSpotError(error)) => {
+                    ui.set_inv_spot_busy(false);
+                    ui.set_inv_spot_error(true);
+                    ui.set_inv_spot_status(error.into());
                 }
                 Ok(AuthReplyKind::AccountSettings(settings)) => {
                     ui.set_account_photo_data(settings.profile_photo.unwrap_or_default().into());
@@ -1322,6 +1367,16 @@ impl Controller {
             }
             "check-update" => {
                 self.start_auth_job(ui, AuthJob::CheckUpdate);
+                Ok(())
+            }
+            "gold-spot" => {
+                if self.auth_busy {
+                    return Err("Tunggu permintaan akun yang sedang berjalan selesai.".into());
+                }
+                self.start_auth_job(ui, AuthJob::GoldSpot);
+                ui.set_inv_spot_busy(true);
+                ui.set_inv_spot_error(false);
+                ui.set_inv_spot_status("Mengambil harga spot dari layanan FinTrack Web…".into());
                 Ok(())
             }
             "auth-demo" => self.set_demo(),

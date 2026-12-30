@@ -1,5 +1,12 @@
 # Changelog
 
+# 1.0.1-rc.2
+
+- Added an opt-in FinTrack Web spot gold quote refresh with XAU/USD and USD/IDR validation, delayed quote feedback, and fill-only-missing behavior that preserves manual per-wallet quotes.
+- Added an isolated Windows DPAPI session restart test that reads a synthetic protected cookie from a child test process.
+- Improved sign-in and settings feedback when the account service or spot quote is unavailable; saved gold estimates remain available.
+- Updated the Windows app version text and build batch filenames.
+
 ## 1.0.1-rc.1 — Internal validation candidate
 
 - Restored account-first startup, saved-session resume, email registration/login, OTP password reset, Google browser sign-in/link, and explicit local demo mode.

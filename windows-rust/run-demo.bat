@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal
 cd /d "%~dp0"
 
-rem FinTrack 1.0.1-rc.1 memulai pemeriksaan sesi akun; demo tetap pilihan eksplisit di layar masuk.
+rem FinTrack 1.0.1-rc.2 memulai pemeriksaan sesi akun; demo tetap pilihan eksplisit di layar masuk.
 cargo run --release --locked
 if errorlevel 1 (
   echo [GAGAL] Aplikasi berhenti dengan galat. Pastikan build-windows.bat sudah berhasil.

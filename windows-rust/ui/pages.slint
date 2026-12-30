@@ -447,6 +447,24 @@ export component BudgetsPage inherits PageFrame {
 }
 
 // ===== Investasi / simpanan =====
+component StatusProgress inherits Rectangle {
+    in property <bool> active: false;
+    in property <length> thickness: 4px;
+    height: thickness;
+    border-radius: thickness;
+    background: Theme.line;
+    clip: true;
+    opacity: active ? 1 : 0;
+    animate opacity { duration: Theme.reduced-motion ? 0ms : 140ms; }
+    Rectangle {
+        width: parent.width * 0.28;
+        height: parent.height;
+        border-radius: root.thickness;
+        background: Theme.sage;
+        x: root.active && !Theme.reduced-motion ? mod(animation-tick(), 1200ms) / 1200ms * (parent.width + self.width) - self.width : 0px;
+    }
+}
+
 export component InvestmentsPage inherits PageFrame {
     in property <[RowData]> savings;
     in property <[RowData]> history;
@@ -454,6 +472,9 @@ export component InvestmentsPage inherits PageFrame {
     in property <[RowData]> gold-history;
     in property <string> total;
     in property <string> total-caption;
+    in property <string> spot-status;
+    in property <bool> spot-error: false;
+    in property <bool> spot-busy: false;
     callback act(string, string);
 
     VerticalLayout {
@@ -489,6 +510,11 @@ export component InvestmentsPage inherits PageFrame {
                     Text { text: "Portofolio emas"; color: Theme.ink; font-size: 16px; font-weight: 700; font-family: Theme.font-family; horizontal-stretch: 1; }
                     Text { text: "Estimasi berdasarkan harga pasar per gram"; color: Theme.muted; font-size: 11px; font-family: Theme.font-family; vertical-alignment: center; }
                 }
+                HorizontalLayout {
+                    Text { text: root.spot-status == "" ? "Harga spot tidak dimuat otomatis." : root.spot-status; color: root.spot-error ? Theme.rose : Theme.muted; font-size: 11px; font-family: Theme.font-family; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                    SecondaryButton { enabled: !root.spot-busy; text: root.spot-busy ? "Memuat…" : "Perbarui spot"; clicked => { root.act("gold-spot", ""); } }
+                }
+                StatusProgress { active: root.spot-busy; thickness: 3px; }
                 for g[i] in root.gold: Rectangle {
                     height: 112px;
                     Rectangle { y: parent.height - 1px; height: 1px; width: parent.width; background: i == root.gold.length - 1 ? transparent : Theme.line; }
@@ -899,6 +925,7 @@ export component AuthPage inherits Rectangle {
     in property <string> error-text;
     in property <string> status-text;
     in property <bool> busy: false;
+    in property <bool> status-error: false;
     callback act(string, string);
     background: @linear-gradient(155deg, Theme.canvas-top 0%, Theme.bg 55%);
     VerticalLayout {
@@ -922,13 +949,14 @@ export component AuthPage inherits Rectangle {
                             Text { text: root.view == "register" ? "Buat akun" : root.view == "forgot" ? "Atur ulang kata sandi" : root.view == "verify" ? "Verifikasi kode" : root.view == "reset" ? "Kata sandi baru" : "Masuk ke FinTrack"; color: Theme.ink; font-family: Theme.font-heading; font-size: 25px; font-weight: 800; }
                             Text { text: root.view == "forgot" ? "Kami akan mengirim kode sekali pakai ke email Anda." : root.view == "verify" ? "Masukkan kode yang dikirim ke alamat email Anda." : root.view == "reset" ? "Gunakan kata sandi baru untuk akun Anda." : "Kelola keuangan Anda dengan aman."; color: Theme.muted; font-family: Theme.font-family; font-size: 13px; wrap: word-wrap; }
                         }
-                        if root.view == "register": FormField { label: "Nama"; TextField { text <=> root.name; placeholder: "Nama tampilan"; } }
-                        if root.view != "reset" && root.view != "verify": FormField { label: "Email"; TextField { text <=> root.email; placeholder: "nama@email.com"; } }
-                        if root.view == "signin" || root.view == "register": FormField { label: "Kata sandi"; PasswordField { text <=> root.password; placeholder: "Minimal 8 karakter"; } }
-                        if root.view == "verify": FormField { label: "Kode verifikasi"; TextField { text <=> root.code; placeholder: "Kode sekali pakai"; } }
-                        if root.view == "reset": FormField { label: "Kata sandi baru"; PasswordField { text <=> root.password; placeholder: "Minimal 8 karakter"; } }
+                        if root.view == "register": FormField { label: "Nama"; TextField { text <=> root.name; placeholder: "Nama tampilan"; invalid: root.error-text != ""; } }
+                        if root.view != "reset" && root.view != "verify": FormField { label: "Email"; TextField { text <=> root.email; placeholder: "nama@email.com"; invalid: root.error-text != ""; } }
+                        if root.view == "signin" || root.view == "register": FormField { label: "Kata sandi"; PasswordField { text <=> root.password; placeholder: "Minimal 8 karakter"; invalid: root.error-text != ""; } }
+                        if root.view == "verify": FormField { label: "Kode verifikasi"; TextField { text <=> root.code; placeholder: "Kode sekali pakai"; invalid: root.error-text != ""; } }
+                        if root.view == "reset": FormField { label: "Kata sandi baru"; PasswordField { text <=> root.password; placeholder: "Minimal 8 karakter"; invalid: root.error-text != ""; } }
                         if root.error-text != "": Text { text: root.error-text; color: Theme.rose; font-family: Theme.font-family; font-size: 12px; wrap: word-wrap; }
-                        if root.status-text != "": Text { text: root.status-text; color: Theme.green; font-family: Theme.font-family; font-size: 12px; wrap: word-wrap; }
+                        if root.status-text != "": Text { text: root.status-text; color: root.status-error ? Theme.rose : Theme.green; font-family: Theme.font-family; font-size: 12px; wrap: word-wrap; }
+                        StatusProgress { active: root.busy; thickness: 4px; }
                         PrimaryButton { width: parent.width; enabled: !root.busy; text: root.busy ? "Memproses…" : root.view == "register" ? "Buat akun" : root.view == "forgot" ? "Kirim kode" : root.view == "verify" ? "Verifikasi kode" : root.view == "reset" ? "Simpan kata sandi" : "Masuk"; clicked => { root.act("auth-submit", root.view); } }
                         if root.view == "signin" || root.view == "register": SecondaryButton { width: parent.width; enabled: !root.busy; text: "Lanjutkan dengan Google"; clicked => { root.act("auth-google", ""); } }
                         if root.view == "signin": HorizontalLayout { alignment: center; spacing: 4px;
@@ -965,6 +993,7 @@ export component SettingsPage inherits PageFrame {
     in property <string> account-user;
     in property <bool> is-demo: false;
     in property <string> sync-status;
+    in property <bool> sync-busy: false;
     in property <string> account-error;
     in property <string> account-photo-data;
     in property <bool> account-has-password: true;
@@ -989,6 +1018,7 @@ export component SettingsPage inherits PageFrame {
                         Text { vertical-stretch: 0; text: "Akun & sinkronisasi"; color: Theme.ink; font-size: 16px; font-weight: 700; font-family: Theme.font-family; }
                         Text { vertical-stretch: 0; text: root.account-user == "" ? "Mode demo lokal" : root.account-user; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; }
                         Text { vertical-stretch: 0; text: root.sync-status; color: Theme.green; font-size: 11px; font-family: Theme.font-family; wrap: word-wrap; }
+                        StatusProgress { active: root.sync-busy; thickness: 3px; }
                         if root.account-error != "": Text { vertical-stretch: 0; text: root.account-error; color: Theme.rose; font-size: 11px; font-family: Theme.font-family; wrap: word-wrap; }
                         if !root.is-demo: VerticalLayout { spacing: 8px;
                             PrimaryButton { horizontal-stretch: 1; text: "Sinkronkan sekarang"; clicked => { root.act("sync-now", ""); } }
@@ -1121,7 +1151,7 @@ export component SettingsPage inherits PageFrame {
                 horizontal-stretch: 1; max-width: 100000px; vertical-stretch: 0; pad-x: 23px; pad-y: 23px;
                 VerticalLayout { vertical-stretch: 0; alignment: start; spacing: 10px;
                     Text { text: "Tentang FinTrack"; color: Theme.ink; font-size: 16px; font-weight: 700; font-family: Theme.font-family; }
-                    Text { text: "FinTrack Windows 1.0.1-rc.1"; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; }
+                    Text { text: "FinTrack Windows 1.0.1-rc.2"; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; }
                     SecondaryButton { text: "Periksa versi stabil"; clicked => { root.act("check-update", ""); } }
                     AboutSlint { width: 280px; height: 80px; }
                 }

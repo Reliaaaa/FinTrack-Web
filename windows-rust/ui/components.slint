@@ -284,6 +284,7 @@ export component TextField inherits Rectangle {
     in-out property <string> text;
     in property <string> placeholder;
     in property <bool> single-line: true;
+    in property <bool> invalid: false;
     in property <length> radius: Theme.radius-input;
     callback edited(string);
 
@@ -294,7 +295,7 @@ export component TextField inherits Rectangle {
     border-radius: root.radius;
     background: Theme.surface;
     border-width: 1px;
-    border-color: input.has-focus ? Theme.emerald : Theme.line;
+    border-color: root.invalid ? Theme.rose : input.has-focus ? Theme.focus : Theme.line;
 
     input := TextInput {
         x: 11px;
@@ -323,6 +324,7 @@ export component TextField inherits Rectangle {
 export component PasswordField inherits Rectangle {
     in-out property <string> text;
     in property <string> placeholder;
+    in property <bool> invalid: false;
     callback edited(string);
     height: 42px;
     min-width: 0px;
@@ -331,7 +333,7 @@ export component PasswordField inherits Rectangle {
     border-radius: Theme.radius-input;
     background: Theme.surface;
     border-width: 1px;
-    border-color: input.has-focus ? Theme.emerald : Theme.line;
+    border-color: root.invalid ? Theme.rose : input.has-focus ? Theme.focus : Theme.line;
     input := TextInput {
         x: 11px;
         width: parent.width - 22px;

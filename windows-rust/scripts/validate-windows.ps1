@@ -17,19 +17,18 @@ $appData = Join-Path $work 'AppData'
 $localAppData = Join-Path $work 'LocalAppData'
 New-Item -ItemType Directory -Path $appData, $localAppData -Force | Out-Null
 
-$profileVariables = @('APPDATA', 'LOCALAPPDATA', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH')
-$oldProfile = @{}
-foreach ($name in $profileVariables) { $oldProfile[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
-$env:APPDATA = $appData
-$env:LOCALAPPDATA = $localAppData
-$env:USERPROFILE = $work
-$env:HOMEDRIVE = [IO.Path]::GetPathRoot($work).TrimEnd('\')
-$env:HOMEPATH = $work.Substring($env:HOMEDRIVE.Length)
+$homeDrive = [IO.Path]::GetPathRoot($work).TrimEnd('\')
+$homePath = $work.Substring($homeDrive.Length)
 
 function Start-And-StopNativeWindow {
     $start = [Diagnostics.ProcessStartInfo]::new($exe)
     $start.WorkingDirectory = $work
     $start.UseShellExecute = $false
+    $start.Environment['APPDATA'] = $appData
+    $start.Environment['LOCALAPPDATA'] = $localAppData
+    $start.Environment['USERPROFILE'] = $work
+    $start.Environment['HOMEDRIVE'] = $homeDrive
+    $start.Environment['HOMEPATH'] = $homePath
     $process = [Diagnostics.Process]::Start($start)
     try {
         $deadline = [DateTime]::UtcNow.AddSeconds(30)
@@ -57,8 +56,10 @@ try {
 
     Push-Location $repo
     try {
-        cargo test --release --locked auth::tests::dpapi_cookie_round_trip_is_origin_bound
+        $testOutput = & cargo +stable test --release --locked --lib -- auth::tests::dpapi_cookie_survives_process_restart --exact 2>&1
+        $testOutput | Write-Output
         if ($LASTEXITCODE -ne 0) { throw 'DPAPI synthetic session test failed.' }
+        if (($testOutput -join "`n") -notmatch '1 passed') { throw 'Expected exactly one DPAPI test to pass.' }
     }
     finally { Pop-Location }
 
@@ -67,8 +68,5 @@ try {
     Write-Output 'Windows native window restart and DPAPI synthetic session validation passed.'
 }
 finally {
-    foreach ($name in $profileVariables) {
-        [Environment]::SetEnvironmentVariable($name, $oldProfile[$name], 'Process')
-    }
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }

@@ -16,33 +16,44 @@ $work = Join-Path ([IO.Path]::GetTempPath()) ("fintrack-win-validation-" + [guid
 $appData = Join-Path $work 'AppData'
 $localAppData = Join-Path $work 'LocalAppData'
 New-Item -ItemType Directory -Path $appData, $localAppData -Force | Out-Null
-$oldAppData = $env:APPDATA
-$oldLocalAppData = $env:LOCALAPPDATA
-$oldUserProfile = $env:USERPROFILE
-$oldHomeDrive = $env:HOMEDRIVE
-$oldHomePath = $env:HOMEPATH
+
+$profileVariables = @('APPDATA', 'LOCALAPPDATA', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH')
+$oldProfile = @{}
+foreach ($name in $profileVariables) { $oldProfile[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
 $env:APPDATA = $appData
 $env:LOCALAPPDATA = $localAppData
 $env:USERPROFILE = $work
 $env:HOMEDRIVE = [IO.Path]::GetPathRoot($work).TrimEnd('\')
 $env:HOMEPATH = $work.Substring($env:HOMEDRIVE.Length)
-$process = $null
-try {
-    # With no account cookie in this disposable profile, startup should show sign-in and make no API request.
+
+function Start-And-StopNativeWindow {
     $start = [Diagnostics.ProcessStartInfo]::new($exe)
     $start.WorkingDirectory = $work
     $start.UseShellExecute = $false
     $process = [Diagnostics.Process]::Start($start)
-    $deadline = [DateTime]::UtcNow.AddSeconds(20)
-    do {
-        Start-Sleep -Milliseconds 250
-        $process.Refresh()
-        if ($process.HasExited) { throw "Executable exited before creating its window (code $($process.ExitCode))." }
-        if ($process.MainWindowHandle -ne [IntPtr]::Zero) { break }
-    } while ([DateTime]::UtcNow -lt $deadline)
-    if ($process.MainWindowHandle -eq [IntPtr]::Zero) { throw 'Executable did not create a native window within 20 seconds.' }
-    $process.CloseMainWindow() | Out-Null
-    if (-not $process.WaitForExit(5000)) { $process.Kill(); $process.WaitForExit() }
+    try {
+        $deadline = [DateTime]::UtcNow.AddSeconds(30)
+        do {
+            Start-Sleep -Milliseconds 250
+            $process.Refresh()
+            if ($process.HasExited) { throw "Executable exited before creating its window (code $($process.ExitCode))." }
+            if ($process.MainWindowHandle -ne [IntPtr]::Zero) { break }
+        } while ([DateTime]::UtcNow -lt $deadline)
+        if ($process.MainWindowHandle -eq [IntPtr]::Zero) { throw 'Executable did not create a native window within 30 seconds.' }
+        $process.CloseMainWindow() | Out-Null
+        if (-not $process.WaitForExit(10000)) { throw 'Native window did not close after the close request.' }
+        if ($process.ExitCode -ne 0) { throw "Executable exited with code $($process.ExitCode)." }
+    }
+    finally {
+        if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
+        $process.Dispose()
+    }
+}
+
+try {
+    # A second process launch catches stale profile and single-run startup failures.
+    Start-And-StopNativeWindow
+    Start-And-StopNativeWindow
 
     Push-Location $repo
     try {
@@ -52,15 +63,12 @@ try {
     finally { Pop-Location }
 
     $sessionFiles = @(Get-ChildItem -LiteralPath $appData -Recurse -File -ErrorAction SilentlyContinue)
-    if ($sessionFiles.Count -ne 0) { throw 'DPAPI/UI validation left files in its isolated profile.' }
-    Write-Output 'Windows native window and DPAPI synthetic session validation passed.'
+    if ($sessionFiles.Count -ne 0) { throw 'Validation left files in its isolated application profile.' }
+    Write-Output 'Windows native window restart and DPAPI synthetic session validation passed.'
 }
 finally {
-    if ($process -and -not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
-    $env:APPDATA = $oldAppData
-    $env:LOCALAPPDATA = $oldLocalAppData
-    $env:USERPROFILE = $oldUserProfile
-    $env:HOMEDRIVE = $oldHomeDrive
-    $env:HOMEPATH = $oldHomePath
+    foreach ($name in $profileVariables) {
+        [Environment]::SetEnvironmentVariable($name, $oldProfile[$name], 'Process')
+    }
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }

@@ -1,0 +1,52 @@
+name: Windows Rust validation
+
+on:
+  push:
+    branches: [windowsapp]
+    paths:
+      - 'windows-rust/**'
+      - '.github/workflows/windows-rust.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-rust-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build release executable
+        working-directory: windows-rust
+        run: cargo build --release --locked
+
+      - name: Validate native startup and DPAPI
+        working-directory: windows-rust
+        shell: pwsh
+        run: ./scripts/validate-windows.ps1 -Executable ./target/release/fintrack.exe -ConfirmDisposableRunner
+
+      - name: Write executable checksum
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path 'windows-rust/target/release/fintrack.exe'
+          $hash = (Get-FileHash -Algorithm SHA256 $exe.Path).Hash.ToLowerInvariant()
+          "$hash  fintrack.exe" | Set-Content -Encoding ascii 'windows-rust/target/release/SHA256SUMS.txt'
+
+      - name: Upload candidate executable and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: fintrack-windows-candidate-${{ github.sha }}
+          path: |
+            windows-rust/target/release/fintrack.exe
+            windows-rust/target/release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14

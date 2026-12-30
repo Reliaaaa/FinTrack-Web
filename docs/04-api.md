@@ -147,6 +147,29 @@ paths:
       responses:
         '307': { description: 'Redirect ke Google dengan cookie state HTTP-only' }
         '302': { description: 'Redirect ke halaman masuk bila provider belum dikonfigurasi' }
+  /api/v1/auth/native/browser/start:
+    post:
+      summary: Mulai OAuth Google untuk sesi desktop dengan PKCE
+      description: Untuk intent link, browser harus memiliki sesi Better Auth segar, expectedUserId harus sama dengan sesi itu, kata sandi harus benar, dan linkConfirmed harus true. Penautan memakai akun yang sama dan menolak konflik akun.
+      responses:
+        '200': { description: 'URL Google untuk flow sign-in atau link yang disimpan selama 10 menit' }
+        '400': { description: 'Permintaan tidak valid atau konfirmasi tautan belum diberikan' }
+        '401': { description: 'Sesi browser atau autentikasi ulang diperlukan' }
+        '409': { description: 'ID akun tidak cocok atau Google sudah ditautkan' }
+  /api/v1/auth/native/browser/authorize:
+    post:
+      summary: Setujui satu kali akses desktop setelah callback Google yang sah
+      description: Membutuhkan sesi Better Auth Google yang dibuat setelah flow dimulai untuk sign-in, atau akun Google baru yang tertaut ke user flow untuk link. Membuat kode loopback sekali pakai selama 120 detik.
+      responses:
+        '200': { description: 'redirectUri loopback berisi code dan state' }
+        '401': { description: 'Flow, sesi, atau bukti callback tidak valid' }
+  /api/v1/auth/native/browser/exchange:
+    post:
+      summary: Tukar kode desktop dengan cookie sesi independen
+      description: Kode dihapus atomik hanya saat redirect URI, challenge PKCE, hash kode, dan masa berlaku cocok. Token sesi hanya dikirim dalam cookie fintrack_session HTTP-only.
+      responses:
+        '200': { description: 'Cookie sesi desktop dan intent untuk pemeriksaan klien' }
+        '400': { description: 'Kode atau grant tidak valid' }
   /api/v1/auth/google/callback:
     get:
       summary: Verifikasi state dan identitas Google lalu buat sesi

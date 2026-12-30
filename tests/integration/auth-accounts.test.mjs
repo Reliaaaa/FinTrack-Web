@@ -117,6 +117,25 @@ async function googleCallback(base, code, { cookie, link = false, password: supp
   return request(base, callback.pathname + callback.search, { cookie: start.cookie });
 }
 
+async function browserGoogleCallback(base, code, input, { cookie, fixtureFile } = {}) {
+  const start = await request(base, '/api/v1/auth/native/browser/start', { method: 'POST', cookie, body: input });
+  assert.equal(start.response.status, 200, JSON.stringify(start.json));
+  const googleURL = new URL(start.json.url);
+  const fixtureRecords = JSON.parse(await readFile(fixtureFile, 'utf8'));
+  fixtureRecords[code] = { profile: profiles[code], nonce: googleURL.searchParams.get('nonce') };
+  await writeFile(fixtureFile, JSON.stringify(fixtureRecords));
+  const callback = new URL(googleURL.searchParams.get('redirect_uri'));
+  callback.searchParams.set('code', code);
+  callback.searchParams.set('state', googleURL.searchParams.get('state'));
+  const returned = await request(base, callback.pathname + callback.search, { cookie: start.cookie });
+  const location = returned.response.headers.get('location');
+  assert.ok(location, `Google callback status=${returned.response.status}`);
+  const approvalURL = new URL(location, base);
+  assert.equal(approvalURL.pathname, '/native/approve');
+  const approval = await request(base, approvalURL.pathname + approvalURL.search, { cookie: returned.cookie });
+  return { start, returned, approvalURL, approval, cookie: returned.cookie };
+}
+
 test('Better Auth Google linking keeps identities and finance data isolated', { timeout: 180_000 }, async t => {
   const admin = new pg.Client({ connectionString: adminConnection(adminURL).toString(), ssl: false });
   const dbName = `fintrack_auth_${randomBytes(6).toString('hex')}`;
@@ -486,6 +505,100 @@ test('Better Auth Google linking keeps identities and finance data isolated', { 
         const currentWindow = await fixtures.query("SELECT attempts,GREATEST(1,CEIL(EXTRACT(EPOCH FROM window_start+INTERVAL '15 minutes'-NOW())))::int AS remaining FROM auth_attempts WHERE key=$1", [key]);
         assert.equal(currentWindow.rows[0].attempts, 6);
         assert.ok(Math.abs(currentWindow.rows[0].remaining - retryAfter) <= 1, `dbRemaining=${currentWindow.rows[0].remaining} header=${retryAfter}`);
+      });
+
+      await t.test('browser exchange issues a Better Auth session accepted by account APIs and logout', async () => {
+        const code = randomBytes(32).toString('base64url');
+        const verifier = randomBytes(32).toString('base64url');
+        const codeHash = createHash('sha256').update(code).digest('base64url');
+        const challenge = createHash('sha256').update(verifier).digest('base64url');
+        const redirectUri = 'http://127.0.0.1:43127/callback';
+        await fixtures.query(
+          "INSERT INTO native_auth_codes(code_hash,user_id,intent,redirect_uri,code_challenge,expires_at) VALUES($1,$2,'sign-in',$3,$4,NOW()+INTERVAL '120 seconds')",
+          [codeHash, solo.id, redirectUri, challenge],
+        );
+        const exchanged = await request(base, '/api/v1/auth/native/browser/exchange', {
+          method: 'POST', body: { code, verifier, redirectUri },
+        });
+        assert.equal(exchanged.response.status, 200, JSON.stringify(exchanged.json));
+        assert.match(exchanged.cookie, /(?:__Secure-)?fintrack\.session_token=/);
+        assert.equal(exchanged.json.user.id, solo.id);
+        assert.equal((await request(base, '/api/v1/auth/me', { cookie: exchanged.cookie })).json.user.id, solo.id);
+        const settings = await request(base, '/api/v1/auth/accounts', { cookie: exchanged.cookie });
+        assert.equal(settings.response.status, 200, JSON.stringify(settings.json));
+        assert.equal(settings.json.googleLinked, true);
+        const loggedOut = await request(base, '/api/v1/auth/logout', { method: 'POST', cookie: exchanged.cookie });
+        assert.equal(loggedOut.response.status, 200);
+        assert.equal((await request(base, '/api/v1/auth/me', { cookie: exchanged.cookie })).response.status, 401);
+      });
+
+      await t.test('browser broker sign-in requires Google callback, consent, state, PKCE, and one-use exchange', async () => {
+        const verifier = randomBytes(32).toString('base64url');
+        const state = randomBytes(32).toString('base64url');
+        const redirectUri = 'http://127.0.0.1:43129/callback';
+        const challenge = createHash('sha256').update(verifier).digest('base64url');
+        const flow = await browserGoogleCallback(base, 'isolated', {
+          intent: 'sign-in', redirectUri, state, challenge,
+        }, { fixtureFile });
+        assert.equal(flow.approval.response.status, 200);
+        assert.match(flow.approval.text, /Isolated Owner/);
+        const unauthorizedPage = await request(base, flow.approvalURL.pathname + flow.approvalURL.search);
+        assert.ok(unauthorizedPage.response.status >= 300 && unauthorizedPage.response.status < 400);
+        const flowHash = createHash('sha256').update(flow.approvalURL.searchParams.get('flow')).digest('hex');
+        const untrustedFlow = await fixtures.query('SELECT user_id FROM native_auth_flows WHERE token_hash=$1', [flowHash]);
+        assert.equal(untrustedFlow.rows[0].user_id, null, 'untrusted GET must not bind the flow');
+
+        const signedIn = await request(base, '/api/v1/auth/me', { cookie: flow.cookie });
+        assert.equal(signedIn.json.user.id, solo.id);
+        const authorized = await request(base, '/api/v1/auth/native/browser/authorize', {
+          method: 'POST', cookie: flow.cookie,
+          body: { flow: flow.approvalURL.searchParams.get('flow'), consent: true, userId: solo.id },
+        });
+        assert.equal(authorized.response.status, 200, JSON.stringify(authorized.json));
+        const callback = new URL(authorized.json.redirectUri);
+        assert.equal(callback.origin, 'http://127.0.0.1:43129');
+        assert.equal(callback.pathname, '/callback');
+        assert.equal(callback.searchParams.get('state'), state);
+        const exchange = await request(base, '/api/v1/auth/native/browser/exchange', {
+          method: 'POST', body: { code: callback.searchParams.get('code'), verifier, redirectUri },
+        });
+        assert.equal(exchange.response.status, 200, JSON.stringify(exchange.json));
+        assert.equal(exchange.json.user.id, solo.id);
+        assert.equal((await request(base, '/api/v1/auth/me', { cookie: exchange.cookie })).json.user.id, solo.id);
+        const replay = await request(base, '/api/v1/auth/native/browser/exchange', {
+          method: 'POST', body: { code: callback.searchParams.get('code'), verifier, redirectUri },
+        });
+        assert.equal(replay.response.status, 400);
+      });
+
+      await t.test('browser broker link preserves the password account ID and requires confirmation', async () => {
+        const login = await request(base, '/api/v1/auth/login', { method: 'POST', body: { email: 'linked@example.test', password } });
+        const verifier = randomBytes(32).toString('base64url');
+        const state = randomBytes(32).toString('base64url');
+        const redirectUri = 'http://127.0.0.1:43130/callback';
+        const challenge = createHash('sha256').update(verifier).digest('base64url');
+        const startBody = { intent: 'link', redirectUri, state, challenge, expectedUserId: a.id, password, linkConfirmed: false };
+        const unconfirmed = await request(base, '/api/v1/auth/native/browser/start', { method: 'POST', cookie: login.cookie, body: startBody });
+        assert.equal(unconfirmed.response.status, 400);
+        assert.equal(unconfirmed.json.error, 'link_confirmation_required');
+        startBody.linkConfirmed = true;
+        const flow = await browserGoogleCallback(base, 'matched', startBody, { cookie: login.cookie, fixtureFile });
+        assert.equal(flow.approval.response.status, 200);
+        assert.match(flow.approval.text, /Password Owner/);
+        const authorized = await request(base, '/api/v1/auth/native/browser/authorize', {
+          method: 'POST', cookie: flow.cookie,
+          body: { flow: flow.approvalURL.searchParams.get('flow'), consent: true, userId: a.id },
+        });
+        assert.equal(authorized.response.status, 200, JSON.stringify(authorized.json));
+        const callback = new URL(authorized.json.redirectUri);
+        assert.equal(callback.searchParams.get('state'), state);
+        const exchange = await request(base, '/api/v1/auth/native/browser/exchange', {
+          method: 'POST', body: { code: callback.searchParams.get('code'), verifier, redirectUri },
+        });
+        assert.equal(exchange.response.status, 200, JSON.stringify(exchange.json));
+        assert.equal(exchange.json.user.id, a.id);
+        assert.equal((await request(base, '/api/v1/auth/accounts', { cookie: exchange.cookie })).json.googleLinked, true);
+        assert.deepEqual((await request(base, '/api/v1/bootstrap', { cookie: exchange.cookie })).json.data, a.data);
       });
 
       await t.test('logout revokes its session', async () => {

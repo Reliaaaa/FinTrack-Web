@@ -69,6 +69,10 @@ PostgreSQL lokal tersedia melalui `docker compose up -d`. Gunakan URL `postgresq
 4. Uji endpoint cron dengan kredensial pada akun uji, verifikasi idempoten dan penambahan versi snapshot. Jadwal di `vercel.json` berjalan 01:00 UTC (08:00 WIB) hanya pada production deployment.
 5. Periksa Core Web Vitals/Lighthouse dan backup sebelum memasukkan data keuangan riil. Pengukuran target PRD belum tersedia.
 
+Alur browser desktop memakai callback Google yang sudah terdaftar (`APP_URL/api/v1/auth/google/callback`); tidak memerlukan variabel environment baru atau perubahan OAuth redirect URI. Tabel `native_auth_flows` dan `native_auth_codes` dibuat idempoten oleh `ensureSchema`, menyimpan grant berumur pendek, dan tidak memodifikasi record akun/data lama. CI feature/dev menjalankan typecheck, unit, audit, Chromium UI, build, dan PostgreSQL integration. Setelah deploy preview, uji auth hanya dengan akun uji di database preview terpisah. Jangan gunakan data pengguna produksi untuk pengujian.
+
 ## Rollback
 
 Untuk kegagalan UI/API, kembalikan alias produksi ke deployment Vercel sebelumnya melalui dashboard Vercel. Untuk perubahan data, pulihkan database dari backup penyedia setelah menilai transaksi yang terjadi sejak backup; deployment rollback tidak membatalkan perubahan database. Setelah rilis Better Auth, versi lama tidak dapat memproses sesi baru atau kredensial akun yang dibuat oleh Better Auth. Gunakan migrasi kompatibel dan backup sebelum mengubah skema. Jangan menggabungkan PR dengan CI merah atau temuan keamanan Critical/High terbuka.
+
+Rollback kode browser desktop dapat dilakukan dengan mengembalikan alias deployment; tabel flow/code aman dibiarkan karena tidak menyimpan data pengguna dan akan kedaluwarsa. Tidak ada migrasi destruktif atau perubahan environment dalam rilis ini. Verifikasi kembali `/api/v1/health` setelah alias dipindah.

@@ -16,7 +16,7 @@ export async function POST(request:NextRequest){
  if(!approval) return failure('google_callback_required',401);
  const user=approval.user;
  if(input.userId!==user.id) return failure('consent_required');
- const ip=request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()||'unknown';
+ const ip=request.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim()||'unknown';
  const rl=await rateLimitWithRetryAfter(`native-browser-approve:${user.id}:${ip}`,8);
  if(!rl.allowed) return NextResponse.json({error:'rate_limited'},{status:429,headers:{'Retry-After':String(rl.retryAfter),'Cache-Control':'no-store'}});
  const flow=await consumeFlow(input.flow);

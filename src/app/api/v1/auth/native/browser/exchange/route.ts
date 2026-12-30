@@ -13,7 +13,7 @@ export async function POST(request:NextRequest){
  await ensureSchema();
  let body:unknown; try{body=await readBoundedJson(request,2048)}catch(e){return failure(e instanceof PayloadTooLarge?'request_too_large':'invalid_request',e instanceof PayloadTooLarge?413:400)}
  const parsed=schema.safeParse(body); if(!parsed.success||!validLoopback(parsed.data.redirectUri)) return failure('invalid_grant',400);
- const ip=request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()||'unknown';
+ const ip=request.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim()||'unknown';
  const rl=await rateLimitWithRetryAfter(`native-browser-exchange:${ip}`,20);
  if(!rl.allowed) return NextResponse.json({error:'rate_limited'},{status:429,headers:{'Retry-After':String(rl.retryAfter),'Cache-Control':'no-store'}});
  try{

@@ -18,7 +18,7 @@ export async function POST(request: NextRequest) {
   if (parsed.data.intent === 'link' && !matchesNativeIntent('link', parsed.data.intent, parsed.data.expectedUserId, user!.id)) return failure('account_mismatch',409);
   if (parsed.data.intent === 'link' && parsed.data.linkConfirmed !== true) return failure('link_confirmation_required', 400);
   if (parsed.data.intent === 'sign-in' && !matchesNativeIntent('sign-in', parsed.data.intent, parsed.data.expectedUserId, user?.id || '')) return failure('invalid_request',400);
-  const ip=request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()||'unknown';
+  const ip=request.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim()||'unknown';
   const rl=await rateLimitWithRetryAfter(`native-browser-start:${ip}`,8);
   if(!rl.allowed) return NextResponse.json({error:'rate_limited'},{status:429,headers:{'Retry-After':String(rl.retryAfter),'Cache-Control':'no-store'}});
   const flow=opaque();

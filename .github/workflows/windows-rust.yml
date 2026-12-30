@@ -26,27 +26,55 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Build release executable
+        id: build
         working-directory: windows-rust
         run: cargo build --release --locked
 
-      - name: Validate native startup and DPAPI
+      - name: Validate DPAPI across processes
+        id: dpapi
+        if: always() && steps.build.outcome == 'success'
         working-directory: windows-rust
         shell: pwsh
-        run: ./scripts/validate-windows.ps1 -Executable ./target/release/fintrack.exe -ConfirmDisposableRunner
+        run: |
+          $testOutput = & cargo +stable test --release --locked --lib -- auth::tests::dpapi_cookie_survives_process_restart --exact 2>&1
+          $testOutput | Write-Output
+          if ($LASTEXITCODE -ne 0) { throw 'DPAPI cross-process test failed.' }
+          if (($testOutput -join "`n") -notmatch '1 passed') { throw 'Expected exactly one DPAPI test to pass.' }
+
+      - name: Validate native startup and restart
+        id: native
+        if: always() && steps.build.outcome == 'success'
+        working-directory: windows-rust
+        shell: pwsh
+        run: ./scripts/validate-windows.ps1 -Executable ./target/release/fintrack.exe -ConfirmDisposableRunner -SkipDpapiTest
 
       - name: Write executable checksum
+        if: always() && steps.build.outcome == 'success'
         shell: pwsh
         run: |
           $exe = Resolve-Path 'windows-rust/target/release/fintrack.exe'
           $hash = (Get-FileHash -Algorithm SHA256 $exe.Path).Hash.ToLowerInvariant()
           "$hash  fintrack.exe" | Set-Content -Encoding ascii 'windows-rust/target/release/SHA256SUMS.txt'
 
+      - name: Write candidate-only metadata
+        if: always() && steps.build.outcome == 'success'
+        shell: pwsh
+        run: |
+          @(
+            'Candidate-only Windows CI artifact. Not a release or deployment.'
+            'Commit: ${{ github.sha }}'
+            'DPAPI cross-process test: ${{ steps.dpapi.outcome }}'
+            'Native startup and restart: ${{ steps.native.outcome }}'
+          ) | Set-Content -Encoding utf8 'windows-rust/target/release/CANDIDATE-ONLY.txt'
+
       - name: Upload candidate executable and checksum
+        if: always() && steps.build.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: fintrack-windows-candidate-${{ github.sha }}
           path: |
             windows-rust/target/release/fintrack.exe
             windows-rust/target/release/SHA256SUMS.txt
+            windows-rust/target/release/CANDIDATE-ONLY.txt
           if-no-files-found: error
           retention-days: 14

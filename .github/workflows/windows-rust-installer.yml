@@ -1,0 +1,29 @@
+name: Windows Rust installer validation
+
+on:
+  push:
+    branches: [windowsapp]
+    paths:
+      - 'windows-rust/installer/**'
+      - 'windows-rust/scripts/test-installer.ps1'
+      - 'windows-rust/releases/1.0.1-rc.2/**'
+      - '.github/workflows/windows-rust-installer.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-rust-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-installer:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out installer sources and candidate
+        uses: actions/checkout@v4
+
+      - name: Validate silent install, launch, reinstall, and uninstall
+        shell: pwsh
+        run: ./windows-rust/scripts/test-installer.ps1 -Installer ./windows-rust/releases/1.0.1-rc.2/FinTrack-Setup-1.0.1-rc.2-x64.exe

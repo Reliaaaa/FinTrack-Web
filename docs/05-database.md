@@ -1,6 +1,6 @@
 # Database dan penyimpanan lokal
 
-Implementasi saat ini memakai PostgreSQL untuk akun dan satu snapshot keuangan per pengguna. Skema pertama dibuat secara idempoten oleh `src/server/db.ts` pada akses server pertama; [`migrations/001_initial.sql`](../migrations/001_initial.sql) adalah padanan SQL untuk instalasi manual. [`migrations/002_snapshot_version.sql`](../migrations/002_snapshot_version.sql) menambah nomor versi, dan [`migrations/003_auth_providers.sql`](../migrations/003_auth_providers.sql) menambah tabel OAuth/pemulihan kata sandi pada instalasi lama. [`migrations/004_better_auth.sql`](../migrations/004_better_auth.sql) menyiapkan Better Auth dan menyalin kredensial serta tautan Google lama dengan ID pengguna yang sama. `ensureSchema()` menjalankan migrasi saat server mulai menangani permintaan. Pembuatan skema dibungkus transaksi dan PostgreSQL advisory transaction lock agar dua cold start tidak menjalankan DDL bersamaan. Salin database sebelum migrasi pada lingkungan yang berisi data nyata.
+Implementasi saat ini memakai PostgreSQL untuk akun dan satu snapshot keuangan per pengguna. Skema pertama dibuat secara idempoten oleh `src/server/db.ts` pada akses server pertama; [`migrations/001_initial.sql`](../migrations/001_initial.sql) adalah padanan SQL untuk instalasi manual. [`migrations/002_snapshot_version.sql`](../migrations/002_snapshot_version.sql) menambah nomor versi, dan [`migrations/003_auth_providers.sql`](../migrations/003_auth_providers.sql) menambah tabel OAuth/pemulihan kata sandi pada instalasi lama. [`migrations/004_better_auth.sql`](../migrations/004_better_auth.sql) menyiapkan Better Auth dan menyalin kredensial serta tautan Google lama dengan ID pengguna yang sama. [`migrations/005_native_auth_browser.sql`](../migrations/005_native_auth_browser.sql) menambahkan tabel grant desktop berumur pendek. `ensureSchema()` menjalankan migrasi saat server mulai menangani permintaan. Pembuatan skema dibungkus transaksi dan PostgreSQL advisory transaction lock agar dua cold start tidak menjalankan DDL bersamaan. Salin database sebelum migrasi pada lingkungan yang berisi data nyata.
 
 ## Model server
 
@@ -28,6 +28,7 @@ Untuk instalasi baru, `ensureSchema()` membuat semua tabel termasuk `version`. U
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/002_snapshot_version.sql
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/003_auth_providers.sql
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/004_better_auth.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/005_native_auth_browser.sql
 ```
 
 Setelahnya, cek bahwa baris lama mendapat versi 1 dan tidak berubah isinya:

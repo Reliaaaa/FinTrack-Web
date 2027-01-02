@@ -70,16 +70,8 @@ Section "Aplikasi FinTrack Rust (wajib)" SEC_APP
 SectionEnd
 
 Section "Buat pintasan di Desktop" SEC_DESKTOP
-  IfFileExists "$DESKTOP\FinTrack Rust.lnk" desktop_shortcut_preserve desktop_shortcut_create
-  desktop_shortcut_preserve:
-    ; Keep the previous installer's ownership bit when reinstalling over its shortcut.
-    ReadRegDWORD $0 HKCU "${PRODUCT_KEY}" "DesktopShortcut"
-    IfErrors desktop_shortcut_unowned
-    WriteRegDWORD HKCU "${PRODUCT_KEY}" "DesktopShortcut" $0
-    Goto desktop_shortcut_done
-  desktop_shortcut_unowned:
-    WriteRegDWORD HKCU "${PRODUCT_KEY}" "DesktopShortcut" 0
-    Goto desktop_shortcut_done
+  ; If a shortcut already exists, leave it and its prior ownership marker untouched.
+  IfFileExists "$DESKTOP\FinTrack Rust.lnk" desktop_shortcut_done desktop_shortcut_create
   desktop_shortcut_create:
     CreateShortcut "$DESKTOP\FinTrack Rust.lnk" "$INSTDIR\fintrack.exe"
     WriteRegDWORD HKCU "${PRODUCT_KEY}" "DesktopShortcut" 1
@@ -88,6 +80,8 @@ SectionEnd
 
 Section "Uninstall"
   ; Delete only files and links created by this installer. RMDir is nonrecursive.
+  StrCpy $0 0
+  ClearErrors
   ReadRegDWORD $0 HKCU "${PRODUCT_KEY}" "DesktopShortcut"
   Delete "$SMPROGRAMS\FinTrack Rust\FinTrack Rust.lnk"
   RMDir "$SMPROGRAMS\FinTrack Rust"

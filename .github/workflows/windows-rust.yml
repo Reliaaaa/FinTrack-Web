@@ -17,13 +17,22 @@ concurrency:
 jobs:
   validate:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Check out source
         uses: actions/checkout@v4
 
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Python for SQLite upgrade fixtures
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Install NSIS
+        shell: pwsh
+        run: choco install nsis --yes --no-progress
 
       - name: Build release executable
         id: build
@@ -48,33 +57,66 @@ jobs:
         shell: pwsh
         run: ./scripts/validate-windows.ps1 -Executable ./target/release/fintrack.exe -ConfirmDisposableRunner -SkipDpapiTest
 
-      - name: Write executable checksum
+      - name: Build RC3 NSIS setup from the release executable
+        id: installer
         if: always() && steps.build.outcome == 'success'
+        shell: pwsh
+        working-directory: windows-rust/installer
+        run: |
+          $exe = (Resolve-Path '../target/release/fintrack.exe').Path
+          $notices = (Resolve-Path './THIRD-PARTY-NOTICES.zip').Path
+          $noticesHash = (Get-FileHash -LiteralPath $notices -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($noticesHash -ne '7bce5d7e4eb3b9ee076241d5dc4863fef1bfe09cf4369ee5e37273a27a5d07f6') { throw "Unexpected notices archive SHA256: $noticesHash" }
+          & makensis "/DINPUT_EXE=$exe" "/DNOTICES_ZIP=$notices" 'FinTrack-Setup-1.0.1-rc.3.nsi'
+          if ($LASTEXITCODE -ne 0) { throw 'makensis failed to build the RC3 setup.' }
+          $setup = (Resolve-Path './FinTrack-Setup-1.0.1-rc.3-x64.exe').Path
+          "setup=$setup" | Add-Content -Encoding utf8 $env:GITHUB_OUTPUT
+
+      - name: Validate fresh install, RC2 upgrade, data retention, and uninstall
+        id: installer_test
+        if: always() && steps.installer.outcome == 'success'
+        shell: pwsh
+        run: |
+          $payloadHash = (Get-FileHash -LiteralPath 'windows-rust/target/release/fintrack.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
+          ./windows-rust/scripts/test-installer.ps1 `
+            -Installer 'windows-rust/installer/FinTrack-Setup-1.0.1-rc.3-x64.exe' `
+            -PreviousInstaller 'windows-rust/releases/1.0.1-rc.2/FinTrack-Setup-1.0.1-rc.2-x64.exe' `
+            -ExpectedPayloadSha256 $payloadHash
+
+      - name: Write executable and setup checksums
+        if: always() && steps.installer.outcome == 'success'
         shell: pwsh
         run: |
           $exe = Resolve-Path 'windows-rust/target/release/fintrack.exe'
-          $hash = (Get-FileHash -Algorithm SHA256 $exe.Path).Hash.ToLowerInvariant()
-          "$hash  fintrack.exe" | Set-Content -Encoding ascii 'windows-rust/target/release/SHA256SUMS.txt'
+          $setup = Resolve-Path 'windows-rust/installer/FinTrack-Setup-1.0.1-rc.3-x64.exe'
+          @(
+            "$( (Get-FileHash -Algorithm SHA256 $exe.Path).Hash.ToLowerInvariant() )  fintrack.exe"
+            "$( (Get-FileHash -Algorithm SHA256 $setup.Path).Hash.ToLowerInvariant() )  FinTrack-Setup-1.0.1-rc.3-x64.exe"
+          ) | Set-Content -Encoding ascii 'windows-rust/target/release/SHA256SUMS.txt'
 
       - name: Write candidate-only metadata
         if: always() && steps.build.outcome == 'success'
         shell: pwsh
         run: |
           @(
-            'Candidate-only Windows CI artifact. Not a release or deployment.'
+            'Candidate-only Windows CI artifacts. Not a release or deployment.'
+            'Version: 1.0.1-rc.3'
             'Commit: ${{ github.sha }}'
             'DPAPI cross-process test: ${{ steps.dpapi.outcome }}'
             'Native startup and restart: ${{ steps.native.outcome }}'
+            'RC3 NSIS build: ${{ steps.installer.outcome }}'
+            'Fresh install and RC2 upgrade validation: ${{ steps.installer_test.outcome }}'
           ) | Set-Content -Encoding utf8 'windows-rust/target/release/CANDIDATE-ONLY.txt'
 
-      - name: Upload candidate executable and checksum
-        if: always() && steps.build.outcome == 'success'
+      - name: Upload RC3 executable, setup, and checksums
+        if: always() && steps.build.outcome == 'success' && steps.installer.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: fintrack-windows-candidate-${{ github.sha }}
+          name: fintrack-windows-1.0.1-rc.3-${{ github.sha }}
           path: |
             windows-rust/target/release/fintrack.exe
             windows-rust/target/release/SHA256SUMS.txt
             windows-rust/target/release/CANDIDATE-ONLY.txt
+            windows-rust/installer/FinTrack-Setup-1.0.1-rc.3-x64.exe
           if-no-files-found: error
           retention-days: 14

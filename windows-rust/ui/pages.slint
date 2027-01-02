@@ -963,6 +963,7 @@ export component AuthPage inherits Rectangle {
                             Text { text: "Lupa kata sandi?"; color: Theme.muted; font-family: Theme.font-family; font-size: 12px; }
                             TextLink { text: "Atur ulang"; arrow: false; clicked => { root.act("auth-view", "forgot"); } }
                         }
+                        if root.view == "verify": TextLink { text: "Kirim ulang kode"; arrow: false; clicked => { root.act("auth-resend", ""); } }
                         if root.view == "signin" || root.view == "register": HorizontalLayout { alignment: center; spacing: 4px;
                             Text { text: root.view == "signin" ? "Belum punya akun?" : "Sudah punya akun?"; color: Theme.muted; font-family: Theme.font-family; font-size: 12px; }
                             TextLink { text: root.view == "signin" ? "Daftar" : "Masuk"; arrow: false; clicked => { root.act("auth-view", root.view == "signin" ? "register" : "signin"); } }
@@ -997,6 +998,7 @@ export component SettingsPage inherits PageFrame {
     in property <string> account-error;
     in property <string> account-photo-data;
     in property <bool> account-has-password: true;
+    in property <string> account-google-email;
     in property <bool> account-busy: false;
     in property <string> account-status;
     in property <string> account-settings-error;
@@ -1023,6 +1025,7 @@ export component SettingsPage inherits PageFrame {
                         if !root.is-demo: VerticalLayout { spacing: 8px;
                             PrimaryButton { horizontal-stretch: 1; text: "Sinkronkan sekarang"; clicked => { root.act("sync-now", ""); } }
                             SecondaryButton { horizontal-stretch: 1; text: "Tautkan Google"; clicked => { root.act("auth-link-google", ""); } }
+                            Text { vertical-stretch: 0; text: "Selesaikan tautan di browser dengan akun FinTrack yang sama. Jika diminta, masuk kembali lalu konfirmasikan kata sandi."; color: Theme.muted; font-size: 11px; font-family: Theme.font-family; wrap: word-wrap; }
                             SecondaryButton { horizontal-stretch: 1; text: "Pulihkan versi cloud"; clicked => { root.act("sync-remote", ""); } }
                         }
                         if !root.is-demo: SecondaryButton { horizontal-stretch: 1; text: "Keluar dari akun"; clicked => { root.act("auth-logout", ""); } }
@@ -1033,6 +1036,7 @@ export component SettingsPage inherits PageFrame {
                 horizontal-stretch: 1;
                 photo-data-url: root.account-photo-data;
                 has-password: root.account-has-password;
+                google-email: root.account-google-email;
                 busy: root.account-busy;
                 status: root.account-status;
                 error: root.account-settings-error;
@@ -1151,7 +1155,7 @@ export component SettingsPage inherits PageFrame {
                 horizontal-stretch: 1; max-width: 100000px; vertical-stretch: 0; pad-x: 23px; pad-y: 23px;
                 VerticalLayout { vertical-stretch: 0; alignment: start; spacing: 10px;
                     Text { text: "Tentang FinTrack"; color: Theme.ink; font-size: 16px; font-weight: 700; font-family: Theme.font-family; }
-                    Text { text: "FinTrack Windows 1.0.1-rc.2"; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; }
+                    Text { text: "FinTrack Windows 1.0.1-rc.3"; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; }
                     SecondaryButton { text: "Periksa versi stabil"; clicked => { root.act("check-update", ""); } }
                     AboutSlint { width: 280px; height: 80px; }
                 }

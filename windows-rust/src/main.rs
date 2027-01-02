@@ -16,7 +16,7 @@ fn parse_args() -> Result<bool, String> {
         match arg.as_str() {
             "--dark" => dark = true,
             "-h" | "--help" => {
-                println!("FinTrack Windows 1.0.1-rc.2\nOptions: --dark\nAccount sign-in opens first; local demo is available from the sign-in screen.");
+                println!("FinTrack Windows 1.0.1-rc.3\nOptions: --dark\nAccount sign-in opens first; local demo is available from the sign-in screen.");
                 std::process::exit(0);
             }
             "--db" | "--demo" | "--screenshot" => {

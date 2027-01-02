@@ -399,7 +399,7 @@ component ConfirmModal inherits ModalShell {
 }
 
 export component MainWindow inherits Window {
-    title: "FinTrack Windows 1.0.1-rc.2";
+    title: "FinTrack Windows 1.0.1-rc.3";
     min-width: 620px;
     min-height: 500px;
     preferred-width: 1100px;
@@ -579,6 +579,7 @@ export component MainWindow inherits Window {
     in-out property <bool> auth-busy: false;
     in-out property <string> account-photo-data;
     in-out property <bool> account-has-password: true;
+    in-out property <string> account-google-email;
     in-out property <bool> account-busy: false;
     in-out property <string> account-settings-status;
     in-out property <string> account-settings-error;
@@ -778,6 +779,7 @@ export component MainWindow inherits Window {
                 account-user: root.auth-user; sync-status: root.auth-status; sync-busy: root.auth-busy; account-error: root.auth-error;
                 account-photo-data <=> root.account-photo-data;
                 account-has-password <=> root.account-has-password;
+                account-google-email <=> root.account-google-email;
                 account-busy <=> root.account-busy;
                 account-status <=> root.account-settings-status;
                 account-settings-error <=> root.account-settings-error;

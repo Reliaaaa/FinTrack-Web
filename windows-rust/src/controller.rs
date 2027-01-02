@@ -54,6 +54,17 @@ const PAGE_SIZE: usize = 10;
 /// Penanda galat konflik revisi (data sudah dimuat ulang, form ditutup).
 const CONFLICT: &str = "__konflik_revisi__";
 
+fn sync_error_message(error: &str) -> (&str, Option<Duration>) {
+    if let Some(rest) = error.strip_prefix("__retry_after=") {
+        if let Some((seconds, message)) = rest.split_once("__ ") {
+            if let Ok(seconds) = seconds.parse::<u64>() {
+                return (message, Some(Duration::from_secs(seconds.clamp(1, 3600))));
+            }
+        }
+    }
+    (error, None)
+}
+
 enum AuthJob {
     Resume,
     Login {
@@ -277,6 +288,8 @@ pub struct Controller {
     auth_client: Option<crate::auth::AuthClient>,
     sync_version: String,
     sync_dirty: bool,
+    sync_in_flight: bool,
+    sync_retry_after: Option<std::time::Instant>,
     sync_conflict_account_id: String,
     poll_timer: slint::Timer,
     reset_token: String,
@@ -306,6 +319,7 @@ fn clear_account_scoped_ui(ui: &MainWindow) {
     ui.set_auth_code("".into());
     ui.set_account_password_current("".into());
     ui.set_account_password_new("".into());
+    ui.set_account_google_email("".into());
     ui.set_tx_search("".into());
     ui.set_tx_wallet_idx(0);
     ui.set_tx_type_idx(0);
@@ -504,6 +518,8 @@ pub fn install(
         auth_client: None,
         sync_version: String::new(),
         sync_dirty: false,
+        sync_in_flight: false,
+        sync_retry_after: None,
         sync_conflict_account_id: String::new(),
         poll_timer: slint::Timer::default(),
         reset_token: String::new(),
@@ -860,6 +876,8 @@ impl Controller {
             };
             self.auth_busy = false;
             self.auth_client = reply.client;
+            let failed_sync = self.sync_in_flight;
+            self.sync_in_flight = false;
             let Some(ui) = self.ui.upgrade() else {
                 continue;
             };
@@ -919,6 +937,12 @@ impl Controller {
                 }
                 Ok(AuthReplyKind::GoogleLinked) => {
                     ui.set_auth_status("Akun Google tertaut.".into());
+                    self.start_auth_job(
+                        &ui,
+                        AuthJob::LoadAccountSettings {
+                            account_id: self.account_id.clone(),
+                        },
+                    );
                 }
                 Ok(AuthReplyKind::Synced(snapshot, synced_revision)) => {
                     self.sync_version = snapshot.version.clone();
@@ -998,6 +1022,7 @@ impl Controller {
                 Ok(AuthReplyKind::AccountSettings(settings)) => {
                     ui.set_account_photo_data(settings.profile_photo.unwrap_or_default().into());
                     ui.set_account_has_password(settings.has_password);
+                    ui.set_account_google_email(settings.google_email.unwrap_or_default().into());
                     ui.set_account_settings_status("Pengaturan akun dimuat.".into());
                 }
                 Ok(AuthReplyKind::AccountPhotoUpdated) => {
@@ -1015,15 +1040,21 @@ impl Controller {
                     ui.set_account_password_new("".into());
                 }
                 Err(error) => {
+                    let (visible_error, retry_delay) = sync_error_message(&error);
+                    if failed_sync && retry_delay.is_some() {
+                        self.sync_dirty = true;
+                        self.sync_retry_after =
+                            retry_delay.map(|delay| std::time::Instant::now() + delay);
+                    }
                     if reply.account_job {
                         ui.set_account_settings_error(error.into());
                         ui.set_account_password_current("".into());
                         ui.set_account_password_new("".into());
-                    } else if error.starts_with("Konflik sinkronisasi") {
+                    } else if visible_error.starts_with("Konflik sinkronisasi") {
                         self.sync_conflict_account_id = self.account_id.clone();
-                        ui.set_auth_status(error.into());
+                        ui.set_auth_status(visible_error.into());
                     } else {
-                        ui.set_auth_error(error.into());
+                        ui.set_auth_error(visible_error.into());
                         ui.set_auth_status("".into());
                     }
                     ui.set_auth_password("".into());
@@ -1032,6 +1063,7 @@ impl Controller {
             }
             self.start_queued_sync();
         }
+        self.start_queued_sync();
     }
 
     fn replace_local_data(&mut self, data: FinanceData) -> Result<(), String> {
@@ -1048,6 +1080,9 @@ impl Controller {
         session: crate::auth::AuthSession,
         snapshot: crate::auth::SyncSnapshot,
     ) -> Result<(), String> {
+        self.sync_dirty = false;
+        self.sync_retry_after = None;
+        self.sync_in_flight = false;
         let path = if let Some(root) = &self.account_root {
             crate::storage::account_db_path_under(root, &session.user_id)?
         } else {
@@ -1151,6 +1186,8 @@ impl Controller {
         self.account_id.clear();
         self.sync_version.clear();
         self.sync_dirty = false;
+        self.sync_in_flight = false;
+        self.sync_retry_after = None;
         self.reset_token.clear();
         self.pending = None;
         self.tx_page = 0;
@@ -1265,6 +1302,9 @@ impl Controller {
             || self.account_id.is_empty()
             || self.sync_version.is_empty()
             || self.sync_conflict_account_id == self.account_id
+            || self
+                .sync_retry_after
+                .is_some_and(|deadline| std::time::Instant::now() < deadline)
         {
             return;
         }
@@ -1272,6 +1312,8 @@ impl Controller {
             return;
         };
         self.sync_dirty = false;
+        self.sync_in_flight = true;
+        self.sync_retry_after = None;
         self.start_auth_job(
             &ui,
             AuthJob::Sync {
@@ -1320,6 +1362,7 @@ impl Controller {
                 key,
                 "auth-view"
                     | "auth-submit"
+                    | "auth-resend"
                     | "auth-demo"
                     | "auth-logout"
                     | "auth-google"
@@ -1334,6 +1377,7 @@ impl Controller {
             && matches!(
                 key,
                 "auth-submit"
+                    | "auth-resend"
                     | "auth-demo"
                     | "auth-logout"
                     | "auth-google"
@@ -1364,6 +1408,24 @@ impl Controller {
                 } else {
                     Err("Tampilan akun tidak dikenal.".into())
                 }
+            }
+            "auth-resend" => {
+                let email = ui.get_auth_email().to_string();
+                let valid = email.len() <= 254
+                    && email.split_once('@').is_some_and(|(local, domain)| {
+                        !local.is_empty()
+                            && domain.contains('.')
+                            && !domain.starts_with('.')
+                            && !domain.ends_with('.')
+                    })
+                    && !email.chars().any(char::is_whitespace);
+                if !valid {
+                    return Err(
+                        "Masukkan alamat email yang valid sebelum meminta kode baru.".into(),
+                    );
+                }
+                self.start_auth_job(ui, AuthJob::Forgot { email });
+                Ok(())
             }
             "check-update" => {
                 self.start_auth_job(ui, AuthJob::CheckUpdate);
@@ -3860,5 +3922,32 @@ impl Controller {
         ui.set_set_categories(strs(&self.data.categories));
         let note = "Cadangkan data sebelum pindah perangkat. Ekspor CSV untuk membuka data di aplikasi lain.";
         ui.set_set_data_note(note.into());
+    }
+}
+
+#[cfg(test)]
+mod sync_error_tests {
+    use super::sync_error_message;
+    use std::time::Duration;
+
+    #[test]
+    fn retries_only_transient_sync_failures_and_honors_retry_after() {
+        assert_eq!(
+            sync_error_message("__retry_after=125__ rate_limited"),
+            ("rate_limited", Some(Duration::from_secs(125)))
+        );
+        assert_eq!(
+            sync_error_message("__retry_after=99999__ unavailable"),
+            ("unavailable", Some(Duration::from_secs(3600)))
+        );
+        assert_eq!(
+            sync_error_message("unauthenticated"),
+            ("unauthenticated", None)
+        );
+        assert_eq!(sync_error_message("invalid_data"), ("invalid_data", None));
+        assert_eq!(
+            sync_error_message("Konflik sinkronisasi: stale version"),
+            ("Konflik sinkronisasi: stale version", None)
+        );
     }
 }

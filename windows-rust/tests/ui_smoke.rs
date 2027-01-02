@@ -210,6 +210,7 @@ fn synthetic_auth_ui_and_account_isolation() {
                 "{\"user\":{\"id\":\"user-a\",\"name\":\"A User\",\"email\":\"a@example.test\"}}",
                 "",
             ),
+            ("GET /api/v1/auth/accounts", "200 OK", "{\"googleLinked\":true,\"googleEmail\":\"a@example.test\",\"passwordEnabled\":true}", ""),
             (
                 "PUT /api/v1/data",
                 "409 Conflict",
@@ -228,6 +229,7 @@ fn synthetic_auth_ui_and_account_isolation() {
                 "{\"user\":{\"id\":\"user-b\",\"name\":\"B User\",\"email\":\"b@example.test\"}}",
                 "",
             ),
+            ("GET /api/v1/auth/accounts", "200 OK", "{\"googleLinked\":true,\"googleEmail\":\"b@example.test\",\"passwordEnabled\":false}", ""),
             (
                 "GET /api/v1/auth/account",
                 "200 OK",
@@ -240,6 +242,7 @@ fn synthetic_auth_ui_and_account_isolation() {
                 "{\"user\":{\"id\":\"user-a\",\"name\":\"A User\",\"email\":\"a@example.test\"}}",
                 "",
             ),
+            ("GET /api/v1/auth/accounts", "200 OK", "{\"googleLinked\":true,\"googleEmail\":\"a@example.test\",\"passwordEnabled\":true}", ""),
             (
                 "PUT /api/v1/data",
                 "409 Conflict",

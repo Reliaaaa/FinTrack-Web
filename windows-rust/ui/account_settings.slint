@@ -4,6 +4,7 @@ import { Card, PrimaryButton, SecondaryButton, PasswordField } from "components.
 export component AccountSecurityCard inherits Card {
     in property <string> photo-data-url;
     in property <bool> has-password: true;
+    in property <string> google-email;
     in property <bool> busy: false;
     in property <string> status;
     in property <string> error;
@@ -21,6 +22,7 @@ export component AccountSecurityCard inherits Card {
         spacing: 10px;
         Text { vertical-stretch: 0; text: "Keamanan akun"; color: Theme.ink; font-size: 16px; font-weight: 700; font-family: Theme.font-family; }
         Text { vertical-stretch: 0; text: root.photo-data-url == "" ? "Belum ada foto profil" : "Foto profil tersimpan"; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; }
+        Text { vertical-stretch: 0; text: root.google-email == "" ? "Google belum ditautkan" : "Google tertaut · " + root.google-email; color: Theme.muted; font-size: 12px; font-family: Theme.font-family; }
         HorizontalLayout {
             vertical-stretch: 0;
             spacing: 8px;

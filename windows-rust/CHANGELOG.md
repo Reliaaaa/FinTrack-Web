@@ -1,5 +1,13 @@
 # Changelog
 
+# 1.0.1-rc.3
+
+- Revoke an unpersisted browser-exchange cookie if the exchange response is malformed or unsuccessful, and reject empty account identities.
+- Retry queued account sync after transient network failures with a delay; a 409 still waits for explicit user action.
+- Show the Google provider status returned by the Web account settings endpoint.
+- Clarified Google account-link browser requirements and updated the production browser-exchange contract reference.
+- Updated the Windows version text and build batch filenames.
+
 # 1.0.1-rc.2
 
 - Added an opt-in FinTrack Web spot gold quote refresh with XAU/USD and USD/IDR validation, delayed quote feedback, and fill-only-missing behavior that preserves manual per-wallet quotes.

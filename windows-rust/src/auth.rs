@@ -44,6 +44,7 @@ pub struct AccountSettings {
     pub account_id: String,
     pub has_password: bool,
     pub profile_photo: Option<String>,
+    pub google_email: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -263,10 +264,30 @@ impl AuthClient {
         if profile.id != expected_account_id {
             return Err("Sesi akun berubah. Masuk kembali sebelum mengubah pengaturan.".into());
         }
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct LinkedAccounts {
+            google_linked: bool,
+            google_email: Option<String>,
+        }
+        let response = self
+            .request("GET", "/api/v1/auth/accounts")
+            .send()
+            .map_err(|_| "Metode masuk akun tidak dapat dimuat.".to_string())?;
+        if !response.status().is_success() {
+            return Err(api_error(response));
+        }
+        let linked = response
+            .json::<LinkedAccounts>()
+            .map_err(|_| "Respons metode masuk akun tidak valid.".to_string())?;
         Ok(AccountSettings {
             account_id: account.account_id,
             has_password: account.has_password,
             profile_photo: profile.image,
+            google_email: linked
+                .google_linked
+                .then_some(linked.google_email)
+                .flatten(),
         })
     }
 
@@ -515,12 +536,30 @@ impl AuthClient {
             .request("PUT", "/api/v1/data")
             .json(&body)
             .send()
-            .map_err(|_| "Tidak dapat menyimpan data akun.".to_string())?;
+            .map_err(|_| {
+                "__retry_after=15__ Koneksi terputus saat menyimpan data akun.".to_string()
+            })?;
         if !response.status().is_success() {
             if response.status().as_u16() == 409 {
                 return Err(format!("Konflik sinkronisasi: {}", api_error(response)));
             }
-            return Err(api_error(response));
+            let retry = if response.status().as_u16() == 429 {
+                response
+                    .headers()
+                    .get(reqwest::header::RETRY_AFTER)
+                    .and_then(|value| value.to_str().ok())
+                    .and_then(|value| value.parse::<u64>().ok())
+                    .map(|seconds| seconds.clamp(1, 3600))
+                    .or(Some(30))
+            } else if response.status().as_u16() == 408 || response.status().is_server_error() {
+                Some(15)
+            } else {
+                None
+            };
+            let message = api_error(response);
+            return Err(retry.map_or(message.clone(), |seconds| {
+                format!("__retry_after={seconds}__ {message}")
+            }));
         }
         response
             .json::<VersionResponse>()
@@ -577,11 +616,22 @@ impl AuthClient {
             };
         };
         if !response.status().is_success() {
+            let prior_cookie = self.cookie.clone();
+            self.cookie = Some(candidate);
+            self.revoke_current_cookie();
+            self.cookie = prior_cookie;
             return Err(api_error(response));
         }
-        let exchange = response
-            .json::<BrowserExchangeResponse>()
-            .map_err(|_| "Respons sambungan desktop tidak valid.".to_string())?;
+        let exchange = match response.json::<BrowserExchangeResponse>() {
+            Ok(exchange) => exchange,
+            Err(_) => {
+                let prior_cookie = self.cookie.clone();
+                self.cookie = Some(candidate);
+                self.revoke_current_cookie();
+                self.cookie = prior_cookie;
+                return Err("Respons sambungan desktop tidak valid.".into());
+            }
+        };
         if expected_intent.is_some_and(|expected| expected != exchange.intent) {
             self.cookie = Some(candidate);
             self.revoke_current_cookie();
@@ -688,6 +738,9 @@ impl AuthClient {
             .json::<MeResponse>()
             .map_err(|_| "Respons sesi akun tidak valid.".to_string())?
             .user;
+        if user.id.is_empty() {
+            return Err("Respons sesi akun tidak valid.".into());
+        }
         Ok(AuthSession {
             user_id: user.id,
             name: user.name,
@@ -930,6 +983,7 @@ mod tests {
             let responses = [
                 ("GET /api/v1/auth/account ", "{\"accountId\":\"user-1\",\"hasPassword\":true}"),
                 ("GET /api/v1/bootstrap ", "{\"user\":{\"id\":\"user-1\",\"name\":\"Test\",\"email\":\"t@example.test\",\"image\":\"data:image/png;base64,AA==\"}}"),
+                ("GET /api/v1/auth/accounts ", "{\"googleLinked\":true,\"googleEmail\":\"t@example.test\",\"passwordEnabled\":true}"),
                 ("POST /api/v1/auth/account ", "{\"image\":null}"),
                 ("POST /api/v1/auth/account ", "{\"ok\":true}"),
             ];
@@ -937,11 +991,11 @@ mod tests {
                 let (mut stream, _) = listener.accept().unwrap();
                 let request = request_with_body(&mut stream);
                 assert!(request.starts_with(expected), "wrong account API route");
-                if index == 2 {
+                if index == 3 {
                     assert!(request.contains("\"action\":\"photo\""));
                     assert!(request.contains("\"accountId\":\"user-1\""));
                 }
-                if index == 3 {
+                if index == 4 {
                     assert!(request.contains("\"action\":\"password\""));
                     assert!(request.contains("\"currentPassword\":\"old-pass\""));
                 }
@@ -953,6 +1007,7 @@ mod tests {
         client.cookie = Some("fintrack_session=fixture".into());
         let settings = client.account_settings("user-1").unwrap();
         assert!(settings.has_password);
+        assert_eq!(settings.google_email.as_deref(), Some("t@example.test"));
         assert_eq!(settings.account_id, "user-1");
         assert_eq!(
             settings.profile_photo.as_deref(),
@@ -1289,6 +1344,55 @@ mod tests {
     }
 
     #[test]
+    fn malformed_browser_exchange_revokes_candidate_cookie_without_persisting_it() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let server = serve(listener, vec![
+            ("POST /api/v1/auth/native/browser/exchange ".into(), response(
+                "200 OK",
+                "Set-Cookie: fintrack_session=candidate; Path=/; HttpOnly\r\nContent-Type: application/json\r\n",
+                "not-json",
+            )),
+            ("POST /api/v1/auth/logout ".into(), response("200 OK", "", "{\"ok\":true}")),
+        ]);
+        let mut client = AuthClient::new(origin).unwrap();
+        assert!(client
+            .exchange_browser_code_for(
+                "mock-code",
+                &"v".repeat(43),
+                "http://127.0.0.1:43127/callback",
+                None,
+                Some("sign-in"),
+            )
+            .is_err());
+        assert!(client.cookie.is_none());
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn sync_rate_limit_exposes_retry_after_for_delayed_retry() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let server = serve(
+            listener,
+            vec![(
+                "PUT /api/v1/data ".into(),
+                response(
+                    "429 Too Many Requests",
+                    "Retry-After: 37\r\nContent-Type: application/json\r\n",
+                    "{\"error\":\"rate_limited\"}",
+                ),
+            )],
+        );
+        let client = AuthClient::new(origin).unwrap();
+        let error = client
+            .put_data("user-1", "7", &crate::storage::initial_data())
+            .unwrap_err();
+        assert_eq!(error, "__retry_after=37__ rate_limited");
+        server.join().unwrap();
+    }
+
+    #[test]
     fn login_rejects_profile_email_mismatch_and_clears_candidate_session() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let origin = format!("http://{}", listener.local_addr().unwrap());
@@ -1569,13 +1673,11 @@ fn read_loopback_request(
         }
     }
     let request = String::from_utf8(data).map_err(|_| "Callback lokal tidak valid.".to_string())?;
-    let host = request
-        .lines()
-        .find_map(|line| {
-            line.strip_prefix("Host: ")
-                .or_else(|| line.strip_prefix("host: "))
-        })
-        .map(str::trim);
+    let host = request.lines().find_map(|line| {
+        line.split_once(':')
+            .filter(|(name, _)| name.eq_ignore_ascii_case("host"))
+            .map(|(_, value)| value.trim())
+    });
     if host != Some(&format!("127.0.0.1:{expected_port}")) {
         return Err("Callback Host tidak cocok.".into());
     }

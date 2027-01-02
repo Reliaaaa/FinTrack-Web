@@ -67,7 +67,14 @@ jobs:
           $notices = (Resolve-Path './THIRD-PARTY-NOTICES.zip').Path
           $noticesHash = (Get-FileHash -LiteralPath $notices -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($noticesHash -ne '7bce5d7e4eb3b9ee076241d5dc4863fef1bfe09cf4369ee5e37273a27a5d07f6') { throw "Unexpected notices archive SHA256: $noticesHash" }
-          & makensis "/DINPUT_EXE=$exe" "/DNOTICES_ZIP=$notices" 'FinTrack-Setup-1.0.1-rc.3.nsi'
+          $makensis = Get-Command makensis -ErrorAction SilentlyContinue
+          if ($makensis) {
+            $makensisPath = $makensis.Source
+          } else {
+            $makensisPath = Join-Path ${env:ProgramFiles(x86)} 'NSIS/makensis.exe'
+            if (-not (Test-Path -LiteralPath $makensisPath -PathType Leaf)) { throw "makensis was not found on PATH or at $makensisPath" }
+          }
+          & $makensisPath "/DINPUT_EXE=$exe" "/DNOTICES_ZIP=$notices" 'FinTrack-Setup-1.0.1-rc.3.nsi'
           if ($LASTEXITCODE -ne 0) { throw 'makensis failed to build the RC3 setup.' }
           $setup = (Resolve-Path './FinTrack-Setup-1.0.1-rc.3-x64.exe').Path
           "setup=$setup" | Add-Content -Encoding utf8 $env:GITHUB_OUTPUT

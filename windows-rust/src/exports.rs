@@ -85,7 +85,19 @@ pub fn xlsx(data: &FinanceData) -> Vec<u8> {
         for (column_index, value) in row.iter().enumerate() {
             let reference = format!("{}{}", column_name(column_index + 1), row_index + 1);
             if row_index > 0 && column_index == 5 {
-                sheet.push_str(&format!("<c r=\"{reference}\"><v>{value}</v></c>"));
+                // Excel preserves only 15 significant decimal digits in numeric cells.
+                // Keep unusually large aggregate totals exact by storing them as text.
+                let exceeds_excel_precision = value
+                    .parse::<i64>()
+                    .is_ok_and(|amount| amount.unsigned_abs().to_string().len() > 15);
+                if exceeds_excel_precision {
+                    sheet.push_str(&format!(
+                        "<c r=\"{reference}\" t=\"inlineStr\"><is><t>{}</t></is></c>",
+                        xml_escape(value)
+                    ));
+                } else {
+                    sheet.push_str(&format!("<c r=\"{reference}\"><v>{value}</v></c>"));
+                }
             } else {
                 sheet.push_str(&format!(
                     "<c r=\"{reference}\" t=\"inlineStr\"><is><t xml:space=\"preserve\">{}</t></is></c>",
@@ -468,6 +480,28 @@ mod tests {
         assert!(bytes.windows(15).any(|window| window == b"xl/workbook.xml"));
         assert!(bytes.windows(5).any(|window| window == b"&amp;"));
         assert!(bytes.ends_with(b"\x00\x00"));
+    }
+
+    #[test]
+    fn xlsx_preserves_unicode_and_large_summary_integers() {
+        let mut data = data();
+        data.entries[0].title = "東京 café".into();
+        data.entries[0].amount = 100_000_000_000_000;
+        let entry = data.entries[0].clone();
+        for index in 1..10 {
+            let mut duplicate = entry.clone();
+            duplicate.id = format!("e{index}");
+            data.entries.push(duplicate);
+        }
+
+        let bytes = xlsx(&data);
+        let package = String::from_utf8_lossy(&bytes);
+        assert!(package.contains("東京 café"));
+        // Ten 100-trillion transactions sum to 1 quadrillion (16 digits),
+        // which Excel would silently round if written as a numeric cell.
+        assert!(
+            package.contains("<c r=\"F13\" t=\"inlineStr\"><is><t>1000000000000000</t></is></c>")
+        );
     }
 
     #[test]

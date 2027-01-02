@@ -37,6 +37,11 @@ fn strip_nulls(value: &mut Value) {
         _ => {}
     }
 }
+fn web_len(value: &str) -> usize {
+    // JavaScript String.length and Zod max() count UTF-16 code units.
+    value.encode_utf16().count()
+}
+
 fn check_web_limits(d: &FinanceData) -> Result<(), String> {
     for (name, count, max) in [
         ("wallets", d.wallets.len(), MAX_WALLETS),
@@ -48,14 +53,14 @@ fn check_web_limits(d: &FinanceData) -> Result<(), String> {
             return Err(unsupported(&format!("jumlah {name} melebihi {max}")));
         }
     }
-    if d.name.trim().is_empty() || d.name.chars().count() > 60 {
+    if d.name.trim().is_empty() || web_len(&d.name) > 60 {
         return Err(unsupported("name tidak valid"));
     }
     for w in &d.wallets {
         if w.id.is_empty()
-            || w.id.len() > 100
+            || web_len(&w.id) > 100
             || w.name.trim().is_empty()
-            || w.name.chars().count() > 100
+            || web_len(&w.name) > 100
             || w.opening_balance < 0
             || w.opening_balance > 1_000_000_000_000
             || w.goal.is_some_and(|x| x <= 0 || x > 1_000_000_000_000)
@@ -85,14 +90,14 @@ fn check_web_limits(d: &FinanceData) -> Result<(), String> {
     }
     for e in &d.entries {
         if e.id.is_empty()
-            || e.id.len() > 100
+            || web_len(&e.id) > 100
             || e.amount < 0
             || e.amount > 1_000_000_000_000
             || e.title.trim().is_empty()
             || e.category.trim().is_empty()
-            || e.title.chars().count() > 100
-            || e.category.chars().count() > 100
-            || e.note.as_ref().is_some_and(|n| n.chars().count() > 500)
+            || web_len(&e.title) > 100
+            || web_len(&e.category) > 100
+            || e.note.as_ref().is_some_and(|n| web_len(n) > 500)
             || !valid_date(&e.date)
         {
             return Err(unsupported(&format!("entry {} tidak valid", e.id)));
@@ -117,7 +122,9 @@ fn check_web_limits(d: &FinanceData) -> Result<(), String> {
     }
     for b in &d.budgets {
         if b.id.is_empty()
+            || web_len(&b.id) > 100
             || b.category.trim().is_empty()
+            || web_len(&b.category) > 100
             || b.limit <= 0
             || b.limit > 1_000_000_000_000
         {
@@ -150,7 +157,7 @@ fn check_web_limits(d: &FinanceData) -> Result<(), String> {
         }
         if b.title
             .as_ref()
-            .is_some_and(|s| s.trim().is_empty() || s.chars().count() > 100)
+            .is_some_and(|s| s.trim().is_empty() || web_len(s) > 100)
         {
             return Err(unsupported("title budget tidak valid"));
         }
@@ -244,6 +251,20 @@ fn check_web_limits(d: &FinanceData) -> Result<(), String> {
         }
     }
     for r in &d.recurring {
+        if r.id.is_empty()
+            || web_len(&r.id) > 100
+            || r.title.trim().is_empty()
+            || web_len(&r.title) > 100
+            || r.category.trim().is_empty()
+            || web_len(&r.category) > 100
+            || r.amount > 1_000_000_000_000
+            || !valid_date(&r.next_date)
+        {
+            return Err(unsupported(&format!(
+                "recurring {} tidak valid untuk Web",
+                r.id
+            )));
+        }
         if d.wallets
             .iter()
             .find(|w| w.id == r.wallet_id)
@@ -924,6 +945,37 @@ mod tests {
         let restored = import_web_backup(&bytes).unwrap();
         assert_eq!(to_web(&restored).unwrap(), snapshot);
     }
+    #[test]
+    fn to_web_rejects_values_above_web_schema_limits() {
+        let mut data = from_web(seed()).unwrap();
+        data.recurring[0].amount = 1_000_000_000_001;
+        assert!(to_web(&data).unwrap_err().contains("recurring"));
+
+        data = from_web(seed()).unwrap();
+        data.recurring[0].title = "x".repeat(101);
+        assert!(to_web(&data).is_err());
+        data = from_web(seed()).unwrap();
+        data.recurring[0].category = "x".repeat(101);
+        assert!(to_web(&data).is_err());
+        data = from_web(seed()).unwrap();
+        data.recurring[0].id = "x".repeat(101);
+        assert!(to_web(&data).is_err());
+
+        data = from_web(seed()).unwrap();
+        data.budgets[0].id = "x".repeat(101);
+        assert!(to_web(&data).is_err());
+        data = from_web(seed()).unwrap();
+        data.budgets[0].category = "x".repeat(101);
+        assert!(to_web(&data).is_err());
+    }
+
+    #[test]
+    fn web_string_limits_match_javascript_utf16_length() {
+        let mut data = from_web(seed()).unwrap();
+        data.recurring[0].title = "😀".repeat(51);
+        assert!(to_web(&data).is_err());
+    }
+
     #[test]
     fn web_backup_wrapper_round_trips() {
         let data = from_web(seed()).unwrap();
